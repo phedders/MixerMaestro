@@ -201,6 +201,7 @@ function App() {
     window.localStorage.setItem('x32-host', value)
     setImportError(null)
     setScanError(null)
+    setScanResult(null)
     cancelImport()
     send({ type: 'connect', mode: 'live', host: value })
   }
@@ -229,6 +230,16 @@ function App() {
   function connectDiscovered(console: DiscoveredConsole) {
     setScanResult(null)
     connectLive(console.host)
+  }
+
+  function loadDemo() {
+    setFocusId(null)
+    setChainId(null)
+    setImportError(null)
+    setScanError(null)
+    setScanResult(null)
+    cancelImport()
+    send({ type: 'connect', mode: 'demo' })
   }
 
   function disconnectLive() {
@@ -442,12 +453,7 @@ function App() {
           <button
             type="button"
             className="ghost-button"
-            onClick={() => {
-              setFocusId(null)
-              setImportError(null)
-              cancelImport()
-              send({ type: 'connect', mode: 'demo' })
-            }}
+            onClick={loadDemo}
           >
             Demo
           </button>
@@ -677,7 +683,7 @@ function App() {
                   </div>
                 </>
               ) : (
-                <span className="canvas-count">Waiting for the bridge</span>
+                <span className="canvas-count">No console loaded</span>
               )}
             </div>
 
@@ -701,15 +707,49 @@ function App() {
                 dcaLayer={dcaLayer}
                 activeDca={activeDca}
               />
-            ) : (
+            ) : status.state === 'connecting' || status.state === 'downloading' ? (
               <div className="canvas-placeholder">
                 <div className="spinner" aria-hidden="true" />
-                <strong>No snapshot yet</strong>
-                <p>
-                  {error
-                    ? 'The bridge is not reachable. Start it with npm run dev.'
-                    : status.message}
-                </p>
+                <strong>
+                  {status.state === 'connecting' ? 'Connecting…' : 'Reading…'}
+                </strong>
+                <p>{status.message}</p>
+              </div>
+            ) : (
+              <div className="canvas-placeholder welcome">
+                <div className="welcome-card">
+                  <span className="welcome-mark" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  <strong>No console loaded</strong>
+                  <p>
+                    Run Demo, scan the network, or connect to a known desk.
+                  </p>
+                  <div className="welcome-actions">
+                    <button
+                      type="button"
+                      className="primary-button"
+                      onClick={loadDemo}
+                    >
+                      Run Demo
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost-button"
+                      onClick={() => void scanNetwork()}
+                      disabled={scanning}
+                    >
+                      {scanning ? 'Scanning…' : 'Scan network'}
+                    </button>
+                  </div>
+                  <span className="welcome-hint">
+                    {error
+                      ? 'The bridge is not reachable. Start it with npm run dev.'
+                      : 'Enter a desk IP above and press Connect, or open a scene file.'}
+                  </span>
+                </div>
               </div>
             )}
           </section>

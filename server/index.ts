@@ -62,7 +62,9 @@ class Bridge {
   private status: BridgeStatus = {
     state: 'idle',
     mode: DEFAULT_HOST ? 'live' : 'demo',
-    message: 'Waiting for a console',
+    message: DEFAULT_HOST
+      ? 'Connecting to the configured console…'
+      : 'No console loaded — run Demo, scan, or connect',
   }
   private generation = 0
   private busy = false
@@ -90,9 +92,13 @@ class Bridge {
     this.send(ws, { type: 'status', status: this.status })
     if (this.graph) this.send(ws, { type: 'snapshot', graph: this.graph })
 
-    if (!this.graph && !this.busy && !this.autoStarted) {
+    if (!this.graph && !this.busy && !this.autoStarted && DEFAULT_HOST) {
       this.autoStarted = true
-      void this.connect(this.lastTarget)
+      void this.connect({
+        mode: 'live',
+        host: DEFAULT_HOST,
+        port: DEFAULT_X32_PORT,
+      })
     }
   }
 
@@ -730,7 +736,11 @@ server.listen(PORT, () => {
   console.log(`x32-flows bridge listening on http://localhost:${PORT}`)
   console.log(`  WebSocket: ws://localhost:${PORT}/ws`)
   console.log(
-    `  Console:   ${DEFAULT_HOST ? `${DEFAULT_HOST}:${DEFAULT_X32_PORT}` : 'demo mode (set X32_HOST for live)'}`,
+    `  Console:   ${
+      DEFAULT_HOST
+        ? `auto-connect ${DEFAULT_HOST}:${DEFAULT_X32_PORT}`
+        : 'idle — connect, scan, or run Demo (set X32_HOST to auto-connect)'
+    }`,
   )
 })
 

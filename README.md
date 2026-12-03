@@ -23,11 +23,20 @@ npm install
 npm run dev
 ```
 
+![Welcome screen](docs/start.png)
+
 - UI: <http://localhost:5173>
 - Bridge: <http://localhost:8090> (`/health`, `/api/graph`, `/api/snapshot`)
 
-With no console configured the bridge loads a built-in **demo desk** so the UI
-works offline. **Open scene** reads a saved console file instead.
+The app starts **blank**. From the welcome screen you can:
+
+- **Run Demo** to load the built-in offline desk,
+- **Scan network** to find consoles on the local networks,
+- enter a desk IP and press **Connect**, or
+- **Open scene** to read a saved `.scn` / backup file.
+
+If `X32_HOST` is set, the first browser client auto-connects to that desk instead
+of waiting. Nothing is loaded or polled until you choose one of the options.
 
 ## Connecting a real console
 
