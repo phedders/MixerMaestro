@@ -126,11 +126,40 @@ class Bridge {
       return
     }
 
+    if (message.type === 'disconnect') {
+      this.disconnect()
+      return
+    }
+
     if (message.type === 'metering') {
       if (message.enabled) this.meterClients.add(ws)
       else this.meterClients.delete(ws)
       this.syncMetering()
     }
+  }
+
+  disconnect() {
+    if (this.status.mode !== 'live') return
+
+    const host = this.status.host
+    this.generation += 1
+    this.busy = false
+    this.stopMonitoring()
+    this.x32?.close()
+    this.x32 = null
+    this.snapshot = null
+    this.graph = null
+    this.lastTarget = host
+      ? { mode: 'live', host, port: DEFAULT_X32_PORT }
+      : { mode: 'demo' }
+
+    this.setStatus({
+      state: 'idle',
+      mode: 'live',
+      host,
+      message: host ? `Disconnected from ${host}` : 'Disconnected',
+    })
+    this.broadcast({ type: 'clear' })
   }
 
   importScene(text: string, fileName: string): { sceneName: string; graph: FlowGraph } {
@@ -452,6 +481,7 @@ wss.on('connection', (ws) => {
     if (
       message.type === 'connect' ||
       message.type === 'refresh' ||
+      message.type === 'disconnect' ||
       message.type === 'metering'
     ) {
       bridge.handleMessage(ws, message)

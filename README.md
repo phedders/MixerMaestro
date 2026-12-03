@@ -41,7 +41,9 @@ works offline. **Open scene** reads a saved console file instead.
    X32_HOST=192.168.1.100 npm run dev
    ```
 
-   or enter the IP in the app and press **Connect**.
+   or enter the IP in the app and press **Connect**. The same button becomes
+   **Disconnect** while a live session is active; disconnecting stops change
+   monitoring and metering and clears the live snapshot from the canvas.
 
 ### Scanning for consoles
 

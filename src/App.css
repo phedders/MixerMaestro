@@ -336,6 +336,17 @@ button:focus-visible {
   border-color: #38474e;
 }
 
+.disconnect-button {
+  color: var(--rose);
+  border-color: rgba(240, 108, 155, 0.38);
+}
+
+.disconnect-button:hover:not(:disabled) {
+  color: #ffd7e4;
+  border-color: rgba(240, 108, 155, 0.6);
+  background: rgba(240, 108, 155, 0.1);
+}
+
 .error-banner {
   padding: 9px 13px;
   border-radius: 9px;

@@ -75,6 +75,10 @@ export function useBridge() {
           setGraph(message.graph)
           setProgress(null)
           if (message.graph.source !== 'live') clearMeterFrame()
+        } else if (message.type === 'clear') {
+          setGraph(null)
+          setProgress(null)
+          clearMeterFrame()
         } else if (message.type === 'error') {
           setError(message.message)
         }

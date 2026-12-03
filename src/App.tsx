@@ -231,6 +231,14 @@ function App() {
     connectLive(console.host)
   }
 
+  function disconnectLive() {
+    setImportError(null)
+    setScanError(null)
+    send({ type: 'disconnect' })
+  }
+
+  const connected = status.mode === 'live' && status.state === 'ready'
+
   async function importFile(file: File, scene?: string) {
     setImporting(true)
     setImportError(null)
@@ -407,7 +415,7 @@ function App() {
           className="connect-form"
           onSubmit={(event) => {
             event.preventDefault()
-            connectLive()
+            if (!connected) connectLive()
           }}
         >
           <input
@@ -418,9 +426,19 @@ function App() {
             aria-label="Console IP address"
             spellCheck={false}
           />
-          <button type="submit" className="primary-button">
-            Connect
-          </button>
+          {connected ? (
+            <button
+              type="button"
+              className="ghost-button disconnect-button"
+              onClick={disconnectLive}
+            >
+              Disconnect
+            </button>
+          ) : (
+            <button type="submit" className="primary-button">
+              Connect
+            </button>
+          )}
           <button
             type="button"
             className="ghost-button"

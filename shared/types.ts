@@ -225,12 +225,14 @@ export type ClientMessage =
   | { type: 'connect'; mode: 'live'; host: string; port?: number }
   | { type: 'connect'; mode: 'demo' }
   | { type: 'refresh' }
+  | { type: 'disconnect' }
   | { type: 'metering'; enabled: boolean }
 
 export type ServerMessage =
   | { type: 'status'; status: BridgeStatus }
   | { type: 'progress'; done: number; total: number }
   | { type: 'snapshot'; graph: FlowGraph }
+  | { type: 'clear' }
   | { type: 'meter'; frame: MeterFrame }
   | { type: 'error'; message: string }
 
