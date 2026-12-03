@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Mixer Maestro — self-contained Bun binary image.
 
-FROM oven/bun:1.4.5 AS build
+FROM docker.io/oven/bun:1.4.5 AS build
 WORKDIR /src
 
 # package-lock.json is still the source of truth while the repository finishes
@@ -12,7 +12,7 @@ RUN bun install
 COPY . .
 RUN bun run build:all
 
-FROM debian:bookworm-slim AS runtime
+FROM docker.io/library/debian:bookworm-slim AS runtime
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update \
