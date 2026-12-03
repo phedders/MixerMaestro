@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { buildGraph } from '../shared/graph.ts'
 import { demoSnapshot } from '../server/demo.ts'
-import { chainNodeIds, filterGraph } from '../src/lib/filters.ts'
+import { chainNodeIds, filterGraph, linkedNodeIds } from '../src/lib/filters.ts'
 import type { EdgeKind, Section } from '../shared/types.ts'
 
 const SECTIONS: Section[] = [
@@ -36,6 +36,17 @@ test('a bus chain includes everything that feeds and follows it', () => {
   for (const id of ['ch:3', 'bus:2', 'bus:3', 'in:local:3']) {
     assert.ok(!chain.has(id), `${id} should not be in the bus 1 chain`)
   }
+})
+
+test('direct links are one hop in both directions', () => {
+  const linked = linkedNodeIds(graph.edges, 'bus:1')
+
+  for (const id of ['ch:1', 'ch:2', 'main:st', 'mtx:1', 'fx:2', 'out:3']) {
+    assert.ok(linked.has(id), `${id} is directly linked to bus 1`)
+  }
+  assert.ok(!linked.has('out:1'), 'out 1 is reached through main, not directly')
+  assert.ok(!linked.has('ch:3'))
+  assert.ok(!linked.has('in:local:1'))
 })
 
 test('a channel chain does not pull in sibling channels on the same bus', () => {

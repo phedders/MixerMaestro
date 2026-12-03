@@ -8,6 +8,16 @@ export interface Filters {
   showSilent: boolean
 }
 
+/** The selected node plus every node directly connected by one edge. */
+export function linkedNodeIds(edges: FlowEdge[], root: string): Set<string> {
+  const ids = new Set<string>([root])
+  for (const edge of edges) {
+    if (edge.from === root) ids.add(edge.to)
+    if (edge.to === root) ids.add(edge.from)
+  }
+  return ids
+}
+
 /**
  * All strips on any path through `root`: everything upstream that feeds it
  * plus everything downstream that it affects.

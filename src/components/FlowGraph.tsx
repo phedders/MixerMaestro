@@ -10,6 +10,7 @@ import {
 import type { PointerEvent as ReactPointerEvent, Ref } from 'react'
 import type { FlowEdge, FlowGraph, FlowNode } from '../../shared/types.ts'
 import { formatDb } from '../../shared/level.ts'
+import { linkedNodeIds } from '../lib/filters.ts'
 import {
   EDGE_KINDS,
   SECTION_COLORS,
@@ -45,6 +46,8 @@ interface FlowGraphProps {
   nodes: FlowNode[]
   edges: FlowEdge[]
   selectedId: string | null
+  /** Only set after the user picks a node, so the initial view stays undimmed. */
+  highlightId: string | null
   onSelect: (id: string) => void
   onFocus: (id: string) => void
   showValues: boolean
@@ -72,6 +75,7 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
     nodes,
     edges,
     selectedId,
+    highlightId,
     onSelect,
     onFocus,
     showValues,
@@ -103,6 +107,19 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
     if (!activeDca) return null
     return new Set(dcaById.get(activeDca)?.members ?? [])
   }, [activeDca, dcaById])
+
+  const activeHighlightId =
+    highlightId && nodes.some((node) => node.id === highlightId)
+      ? highlightId
+      : null
+
+  const linked = useMemo(
+    () =>
+      activeHighlightId
+        ? linkedNodeIds(edges, activeHighlightId)
+        : null,
+    [activeHighlightId, edges],
+  )
 
   useEffect(() => {
     const element = wrapperRef.current
@@ -300,10 +317,14 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
             const curve = Math.max(26, (endX - startX) * 0.45)
             const path = `M ${startX} ${startY} C ${startX + curve} ${startY}, ${endX - curve} ${endY}, ${endX} ${endY}`
 
+            const linkedEdge =
+              activeHighlightId !== null &&
+              (edge.from === activeHighlightId || edge.to === activeHighlightId)
             const dimmed =
-              memberOfActive !== null &&
-              !memberOfActive.has(edge.from) &&
-              !memberOfActive.has(edge.to)
+              (memberOfActive !== null &&
+                !memberOfActive.has(edge.from) &&
+                !memberOfActive.has(edge.to)) ||
+              (linked !== null && !linkedEdge)
 
             const silent = edge.db === null
             const label =
@@ -323,14 +344,22 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
               <g
                 key={edge.id}
                 opacity={
-                  dimmed ? 0.16 : silent ? 0.45 : edge.kind === 'insert' ? 0.85 : 0.95
+                  dimmed
+                    ? 0.12
+                    : silent
+                      ? 0.45
+                      : edge.kind === 'insert'
+                        ? 0.85
+                        : 0.95
                 }
               >
                 <path
                   d={path}
                   fill="none"
                   stroke={EDGE_COLORS[edge.kind]}
-                  strokeWidth={0.9 + edge.level * 2.1}
+                  strokeWidth={
+                    0.9 + edge.level * 2.1 + (linkedEdge ? 0.7 : 0)
+                  }
                   strokeDasharray={
                     edge.kind === 'insert' ? '6 4' : silent ? '2 3' : undefined
                   }
@@ -367,8 +396,10 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
           {layout.nodes.map((node) => {
             const color = SECTION_COLORS[node.section]
             const selected = node.id === selectedId
+            const linkedNode = linked?.has(node.id) ?? false
             const dimmed =
-              memberOfActive !== null && !memberOfActive.has(node.id)
+              (memberOfActive !== null && !memberOfActive.has(node.id)) ||
+              (linked !== null && !linkedNode)
             const muted = node.muted
             const dbText =
               showValues && node.db !== null ? `${formatDb(node.db)} dB` : ''
@@ -401,8 +432,8 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
                   rx={9}
                   fill={selected ? '#1b2620' : '#151d21'}
                   stroke={selected ? '#9bdb4d' : color}
-                  strokeOpacity={selected ? 1 : 0.5}
-                  strokeWidth={selected ? 2 : 1}
+                  strokeOpacity={selected ? 1 : linkedNode ? 0.9 : 0.5}
+                  strokeWidth={selected ? 2 : linkedNode ? 1.5 : 1}
                 />
                 <rect width={3} height={node.height} rx={1.5} fill={color} />
 

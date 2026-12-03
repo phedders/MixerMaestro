@@ -220,6 +220,10 @@ Assumptions worth knowing:
 
 ## Filters and focus
 
+- Selecting a node highlights it and every directly linked node and edge, and
+  dims the rest of the diagram. This makes the immediate fan-in/fan-out obvious
+  without changing the filter. The automatic Main selection on first load does
+  not dim anything until you pick a node yourself.
 - Toggle whole sections and flow types off to reduce noise.
 - **Show values** switches dB labels on edges and nodes.
 - **Show silent routes** includes levels at -∞ (off by default). The footer and
@@ -266,7 +270,7 @@ The JSON graph endpoint keeps every edge and the UI decides what to show.
 | `npm run dev` | Bridge + Vite with hot reload |
 | `npm run build` | Type-check all projects and build `dist/` |
 | `npm start` | Bridge only; serves `dist/` if present |
-| `npm test` | OSC, level, scene, I/O naming, chain filtering and graph tests (42 tests) |
+| `npm test` | OSC, level, scene, I/O naming, linking, chain filtering and graph tests (43 tests) |
 | `npm run lint` | Oxlint |
 | `npm run dev:web` / `npm run dev:bridge` | Run one side only |
 

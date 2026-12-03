@@ -518,6 +518,7 @@ function App() {
                 nodes={visible.nodes}
                 edges={visible.edges}
                 selectedId={activeSelectedId}
+                highlightId={selectedId ? activeSelectedId : null}
                 onSelect={setSelectedId}
                 onFocus={(id) => {
                   setFocusId(id)
