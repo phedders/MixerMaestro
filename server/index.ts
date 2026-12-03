@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
 import index from '../index.html'
 import {
   buildGraph,
@@ -9,12 +10,14 @@ import { graphToDot } from '../shared/dot.ts'
 import type {
   BridgeStatus,
   ClientMessage,
+  ConnectionVia,
   ConsoleInfo,
   ConsoleMode,
   FlowGraph,
   MainViewMode,
   ServerMessage,
   Snapshot,
+  SwitchStatus,
 } from '../shared/types.ts'
 import { demoSnapshot } from './demo.ts'
 import { scanConsoles } from './x32/discover.ts'
@@ -35,6 +38,102 @@ const DEFAULT_HOST = process.env.X32_HOST
 const DEFAULT_X32_PORT = Number(process.env.X32_PORT ?? 10023)
 const IMPORT_LIMIT = 25 * 1024 * 1024
 
+function numberValue(value: unknown, fallback: number): number {
+  const parsed = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(parsed) ? parsed : fallback
+}
+
+function readXRemoteConfig(): Record<string, unknown> {
+  const configPath = process.env.XREMOTE_CONFIG
+  if (!configPath || !existsSync(configPath)) return {}
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(configPath, 'utf8'))
+    return parsed && typeof parsed === 'object'
+      ? (parsed as Record<string, unknown>)
+      : {}
+  } catch {
+    return {}
+  }
+}
+
+const XREMOTE_FILE = readXRemoteConfig()
+const CONFIGURED_OSC_HOST =
+  typeof XREMOTE_FILE.oscHost === 'string'
+    ? XREMOTE_FILE.oscHost.trim()
+    : ''
+const SWITCH_HOST =
+  process.env.XREMOTE_HOST?.trim() ||
+  (CONFIGURED_OSC_HOST &&
+  CONFIGURED_OSC_HOST !== '0.0.0.0' &&
+  CONFIGURED_OSC_HOST !== '::'
+    ? CONFIGURED_OSC_HOST
+    : '127.0.0.1')
+const SWITCH_OSC_PORT = numberValue(
+  process.env.XREMOTE_OSC_PORT ?? XREMOTE_FILE.oscPort,
+  10023,
+)
+const SWITCH_WEB_PORT = numberValue(
+  process.env.XREMOTE_WEB_PORT ?? XREMOTE_FILE.webPort,
+  8091,
+)
+const SWITCH_URL = (
+  process.env.XREMOTE_URL?.trim() || `http://${SWITCH_HOST}:${SWITCH_WEB_PORT}`
+).replace(/\/+$/, '')
+
+async function fetchSwitchStatus(timeoutMs = 1400): Promise<SwitchStatus> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const response = await fetch(`${SWITCH_URL}/xremote/api/health`, {
+      signal: controller.signal,
+    })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    const body = (await response.json()) as Record<string, unknown>
+    const state =
+      body.state === 'connecting' ||
+      body.state === 'ready' ||
+      body.state === 'error' ||
+      body.state === 'offline'
+        ? body.state
+        : undefined
+    return {
+      reachable: true,
+      state,
+      mode: body.mode === 'demo' ? 'demo' : 'live',
+      params: numberValue(body.params, 0),
+      message: typeof body.message === 'string' ? body.message : undefined,
+      url: SWITCH_URL,
+      oscPort: SWITCH_OSC_PORT,
+    }
+  } catch (error) {
+    return {
+      reachable: false,
+      url: SWITCH_URL,
+      oscPort: SWITCH_OSC_PORT,
+      error:
+        error instanceof Error && error.name === 'AbortError'
+          ? 'timed out'
+          : error instanceof Error
+            ? error.message
+            : String(error),
+    }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function waitForSwitch(timeoutMs = 6000): Promise<SwitchStatus> {
+  const started = Date.now()
+  let status = await fetchSwitchStatus()
+  while (Date.now() - started < timeoutMs) {
+    if (status.reachable && status.state === 'ready') return status
+    if (status.reachable && status.state === 'error') return status
+    await delay(500)
+    status = await fetchSwitchStatus()
+  }
+  return status
+}
+
 interface ClientSocket {
   readyState: number
   send(data: string): void
@@ -45,6 +144,7 @@ interface ConnectTarget {
   mode: ConsoleMode
   host?: string
   port?: number
+  via?: ConnectionVia
 }
 
 class Bridge {
@@ -55,6 +155,7 @@ class Bridge {
   private status: BridgeStatus = {
     state: 'idle',
     mode: DEFAULT_HOST ? 'live' : 'demo',
+    via: 'direct',
     message: DEFAULT_HOST
       ? 'Connecting to the configured console…'
       : 'No console loaded — run Demo, scan, or connect',
@@ -62,7 +163,12 @@ class Bridge {
   private generation = 0
   private busy = false
   private lastTarget: ConnectTarget = DEFAULT_HOST
-    ? { mode: 'live', host: DEFAULT_HOST, port: DEFAULT_X32_PORT }
+    ? {
+        mode: 'live',
+        host: DEFAULT_HOST,
+        port: DEFAULT_X32_PORT,
+        via: 'direct',
+      }
     : { mode: 'demo' }
   private lastFile: { name: string; text: string; sceneName: string } | null = null
   private autoStarted = false
@@ -93,6 +199,7 @@ class Bridge {
         mode: 'live',
         host: DEFAULT_HOST,
         port: DEFAULT_X32_PORT,
+        via: 'direct',
       })
     }
   }
@@ -108,14 +215,22 @@ class Bridge {
       if (message.mode === 'demo') {
         this.lastTarget = { mode: 'demo' }
         void this.connect(this.lastTarget)
+      } else if (message.via === 'switch') {
+        this.lastTarget = {
+          mode: 'live',
+          host: SWITCH_HOST,
+          port: SWITCH_OSC_PORT,
+          via: 'switch',
+        }
+        void this.connect(this.lastTarget)
       } else {
-        const host = message.host.trim()
+        const host = (message.host ?? '').trim()
         if (!host) {
           this.send(ws, { type: 'error', message: 'Enter the console IP address or hostname.' })
           return
         }
         const port = message.port ?? DEFAULT_X32_PORT
-        this.lastTarget = { mode: 'live', host, port }
+        this.lastTarget = { mode: 'live', host, port, via: 'direct' }
         void this.connect(this.lastTarget)
       }
       return
@@ -151,6 +266,7 @@ class Bridge {
     if (this.status.mode !== 'live') return
 
     const host = this.status.host
+    const via = this.status.via ?? 'direct'
     this.generation += 1
     this.busy = false
     this.stopMonitoring()
@@ -159,13 +275,19 @@ class Bridge {
     this.snapshot = null
     this.graph = null
     this.lastTarget = host
-      ? { mode: 'live', host, port: DEFAULT_X32_PORT }
+      ? {
+          mode: 'live',
+          host,
+          port: via === 'switch' ? SWITCH_OSC_PORT : DEFAULT_X32_PORT,
+          via,
+        }
       : { mode: 'demo' }
 
     this.setStatus({
       state: 'idle',
       mode: 'live',
       host,
+      via,
       message: host ? `Disconnected from ${host}` : 'Disconnected',
     })
     this.broadcast({ type: 'clear' })
@@ -186,6 +308,7 @@ class Bridge {
     this.setStatus({
       state: 'ready',
       mode: 'file',
+      via: 'direct',
       message: `Imported ${sceneName} from ${fileName}`,
     })
 
@@ -211,6 +334,7 @@ class Bridge {
         this.setStatus({
           state: 'connecting',
           mode: 'demo',
+          via: 'direct',
           message: 'Building demo console…',
         })
         await delay(180)
@@ -221,22 +345,66 @@ class Bridge {
         this.setStatus({
           state: 'ready',
           mode: 'demo',
+          via: 'direct',
           message: 'Demo console — no hardware connected',
         })
         this.syncMetering()
         return
       }
 
+      const via = target.via ?? 'direct'
       const host = target.host ?? ''
       const port = target.port ?? DEFAULT_X32_PORT
+
+      if (via === 'switch') {
+        this.setStatus({
+          state: 'connecting',
+          mode: 'live',
+          host,
+          via,
+          message: `Checking xremote-switch at ${SWITCH_URL}…`,
+        })
+
+        const switchStatus = await waitForSwitch()
+        if (generation !== this.generation) return
+        if (!switchStatus.reachable) {
+          throw new Error(
+            `xremote-switch is not reachable at ${SWITCH_URL}. Start it, or connect Direct.`,
+          )
+        }
+        if (switchStatus.state !== 'ready') {
+          throw new Error(
+            `xremote-switch is ${switchStatus.state ?? 'not ready'}${
+              switchStatus.message ? `: ${switchStatus.message}` : ''
+            }`,
+          )
+        }
+      }
+
+      const addresses = planAddresses()
+      const addressSet = new Set(addresses)
       const client = new X32Client(host, port)
       this.x32 = client
+
+      const seeded = new Map<string, OscArgument[]>()
+      if (via === 'switch') {
+        // The proxy replays its cached parameter store when it receives
+        // /xremote. Collect that first so a switch refresh does not repeat the
+        // proxy's own desk download one parameter at a time.
+        client.onParam = (address, args) => {
+          if (addressSet.has(address)) seeded.set(address, args)
+        }
+      }
 
       this.setStatus({
         state: 'connecting',
         mode: 'live',
         host,
-        message: `Connecting to ${host}:${port}…`,
+        via,
+        message:
+          via === 'switch'
+            ? `Connecting via xremote-switch (${host}:${port})…`
+            : `Connecting to ${host}:${port}…`,
       })
 
       const identity = await client.connect()
@@ -245,30 +413,68 @@ class Bridge {
         return
       }
 
+      if (via === 'switch') {
+        await collectSnapshot(
+          client,
+          addressSet,
+          seeded.size > 0 ? 350 : 1500,
+          seeded,
+        )
+        if (generation !== this.generation) {
+          client.close()
+          return
+        }
+      }
+
       this.setStatus({
         state: 'downloading',
         mode: 'live',
         host,
-        message: 'Handshake complete — reading parameters…',
+        via,
+        message:
+          via === 'switch' && seeded.size > 0
+            ? `Reading cached parameters from the switch (${seeded.size}/${addresses.length})…`
+            : 'Handshake complete — reading parameters…',
       })
 
-      const addresses = planAddresses()
-      const { raw, missing } = await client.download(addresses, (done, total) => {
-        const now = Date.now()
-        if (now - this.progressAt < 100 && done < total) return
-        this.progressAt = now
-        this.broadcast({ type: 'progress', done, total })
-        this.setStatus({
-          state: 'downloading',
-          mode: 'live',
-          host,
-          message: `Reading parameters… ${done} / ${total}`,
-        })
-      })
+      const pendingAddresses = addresses.filter(
+        (address) => !seeded.has(address),
+      )
+      const { raw: downloaded, missing } = await client.download(
+        pendingAddresses,
+        (done, total) => {
+          const now = Date.now()
+          if (now - this.progressAt < 100 && done < total) return
+          this.progressAt = now
+          const overallDone = seeded.size + done
+          this.broadcast({
+            type: 'progress',
+            done: overallDone,
+            total: addresses.length,
+          })
+          this.setStatus({
+            state: 'downloading',
+            mode: 'live',
+            host,
+            via,
+            message: `Reading parameters… ${overallDone} / ${addresses.length}`,
+          })
+        },
+      )
 
       if (generation !== this.generation) {
         client.close()
         return
+      }
+
+      const raw = new Map(seeded)
+      for (const [address, args] of downloaded) raw.set(address, args)
+      if (seeded.size > 0) {
+        this.broadcast({
+          type: 'progress',
+          done: addresses.length - missing.length,
+          total: addresses.length,
+        })
       }
 
       const consoleInfo: ConsoleInfo = {
@@ -277,6 +483,7 @@ class Bridge {
         firmware: identity.firmware,
         host,
         port,
+        via,
       }
       const snapshot = parseSnapshot(raw, consoleInfo, 'live', Date.now())
       const warnings =
@@ -297,7 +504,12 @@ class Bridge {
         state: 'ready',
         mode: 'live',
         host,
-        message: `${identity.model} at ${host} — ${addresses.length - missing.length} parameters read · monitoring changes`,
+        via,
+        message: `${identity.model} at ${host} — ${
+          addresses.length - missing.length
+        } parameters read${
+          via === 'switch' ? ' via xremote-switch' : ''
+        } · monitoring changes`,
       })
       this.syncMetering()
     } catch (error) {
@@ -310,6 +522,7 @@ class Bridge {
         state: 'error',
         mode: target.mode,
         host: target.host,
+        via: target.via ?? 'direct',
         message,
       })
       this.broadcast({ type: 'error', message })
@@ -625,6 +838,10 @@ const server = Bun.serve({
       return sendJson(snapshot)
     }
 
+    if (url.pathname === '/api/switch') {
+      return sendJson(await fetchSwitchStatus())
+    }
+
     if (url.pathname === '/api/scan') {
       try {
         return sendJson(await scanConsoles())
@@ -710,6 +927,51 @@ console.log(
       : 'idle — connect, scan, or run Demo (set X32_HOST to auto-connect)'
   }`,
 )
+
+/**
+ * Collect the parameter replay a switch sends after /xremote. The quiet
+ * timeout lets the burst settle; the deadline prevents a chatty desk from
+ * holding the connect open forever.
+ */
+function collectSnapshot(
+  client: X32Client,
+  addresses: Set<string>,
+  quietMs: number,
+  found = new Map<string, OscArgument[]>(),
+): Promise<Map<string, OscArgument[]>> {
+  return new Promise((resolve) => {
+    let quiet: NodeJS.Timeout | null = null
+    let settled = false
+
+    const finish = () => {
+      if (settled) return
+      settled = true
+      if (quiet) clearTimeout(quiet)
+      clearTimeout(deadline)
+      client.onParam = undefined
+      resolve(found)
+    }
+
+    const deadline = setTimeout(finish, Math.max(1500, quietMs))
+    const bump = () => {
+      if (settled) return
+      if (quiet) clearTimeout(quiet)
+      quiet = setTimeout(finish, quietMs)
+    }
+
+    client.onParam = (address, args) => {
+      if (!addresses.has(address)) return
+      found.set(address, args)
+      if (found.size >= addresses.size) {
+        finish()
+        return
+      }
+      bump()
+    }
+
+    bump()
+  })
+}
 
 function sameArguments(
   previous: OscArgument[] | undefined,

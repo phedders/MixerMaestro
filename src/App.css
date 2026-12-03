@@ -336,6 +336,158 @@ button:focus-visible {
   border-color: #38474e;
 }
 
+.via-toggle {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.via-toggle button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.via-toggle button:hover:not(:disabled) {
+  color: var(--text-muted);
+}
+
+.via-toggle button.is-active {
+  color: var(--text);
+  background: var(--panel-raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.via-toggle button:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+
+.via-toggle button.is-ready {
+  color: var(--accent);
+}
+
+.via-toggle button.is-ready:not(.is-active) {
+  animation: switch-glow 2.4s ease-in-out infinite;
+}
+
+.switch-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  flex: none;
+}
+
+.switch-dot.ready {
+  background: var(--accent);
+  box-shadow: 0 0 7px rgba(155, 219, 77, 0.75);
+}
+
+.switch-dot.connecting,
+.switch-dot.checking {
+  background: var(--amber);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.switch-dot.error {
+  background: var(--rose);
+}
+
+.switch-target {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 190px;
+  max-width: 260px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.switch-target span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.switch-target.ready {
+  border-color: var(--accent-border);
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+
+.switch-open {
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 10.5px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.via-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  margin-left: 8px;
+  padding: 2px 7px;
+  border: 1px solid var(--accent-border);
+  border-radius: 999px;
+  background: var(--accent-dim);
+  color: var(--accent);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.via-chip i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 6px rgba(155, 219, 77, 0.75);
+}
+
+.via-chip.lost {
+  color: var(--rose);
+  border-color: rgba(240, 108, 155, 0.4);
+  background: rgba(240, 108, 155, 0.09);
+}
+
+.via-chip.lost i {
+  background: var(--rose);
+  box-shadow: none;
+}
+
+.switch-glow {
+  animation: switch-glow 2.2s ease-in-out infinite;
+}
+
+@keyframes switch-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 rgba(155, 219, 77, 0);
+  }
+  50% {
+    box-shadow: 0 0 14px rgba(155, 219, 77, 0.45);
+  }
+}
+
 .disconnect-button {
   color: var(--rose);
   border-color: rgba(240, 108, 155, 0.38);
@@ -1397,6 +1549,12 @@ button:focus-visible {
   .host-input {
     flex: 1;
     width: auto;
+  }
+
+  .switch-target {
+    flex: 1;
+    max-width: none;
+    min-width: 0;
   }
 
   .workspace {

@@ -61,8 +61,14 @@ export function DetailsPanel({
             </dd>
           </div>
           <div>
-            <dt>UDP</dt>
-            <dd>{graph.source === 'file' ? '—' : graph.console.port}</dd>
+            <dt>Link</dt>
+            <dd>
+              {graph.console.via === 'switch'
+                ? 'xremote-switch'
+                : graph.source === 'file'
+                  ? '—'
+                  : `UDP ${graph.console.port}`}
+            </dd>
           </div>
           <div>
             <dt>Mono</dt>

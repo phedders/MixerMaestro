@@ -2,10 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 import { graphToDot } from '../shared/dot.ts'
 import type {
+  ConnectionVia,
   DiscoveredConsole,
   EdgeKind,
   ScanResult,
   Section,
+  SwitchStatus,
 } from '../shared/types.ts'
 import { DetailsPanel } from './components/DetailsPanel.tsx'
 import { FilterPanel } from './components/FilterPanel.tsx'
@@ -78,6 +80,10 @@ function App() {
   const [host, setHost] = useState(() => {
     return window.localStorage.getItem('x32-host') ?? '192.168.1.100'
   })
+  const [connectionVia, setConnectionVia] = useState<ConnectionVia>(() =>
+    window.localStorage.getItem('x32-via') === 'switch' ? 'switch' : 'direct',
+  )
+  const [switchStatus, setSwitchStatus] = useState<SwitchStatus | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const pendingFile = useRef<File | null>(null)
   const [sceneChoices, setSceneChoices] = useState<string[] | null>(null)
@@ -91,6 +97,36 @@ function App() {
   useEffect(() => {
     window.localStorage.setItem('x32-io-names', JSON.stringify(ioConfig))
   }, [ioConfig])
+
+  useEffect(() => {
+    window.localStorage.setItem('x32-via', connectionVia)
+  }, [connectionVia])
+
+  useEffect(() => {
+    let cancelled = false
+
+    const check = async () => {
+      try {
+        const response = await fetch('/api/switch', { cache: 'no-store' })
+        const data = (await response.json()) as SwitchStatus
+        if (!cancelled) setSwitchStatus(data)
+      } catch {
+        if (!cancelled) {
+          setSwitchStatus({
+            reachable: false,
+            error: 'Could not reach the switch status endpoint',
+          })
+        }
+      }
+    }
+
+    void check()
+    const timer = window.setInterval(check, 3000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [])
 
   useEffect(() => {
     send({
@@ -214,18 +250,26 @@ function App() {
   }
 
   function connectLive(target?: string) {
-    const value = (target ?? host).trim()
-    if (!value) return
-    setHost(value)
-    window.localStorage.setItem('x32-host', value)
     setImportError(null)
     setScanError(null)
     setScanResult(null)
     cancelImport()
-    send({ type: 'connect', mode: 'live', host: value })
+
+    if (!target && connectionVia === 'switch') {
+      send({ type: 'connect', mode: 'live', via: 'switch' })
+      return
+    }
+
+    const value = (target ?? host).trim()
+    if (!value) return
+    if (target) setConnectionVia('direct')
+    setHost(value)
+    window.localStorage.setItem('x32-host', value)
+    send({ type: 'connect', mode: 'live', host: value, via: 'direct' })
   }
 
   async function scanNetwork() {
+    if (connectionVia === 'switch') return
     setScanning(true)
     setScanError(null)
     setScanResult(null)
@@ -273,6 +317,35 @@ function App() {
     (status.state === 'ready' ||
       status.state === 'connecting' ||
       status.state === 'downloading')
+  const switchReady =
+    switchStatus?.reachable === true && switchStatus.state === 'ready'
+  const switchState = !switchStatus
+    ? 'checking'
+    : switchStatus.reachable
+      ? (switchStatus.state ?? 'offline')
+      : 'offline'
+  const switchSummary = !switchStatus
+    ? 'Checking xremote-switch…'
+    : !switchStatus.reachable
+      ? 'xremote-switch is not running'
+      : switchStatus.state === 'ready'
+        ? `Ready · ${switchStatus.params ?? 0} params${
+            switchStatus.mode === 'demo' ? ' · demo desk' : ''
+          }`
+        : switchStatus.state === 'connecting'
+          ? 'Switch is connecting to the desk…'
+          : switchStatus.state === 'error'
+            ? `Switch error${switchStatus.message ? `: ${switchStatus.message}` : ''}`
+            : 'Switch is offline'
+  const selectedVia: ConnectionVia =
+    status.mode === 'live' && status.state !== 'idle' && status.via
+      ? status.via
+      : connectionVia
+
+  function connectViaSwitch() {
+    setConnectionVia('switch')
+    send({ type: 'connect', mode: 'live', via: 'switch' })
+  }
 
   async function importFile(file: File, scene?: string) {
     setImporting(true)
@@ -430,6 +503,17 @@ function App() {
             </strong>
             <span>{status.message}</span>
           </div>
+          {status.via === 'switch' ? (
+            <span
+              className={`via-chip ${
+                switchStatus && !switchStatus.reachable ? 'lost' : ''
+              }`}
+              title="One desk connection shared by xremote-switch"
+            >
+              <i aria-hidden="true" />
+              via switch
+            </span>
+          ) : null}
         </div>
 
         {progressPercent !== null ? (
@@ -453,14 +537,63 @@ function App() {
             if (!connected) connectLive()
           }}
         >
-          <input
-            className="host-input"
-            value={host}
-            onChange={(event) => setHost(event.target.value)}
-            placeholder="192.168.1.100"
-            aria-label="Console IP address"
-            spellCheck={false}
-          />
+          <div className="via-toggle" role="group" aria-label="Connection source">
+            <button
+              type="button"
+              className={selectedVia === 'direct' ? 'is-active' : ''}
+              aria-pressed={selectedVia === 'direct'}
+              disabled={connected}
+              onClick={() => setConnectionVia('direct')}
+            >
+              Direct
+            </button>
+            <button
+              type="button"
+              className={`via-switch ${
+                selectedVia === 'switch' ? 'is-active' : ''
+              } ${switchReady ? 'is-ready' : ''}`}
+              aria-pressed={selectedVia === 'switch'}
+              disabled={connected}
+              onClick={() => setConnectionVia('switch')}
+              title={switchSummary}
+            >
+              <i className={`switch-dot ${switchState}`} aria-hidden="true" />
+              Switch
+            </button>
+          </div>
+
+          {selectedVia === 'direct' ? (
+            <input
+              className="host-input"
+              value={host}
+              onChange={(event) => setHost(event.target.value)}
+              placeholder="192.168.1.100"
+              aria-label="Console IP address"
+              spellCheck={false}
+            />
+          ) : (
+            <div
+              className={`switch-target ${switchState}`}
+              title={switchStatus?.error ?? switchSummary}
+            >
+              <i
+                className={`switch-dot ${switchState}`}
+                aria-hidden="true"
+              />
+              <span>{switchSummary}</span>
+              {switchStatus?.url ? (
+                <a
+                  className="switch-open"
+                  href={switchStatus.url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open
+                </a>
+              ) : null}
+            </div>
+          )}
+
           {connected ? (
             <button
               type="button"
@@ -472,9 +605,23 @@ function App() {
           ) : (
             <button
               type="submit"
-              className={demoActive ? 'ghost-button' : 'primary-button'}
+              className={
+                selectedVia === 'switch'
+                  ? switchReady
+                    ? 'primary-button switch-glow'
+                    : 'ghost-button'
+                  : demoActive
+                    ? 'ghost-button'
+                    : 'primary-button'
+              }
+              disabled={selectedVia === 'switch' && !switchReady}
+              title={
+                selectedVia === 'switch' && !switchReady
+                  ? switchSummary
+                  : undefined
+              }
             >
-              Connect
+              {selectedVia === 'switch' ? 'Connect via switch' : 'Connect'}
             </button>
           )}
           <button
@@ -493,15 +640,17 @@ function App() {
           >
             {importing ? 'Reading…' : 'Open scene'}
           </button>
-          <button
-            type="button"
-            className="ghost-button"
-            onClick={() => void scanNetwork()}
-            disabled={scanning}
-            title="Broadcast /xinfo on every local network"
-          >
-            {scanning ? 'Scanning…' : 'Scan'}
-          </button>
+          {selectedVia === 'direct' ? (
+            <button
+              type="button"
+              className="ghost-button"
+              onClick={() => void scanNetwork()}
+              disabled={scanning}
+              title="Broadcast /xinfo on every local network"
+            >
+              {scanning ? 'Scanning…' : 'Scan'}
+            </button>
+          ) : null}
           <input
             ref={fileInputRef}
             type="file"
@@ -612,6 +761,15 @@ function App() {
             Cancel
           </button>
         </section>
+      ) : null}
+
+      {status.via === 'switch' &&
+      switchStatus &&
+      !switchStatus.reachable ? (
+        <div className="error-banner" role="alert">
+          <strong>xremote-switch:</strong> link lost. The flow view will resume
+          when the switch is back; meters and live changes are paused.
+        </div>
       ) : null}
 
       {error || importError ? (
@@ -835,26 +993,41 @@ function App() {
                     Run Demo, scan the network, or connect to a known desk.
                   </p>
                   <div className="welcome-actions">
+                    {switchReady ? (
+                      <button
+                        type="button"
+                        className="primary-button switch-glow"
+                        onClick={connectViaSwitch}
+                      >
+                        Connect via switch
+                      </button>
+                    ) : null}
                     <button
                       type="button"
-                      className="primary-button"
+                      className={
+                        switchReady ? 'ghost-button' : 'primary-button'
+                      }
                       onClick={loadDemo}
                     >
                       Run Demo
                     </button>
-                    <button
-                      type="button"
-                      className="ghost-button"
-                      onClick={() => void scanNetwork()}
-                      disabled={scanning}
-                    >
-                      {scanning ? 'Scanning…' : 'Scan network'}
-                    </button>
+                    {selectedVia === 'direct' ? (
+                      <button
+                        type="button"
+                        className="ghost-button"
+                        onClick={() => void scanNetwork()}
+                        disabled={scanning}
+                      >
+                        {scanning ? 'Scanning…' : 'Scan network'}
+                      </button>
+                    ) : null}
                   </div>
                   <span className="welcome-hint">
                     {error
                       ? 'The bridge is not reachable. Start it with npm run dev.'
-                      : 'Enter a desk IP above and press Connect, or open a scene file.'}
+                      : switchReady
+                        ? 'xremote-switch is ready — one shared desk connection for flows and control.'
+                        : 'Enter a desk IP above and press Connect, or open a scene file.'}
                   </span>
                 </div>
               </div>
@@ -893,7 +1066,9 @@ function App() {
           {namedGraph?.source === 'file'
             ? 'scene file'
             : namedGraph
-              ? 'OSC over UDP 10023'
+              ? status.via === 'switch'
+                ? 'via xremote-switch'
+                : 'OSC over UDP 10023'
               : 'no console'}{' '}
           ·{' '}
           {showSilent

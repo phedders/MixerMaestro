@@ -23,6 +23,8 @@ export interface ConsoleInfo {
   firmware: string
   host?: string
   port: number
+  /** Connection path used by the bridge. */
+  via?: ConnectionVia
   monoMode?: string
   routingMode?: string
   globals?: { label: string; value: string }[]
@@ -218,11 +220,27 @@ export type BridgeState =
   | 'ready'
   | 'error'
 
+export type ConnectionVia = 'direct' | 'switch'
+
 export interface BridgeStatus {
   state: BridgeState
   mode: ConsoleMode
   host?: string
+  /** Where the bridge's console link comes from. */
+  via?: ConnectionVia
   message: string
+}
+
+/** Public xremote-switch health, proxied by the flow bridge. */
+export interface SwitchStatus {
+  reachable: boolean
+  state?: 'connecting' | 'ready' | 'error' | 'offline'
+  mode?: 'live' | 'demo'
+  params?: number
+  message?: string
+  url?: string
+  oscPort?: number
+  error?: string
 }
 
 export interface MeterFrame {
@@ -240,7 +258,13 @@ export interface MeterFrame {
 }
 
 export type ClientMessage =
-  | { type: 'connect'; mode: 'live'; host: string; port?: number }
+  | {
+      type: 'connect'
+      mode: 'live'
+      host?: string
+      port?: number
+      via?: ConnectionVia
+    }
   | { type: 'connect'; mode: 'demo' }
   | { type: 'refresh' }
   | { type: 'disconnect' }

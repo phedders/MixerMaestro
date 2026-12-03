@@ -34,6 +34,10 @@ Environment:
 - `X32_HOST` / `X32_PORT` auto-connect the flow app.
 - `XREMOTE_CONFIG` points at the xremote config (default `xremote.config.json`).
   Without one, xremote starts in demo mode.
+- The flow UI's **Switch** connection source uses the switch's UDP proxy so the
+  desk still has one connection owner. See
+  [switch-connection.md](switch-connection.md) for the status/glow behaviour and
+  the `XREMOTE_URL` / `XREMOTE_OSC_PORT` overrides.
 
 ## Development
 
