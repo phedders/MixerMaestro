@@ -1,8 +1,5 @@
-import { createReadStream, existsSync, statSync } from 'node:fs'
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { WebSocket, WebSocketServer } from 'ws'
+import index from '../index.html'
 import {
   buildGraph,
   withoutMutedRoutes,
@@ -36,17 +33,12 @@ import { planAddresses } from './x32/plan.ts'
 const PORT = Number(process.env.BRIDGE_PORT ?? 8090)
 const DEFAULT_HOST = process.env.X32_HOST
 const DEFAULT_X32_PORT = Number(process.env.X32_PORT ?? 10023)
-const ROOT = path.dirname(fileURLToPath(import.meta.url))
-const DIST = path.resolve(ROOT, '../dist')
+const IMPORT_LIMIT = 25 * 1024 * 1024
 
-const MIME: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.json': 'application/json',
-  '.dot': 'text/vnd.graphviz',
+interface ClientSocket {
+  readyState: number
+  send(data: string): void
+  close(): void
 }
 
 interface ConnectTarget {
@@ -56,7 +48,7 @@ interface ConnectTarget {
 }
 
 class Bridge {
-  private clients = new Set<WebSocket>()
+  private clients = new Set<ClientSocket>()
   private x32: X32Client | null = null
   private snapshot: Snapshot | null = null
   private graph: FlowGraph | null = null
@@ -80,7 +72,7 @@ class Bridge {
   private liveWarnings: string[] = []
   private relevant = new Set<string>()
   private changeTimer: NodeJS.Timeout | null = null
-  private meterClients = new Set<WebSocket>()
+  private meterClients = new Set<ClientSocket>()
   private meterState = createMeterState()
   private meterLastSent = 0
   private meterFlush: NodeJS.Timeout | null = null
@@ -90,7 +82,7 @@ class Bridge {
   private graphWarnings: string[] = []
   private mainView: MainViewMode = 'auto'
 
-  addClient(ws: WebSocket) {
+  addClient(ws: ClientSocket) {
     this.clients.add(ws)
     this.send(ws, { type: 'status', status: this.status })
     if (this.graph) this.send(ws, { type: 'snapshot', graph: this.graph })
@@ -105,13 +97,13 @@ class Bridge {
     }
   }
 
-  removeClient(ws: WebSocket) {
+  removeClient(ws: ClientSocket) {
     this.clients.delete(ws)
     this.meterClients.delete(ws)
     this.syncMetering()
   }
 
-  handleMessage(ws: WebSocket, message: ClientMessage) {
+  handleMessage(ws: ClientSocket, message: ClientMessage) {
     if (message.type === 'connect') {
       if (message.mode === 'demo') {
         this.lastTarget = { mode: 'demo' }
@@ -430,7 +422,7 @@ class Bridge {
     } satisfies ServerMessage)
 
     for (const client of this.meterClients) {
-      if (client.readyState === WebSocket.OPEN) client.send(payload)
+      if (client.readyState === 1) client.send(payload)
     }
   }
 
@@ -444,7 +436,7 @@ class Bridge {
     } satisfies ServerMessage)
 
     for (const client of this.meterClients) {
-      if (client.readyState === WebSocket.OPEN) client.send(payload)
+      if (client.readyState === 1) client.send(payload)
     }
   }
 
@@ -495,12 +487,12 @@ class Bridge {
   private broadcast(message: ServerMessage) {
     const payload = JSON.stringify(message)
     for (const client of this.clients) {
-      if (client.readyState === WebSocket.OPEN) client.send(payload)
+      if (client.readyState === 1) client.send(payload)
     }
   }
 
-  private send(ws: WebSocket, message: ServerMessage) {
-    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message))
+  private send(ws: ClientSocket, message: ServerMessage) {
+    if (ws.readyState === 1) ws.send(JSON.stringify(message))
   }
 
   getGraph(): FlowGraph | null {
@@ -524,155 +516,19 @@ class Bridge {
 }
 
 const bridge = new Bridge()
-const wss = new WebSocketServer({ noServer: true })
 
-wss.on('connection', (ws) => {
-  bridge.addClient(ws)
-
-  ws.on('message', (data) => {
-    let message: ClientMessage
-    try {
-      message = JSON.parse(String(data)) as ClientMessage
-    } catch {
-      ws.send(JSON.stringify({ type: 'error', message: 'Invalid JSON message' }))
-      return
-    }
-    if (
-      message.type === 'connect' ||
-      message.type === 'refresh' ||
-      message.type === 'disconnect' ||
-      message.type === 'mainView' ||
-      message.type === 'metering'
-    ) {
-      bridge.handleMessage(ws, message)
-    }
-  })
-
-  ws.on('close', () => bridge.removeClient(ws))
-  ws.on('error', () => bridge.removeClient(ws))
-})
-
-function requestListener(req: IncomingMessage, res: ServerResponse) {
-  const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`)
-
-  if (url.pathname === '/health') {
-    return sendJson(res, {
-      ok: true,
-      status: bridge.getStatus(),
-      hasGraph: Boolean(bridge.getGraph()),
-    })
-  }
-
-  if (url.pathname === '/api/graph') {
-    const graph = bridge.getGraph()
-    if (!graph) return sendJson(res, { error: 'No snapshot yet' }, 404)
-    return sendJson(res, graph)
-  }
-
-  if (url.pathname === '/api/snapshot') {
-    const snapshot = bridge.getSnapshot()
-    if (!snapshot) return sendJson(res, { error: 'No snapshot yet' }, 404)
-    return sendJson(res, snapshot)
-  }
-
-  if (url.pathname === '/api/scan') {
-    void scanConsoles()
-      .then((result) => sendJson(res, result))
-      .catch((error) =>
-        sendJson(
-          res,
-          {
-            error:
-              error instanceof Error ? error.message : 'Network scan failed',
-          },
-          500,
-        ),
-      )
-    return
-  }
-
-  if (url.pathname === '/api/import') {
-    if (req.method !== 'POST') {
-      res.writeHead(405)
-      return res.end()
-    }
-    void handleImport(req, res, url)
-    return
-  }
-
-  if (url.pathname === '/api/graph.dot') {
-    const graph = bridge.getGraph()
-    if (!graph) return sendJson(res, { error: 'No snapshot yet' }, 404)
-    let visible =
-      url.searchParams.get('silent') === '1'
-        ? graph
-        : withoutSilentRoutes(graph)
-    if (url.searchParams.get('muted') !== '1') {
-      visible = withoutMutedRoutes(visible)
-    }
-    res.writeHead(200, {
-      'content-type': MIME['.dot'],
-      'content-disposition': 'attachment; filename="x32-flows.dot"',
-    })
-    return res.end(
-      graphToDot(visible, { values: url.searchParams.get('values') !== '0' }),
-    )
-  }
-
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
-    res.writeHead(405)
-    return res.end()
-  }
-
-  serveStatic(url.pathname, res)
-}
-
-function serveStatic(pathname: string, res: ServerResponse) {
-  if (!existsSync(DIST)) {
-    res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
-    return res.end(
-      'x32-flows bridge is running. Start the UI with "npm run dev", or run "npm run build" and restart to serve it from here.',
-    )
-  }
-
-  let decoded: string
+async function handleImport(req: Request, url: URL): Promise<Response> {
   try {
-    decoded = decodeURIComponent(pathname)
-  } catch {
-    res.writeHead(400)
-    return res.end('Bad request')
-  }
-
-  const safePath = path.normalize(path.join(DIST, decoded))
-  if (!safePath.startsWith(DIST) || !existsSync(safePath) || statSync(safePath).isDirectory()) {
-    if (path.extname(pathname) !== '') {
-      res.writeHead(404)
-      return res.end('Not found')
+    const declared = Number(req.headers.get('content-length') ?? '0')
+    if (declared > IMPORT_LIMIT) {
+      throw new Error('File is larger than the 25 MB limit')
     }
-    const index = path.join(DIST, 'index.html')
-    if (!existsSync(index)) {
-      res.writeHead(404)
-      return res.end('Not found')
-    }
-    res.writeHead(200, { 'content-type': MIME['.html'] })
-    return createReadStream(index).pipe(res)
-  }
 
-  const extension = path.extname(safePath)
-  res.writeHead(200, {
-    'content-type': MIME[extension] ?? 'application/octet-stream',
-  })
-  return createReadStream(safePath).pipe(res)
-}
-
-async function handleImport(
-  req: IncomingMessage,
-  res: ServerResponse,
-  url: URL,
-) {
-  try {
-    const body = await readBody(req, 25 * 1024 * 1024)
+    const body = new Uint8Array(await req.arrayBuffer())
     if (body.length === 0) throw new Error('The uploaded file is empty')
+    if (body.length > IMPORT_LIMIT) {
+      throw new Error('File is larger than the 25 MB limit')
+    }
 
     const fileName = url.searchParams.get('name') ?? 'scene.scn'
     let text: string
@@ -696,7 +552,7 @@ async function handleImport(
           : undefined
 
       if (!entry) {
-        return sendJson(res, {
+        return Response.json({
           ok: true,
           needsScene: true,
           name: fileName,
@@ -715,7 +571,7 @@ async function handleImport(
     }
 
     const { sceneName, graph } = bridge.importScene(text, selectedName)
-    return sendJson(res, {
+    return Response.json({
       ok: true,
       scene: sceneName,
       file: selectedName,
@@ -723,80 +579,156 @@ async function handleImport(
       edges: graph.edges.length,
     })
   } catch (error) {
-    return sendJson(
-      res,
+    return Response.json(
       { error: error instanceof Error ? error.message : String(error) },
-      400,
+      { status: 400 },
     )
   }
 }
 
-async function readBody(req: IncomingMessage, limit: number): Promise<Uint8Array> {
-  const chunks: Buffer[] = []
-  let size = 0
-
-  for await (const chunk of req) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
-    size += buffer.length
-    if (size > limit) throw new Error('File is larger than the 25 MB limit')
-    chunks.push(buffer)
-  }
-
-  return new Uint8Array(Buffer.concat(chunks))
+function sendJson(body: unknown, status = 200): Response {
+  return Response.json(body, { status })
 }
 
-function sendJson(res: ServerResponse, body: unknown, status = 200) {
-  res.writeHead(status, { 'content-type': 'application/json' })
-  res.end(JSON.stringify(body))
-}
+const server = Bun.serve({
+  port: PORT,
+  development: process.env.NODE_ENV === 'development',
+  routes: {
+    '/': index,
+    '/index.html': index,
+  },
+  async fetch(req: Request, server: { upgrade(req: Request): boolean }) {
+    const url = new URL(req.url)
 
-const server = createServer(requestListener)
+    if (url.pathname === '/ws') {
+      if (server.upgrade(req)) return undefined
+      return new Response('WebSocket upgrade failed', { status: 400 })
+    }
 
-server.on('upgrade', (req, socket, head) => {
-  const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`)
-  if (url.pathname !== '/ws') {
-    socket.destroy()
-    return
-  }
-  wss.handleUpgrade(req, socket, head, (ws) => {
-    wss.emit('connection', ws, req)
-  })
+    if (url.pathname === '/health') {
+      return sendJson({
+        ok: true,
+        status: bridge.getStatus(),
+        hasGraph: Boolean(bridge.getGraph()),
+      })
+    }
+
+    if (url.pathname === '/api/graph') {
+      const graph = bridge.getGraph()
+      if (!graph) return sendJson({ error: 'No snapshot yet' }, 404)
+      return sendJson(graph)
+    }
+
+    if (url.pathname === '/api/snapshot') {
+      const snapshot = bridge.getSnapshot()
+      if (!snapshot) return sendJson({ error: 'No snapshot yet' }, 404)
+      return sendJson(snapshot)
+    }
+
+    if (url.pathname === '/api/scan') {
+      try {
+        return sendJson(await scanConsoles())
+      } catch (error) {
+        return sendJson(
+          {
+            error:
+              error instanceof Error ? error.message : 'Network scan failed',
+          },
+          500,
+        )
+      }
+    }
+
+    if (url.pathname === '/api/import') {
+      if (req.method !== 'POST') {
+        return new Response('Method not allowed', { status: 405 })
+      }
+      return handleImport(req, url)
+    }
+
+    if (url.pathname === '/api/graph.dot') {
+      const graph = bridge.getGraph()
+      if (!graph) return sendJson({ error: 'No snapshot yet' }, 404)
+
+      let visible =
+        url.searchParams.get('silent') === '1'
+          ? graph
+          : withoutSilentRoutes(graph)
+      if (url.searchParams.get('muted') !== '1') {
+        visible = withoutMutedRoutes(visible)
+      }
+
+      return new Response(
+        graphToDot(visible, {
+          values: url.searchParams.get('values') !== '0',
+        }),
+        {
+          headers: {
+            'content-type': 'text/vnd.graphviz',
+            'content-disposition': 'attachment; filename="x32-flows.dot"',
+          },
+        },
+      )
+    }
+
+    return new Response('Not found', { status: 404 })
+  },
+  websocket: {
+    open(ws: ClientSocket) {
+      bridge.addClient(ws)
+    },
+    message(ws: ClientSocket, raw: string | Buffer) {
+      let message: ClientMessage
+      try {
+        message = JSON.parse(String(raw)) as ClientMessage
+      } catch {
+        ws.send(JSON.stringify({ type: 'error', message: 'Invalid JSON message' }))
+        return
+      }
+      if (
+        message.type === 'connect' ||
+        message.type === 'refresh' ||
+        message.type === 'disconnect' ||
+        message.type === 'mainView' ||
+        message.type === 'metering'
+      ) {
+        bridge.handleMessage(ws, message)
+      }
+    },
+    close(ws: ClientSocket) {
+      bridge.removeClient(ws)
+    },
+  },
 })
 
-server.listen(PORT, () => {
-  console.log(`x32-flows bridge listening on http://localhost:${PORT}`)
-  console.log(`  WebSocket: ws://localhost:${PORT}/ws`)
-  console.log(
-    `  Console:   ${
-      DEFAULT_HOST
-        ? `auto-connect ${DEFAULT_HOST}:${DEFAULT_X32_PORT}`
-        : 'idle — connect, scan, or run Demo (set X32_HOST to auto-connect)'
-    }`,
-  )
-})
+console.log(`x32-flows bridge listening on http://localhost:${server.port}`)
+console.log(`  WebSocket: ws://localhost:${server.port}/ws`)
+console.log(
+  `  Console:   ${
+    DEFAULT_HOST
+      ? `auto-connect ${DEFAULT_HOST}:${DEFAULT_X32_PORT}`
+      : 'idle — connect, scan, or run Demo (set X32_HOST to auto-connect)'
+  }`,
+)
 
 function sameArguments(
   previous: OscArgument[] | undefined,
   next: OscArgument[],
 ): boolean {
   if (!previous || previous.length !== next.length) return false
-  return previous.every((value, index) => {
-    const other = next[index]
-    if (value instanceof Uint8Array || other instanceof Uint8Array) {
-      return value === other
-    }
-    return value === other
-  })
+  return previous.every((value, index) => value === next[index])
 }
 
 function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
+let shuttingDown = false
 function shutdown() {
+  if (shuttingDown) return
+  shuttingDown = true
   bridge.shutdown()
-  wss.close()
-  server.close()
+  server.stop(true)
   process.exit(0)
 }
 
