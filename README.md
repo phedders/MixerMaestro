@@ -50,7 +50,9 @@ x32-flows on 8090 and xremote-switch on 8091. Docker/Podman/Incus and
 Debian/RHEL packaging scaffolding is in place; Windows and macOS targets are
 planned around RTP-MIDI plus Bun FFI for USB MIDI.
 
-See [docs/packaging.md](docs/packaging.md).
+See [docs/packaging.md](docs/packaging.md). The planned **Mixer Maestro**
+super-project structure — Flows, Proxy, Surfaces and Mixer in one binary — is in
+[docs/mixer-maestro.md](docs/mixer-maestro.md).
 
 ## Quick start
 
