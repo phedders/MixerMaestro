@@ -63,7 +63,7 @@ export function parseChannelSource(value: string | number | Uint8Array | undefin
   if (typeof value === 'number') return value
   if (typeof value !== 'string' || !value) return 0
   const text = value.trim()
-  const local = /^In(\d+)$/i.exec(text)
+  const local = /^(?:In|Local)\s*(\d+)$/i.exec(text)
   if (local) return Number(local[1])
   const aux = /^Aux\s*(\d+)$/i.exec(text)
   if (aux) return 32 + Number(aux[1])
@@ -103,12 +103,16 @@ export function parseOutputSource(value: string | number | Uint8Array | undefine
   if (/^Main\s*L$/i.test(text)) return 1
   if (/^Main\s*R$/i.test(text)) return 2
   if (/^(M\/C|Main\s*C)$/i.test(text)) return 3
-  const bus = /^MixBus\s*(\d+)$/i.exec(text)
+  const bus = /^Mix\s*Bus\s*(\d+)$/i.exec(text)
   if (bus) return 3 + Number(bus[1])
   const matrix = /^Matrix\s*(\d+)$/i.exec(text)
   if (matrix) return 19 + Number(matrix[1])
-  const direct = /^Direct\s*Ch\s*(\d+)$/i.exec(text)
+  const direct = /^Direct(?:\s*Out)?\s*Ch\s*(\d+)$/i.exec(text)
   if (direct) return 25 + Number(direct[1])
+  const directFx = /^Direct(?:\s*Out)?\s*FX\s*(\d+)\s*([LR])$/i.exec(text)
+  if (directFx) {
+    return 66 + (Number(directFx[1]) - 1) * 2 + (directFx[2].toUpperCase() === 'L' ? 0 : 1)
+  }
   return 0
 }
 
@@ -145,8 +149,9 @@ export function parseInsertSelection(value: string | number | Uint8Array | undef
   let index = 0
   if (typeof value === 'number') index = value
   else if (typeof value === 'string') {
+    const compact = value.trim().replace(/\s+/g, '').toUpperCase()
     const found = Object.entries(INSERT_TYPES).find(
-      ([, label]) => label.toLowerCase() === value.trim().toLowerCase(),
+      ([, label]) => label === compact,
     )
     index = found ? Number(found[0]) : 0
   }

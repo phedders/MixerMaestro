@@ -142,16 +142,25 @@ export class X32Client {
       Array.from({ length: Math.min(CONCURRENCY, addresses.length) }, worker),
     )
 
-    // One slow retry for parameters that were dropped in the first pass.
+    // One bounded retry for parameters that were dropped in the first pass.
     if (missing.length > 0) {
-      const retry = missing.splice(0)
-      for (const address of retry) {
-        try {
-          raw.set(address, await this.query(address, 1600))
-        } catch {
-          missing.push(address)
+      const retry = missing.splice(0, 120)
+      const retryQueue = [...retry]
+      const retryWorker = async () => {
+        for (;;) {
+          const address = retryQueue.shift()
+          if (!address) return
+          try {
+            raw.set(address, await this.query(address, 1200))
+          } catch {
+            missing.push(address)
+          }
         }
       }
+      await Promise.all(
+        Array.from({ length: Math.min(4, retryQueue.length) }, retryWorker),
+      )
+      missing.push(...retry.slice(120))
     }
 
     return { raw, missing }
@@ -168,7 +177,11 @@ export class X32Client {
       waiter.reject(new Error('Connection closed'))
     }
     this.pending.clear()
-    this.socket?.close()
+    try {
+      this.socket?.close()
+    } catch {
+      // The socket may never have reached the bound state.
+    }
     this.socket = null
   }
 }

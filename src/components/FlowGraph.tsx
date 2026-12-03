@@ -422,7 +422,11 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
                   fontSize={12.5}
                   fontWeight={600}
                 >
-                  {truncate(node.label, node.width - 80, 6.7)}
+                  {truncate(
+                    node.label,
+                    node.db === null ? node.width - 28 : node.width - 74,
+                    6.7,
+                  )}
                 </text>
 
                 <text
@@ -464,7 +468,7 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
                 {node.badges.length > 0 ? (
                   <text
                     x={14}
-                    y={node.height - 8}
+                    y={node.height - 7}
                     fill="#d05a8a"
                     fontFamily={MONO}
                     fontSize={8}

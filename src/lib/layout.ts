@@ -50,13 +50,13 @@ export const SECTION_COLORS: Record<Section, string> = {
 }
 
 const NODE_SIZES: Record<Section, { width: number; height: number }> = {
-  input: { width: 134, height: 46 },
-  channel: { width: 184, height: 64 },
-  bus: { width: 162, height: 60 },
-  matrix: { width: 160, height: 56 },
-  main: { width: 154, height: 58 },
-  fx: { width: 156, height: 54 },
-  output: { width: 122, height: 46 },
+  input: { width: 126, height: 42 },
+  channel: { width: 176, height: 58 },
+  bus: { width: 154, height: 54 },
+  matrix: { width: 150, height: 52 },
+  main: { width: 146, height: 54 },
+  fx: { width: 148, height: 50 },
+  output: { width: 112, height: 42 },
 }
 
 /** Fixed left-to-right layers, also used to force dagre's rank spacing. */
@@ -90,8 +90,8 @@ export function layoutGraph(nodes: FlowNode[], edges: FlowEdge[]): GraphLayout {
   const graph = new graphlib.Graph()
   graph.setGraph({
     rankdir: 'LR',
-    nodesep: 16,
-    ranksep: 64,
+    nodesep: 14,
+    ranksep: 48,
     marginx: 36,
     marginy: 36,
     ranker: 'network-simplex',
