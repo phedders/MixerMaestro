@@ -641,11 +641,49 @@ button:focus-visible {
   color: var(--text-dim);
 }
 
+.canvas-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .canvas-count {
   font-family: var(--mono);
   font-size: 10px;
   color: var(--text-dim);
   white-space: nowrap;
+}
+
+.canvas-expand {
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 10px;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.canvas-expand:hover,
+.canvas-expand[aria-pressed='true'] {
+  color: var(--text);
+  border-color: #3a4a51;
+  background: var(--panel-raised);
+}
+
+.workspace.is-zen {
+  grid-template-columns: 1fr;
+}
+
+.workspace.is-zen .side-panel {
+  display: none;
+}
+
+.workspace.is-zen .canvas-panel {
+  height: calc(100svh - 200px);
 }
 
 .graph-wrap {

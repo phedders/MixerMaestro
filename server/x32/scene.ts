@@ -110,33 +110,38 @@ function tokenize(line: string): string[] {
   const tokens: string[] = []
   let current = ''
   let quoted = false
+  let started = false
 
   for (let index = 0; index < line.length; index += 1) {
     const char = line[index]
 
     if (char === '\\' && line[index + 1] === '"') {
       current += '"'
+      started = true
       index += 1
       continue
     }
 
     if (char === '"') {
       quoted = !quoted
+      started = true
       continue
     }
 
     if (!quoted && /\s/.test(char)) {
-      if (current) {
+      if (started || current) {
         tokens.push(current)
         current = ''
+        started = false
       }
       continue
     }
 
     current += char
+    started = true
   }
 
-  if (current) tokens.push(current)
+  if (started || current) tokens.push(current)
   return tokens
 }
 

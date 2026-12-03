@@ -19,6 +19,7 @@
 /bus/02/config "Vox" 1 MG
 /bus/02/mix ON -1.0 OFF +0 OFF -oo
 /main/st/config "" 73 GNi
+/ch/03/config "" 1 WHi 3
 /main/st/mix ON -oo +0
 /main/st/mix/01 ON -10.0 +0 POST
 /main/m/config "Sub" 67 GNi

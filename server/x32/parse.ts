@@ -54,7 +54,7 @@ function bool(raw: Raw, address: string, fallback = false): boolean {
 
 function text(raw: Raw, address: string, fallback = ''): string {
   const value = first(raw, address)
-  if (typeof value === 'string') return value.trim()
+  if (typeof value === 'string') return value.trim() || fallback
   if (typeof value === 'number') return String(value)
   return fallback
 }

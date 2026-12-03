@@ -47,6 +47,15 @@ test('channel config, mix and sends are parsed from dB', () => {
   assert.equal(vox.dcaMask, 0b100)
 })
 
+test('empty scene names fall back to a readable label', () => {
+  const { snapshot } = parseScene(fixture)
+
+  assert.equal(snapshot.mains[0].name, 'Main L/R')
+  assert.equal(snapshot.channels[2].name, 'Ch 03')
+  assert.equal(snapshot.channels[2].sourceIndex, 3)
+  assert.equal(snapshot.channels[2].color, '#aab4b8')
+})
+
 test('buses, mains, matrices, DCAs and outputs are parsed', () => {
   const { snapshot } = parseScene(fixture)
   const bus = snapshot.buses[0]

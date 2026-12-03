@@ -7,14 +7,14 @@ const COLORS: Record<number, string> = {
   5: '#c95fd6',
   6: '#4fc3d9',
   7: '#e6edf0',
-  8: '#8a4a4a',
+  8: '#4a5459',
   9: '#4f7a35',
   10: '#8a7a3a',
   11: '#3a5f8a',
   12: '#7a3f80',
   13: '#3a7a80',
   14: '#8a9296',
-  15: '#5b6b72',
+  15: '#aab4b8',
 }
 
 const COLOR_NAMES: Record<string, number> = {

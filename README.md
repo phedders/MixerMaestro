@@ -172,6 +172,8 @@ Assumptions worth knowing:
 - Double-click a node (or press **Zoom into system**) to focus on it and its
   direct neighbours; the breadcrumb returns to **All systems**.
 - Mouse wheel zooms, drag pans, **Fit** re-frames the current graph.
+- **Expand** hides the side panels and gives the diagram the full window width,
+  which matters for a complete 32-channel show.
 
 ## Exporting for documentation
 
@@ -200,7 +202,7 @@ DOT uses a light palette for print; the in-app SVG uses the dark UI theme.
 | `npm run dev` | Bridge + Vite with hot reload |
 | `npm run build` | Type-check all projects and build `dist/` |
 | `npm start` | Bridge only; serves `dist/` if present |
-| `npm test` | OSC, level, scene, download and graph tests (30 tests) |
+| `npm test` | OSC, level, scene, download and graph tests (31 tests) |
 | `npm run lint` | Oxlint |
 | `npm run dev:web` / `npm run dev:bridge` | Run one side only |
 

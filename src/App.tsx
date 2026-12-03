@@ -37,6 +37,7 @@ function App() {
   const [focusId, setFocusId] = useState<string | null>(null)
   const [showValues, setShowValues] = useState(true)
   const [dcaLayer, setDcaLayer] = useState(false)
+  const [zen, setZen] = useState(false)
   const [activeDcaId, setActiveDcaId] = useState<number | null>(null)
   const [host, setHost] = useState(() => {
     return window.localStorage.getItem('x32-host') ?? '192.168.1.100'
@@ -346,7 +347,7 @@ function App() {
         </div>
       ) : null}
 
-      <main className="workspace">
+      <main className={`workspace ${zen ? 'is-zen' : ''}`}>
         {graph ? (
           <FilterPanel
             graph={graph}
@@ -389,9 +390,19 @@ function App() {
                     </>
                   ) : null}
                 </div>
-                <span className="canvas-count">
-                  {visible.nodes.length} nodes · {visible.edges.length} flows
-                </span>
+                <div className="canvas-actions">
+                  <span className="canvas-count">
+                    {visible.nodes.length} nodes · {visible.edges.length} flows
+                  </span>
+                  <button
+                    type="button"
+                    className="canvas-expand"
+                    aria-pressed={zen}
+                    onClick={() => setZen((value) => !value)}
+                  >
+                    {zen ? 'Collapse' : 'Expand'}
+                  </button>
+                </div>
               </>
             ) : (
               <span className="canvas-count">Waiting for the bridge</span>
