@@ -32,6 +32,9 @@ test('channel config, mix and sends are parsed from dB', () => {
   assert.equal(kick.insert.on, true)
   assert.equal(kick.insert.slot, 1)
   assert.equal(kick.dcaMask, 1)
+  assert.equal(kick.sourceBank, 'local')
+  assert.equal(kick.sourceNumber, 1)
+  assert.equal(kick.sourceKey, 'local:1')
 
   const send = kick.sends.find((item) => item.target === 1)
   assert.equal(send?.on, true)
@@ -54,6 +57,36 @@ test('empty scene names fall back to a readable label', () => {
   assert.equal(snapshot.channels[2].name, 'Ch 03')
   assert.equal(snapshot.channels[2].sourceIndex, 3)
   assert.equal(snapshot.channels[2].color, '#aab4b8')
+})
+
+test('input routing resolves AES50 A/B sources', () => {
+  const routed = fixture
+    .replace(
+      '/config/routing/IN AN1-8 AN9-16 AN17-24 AN25-32 AUX1-4',
+      '/config/routing/IN A1-8 A9-16 A17-24 B1-8 AUX1-4',
+    )
+    .replace('/ch/02/config "Vox" 1 BL 7', '/ch/02/config "Vox" 1 BL 33')
+  const { snapshot } = parseScene(routed)
+
+  const first = snapshot.channels[0]
+  assert.equal(first.sourceBank, 'aes50a')
+  assert.equal(first.sourceNumber, 1)
+  assert.equal(first.sourceKey, 'aes50a:1')
+  assert.equal(first.sourceLabel, 'AES50 A 1')
+
+  const ninth = snapshot.channels[8]
+  assert.equal(ninth.sourceBank, 'aes50a')
+  assert.equal(ninth.sourceNumber, 9)
+
+  const twentyFifth = snapshot.channels[24]
+  assert.equal(twentyFifth.sourceBank, 'aes50b')
+  assert.equal(twentyFifth.sourceNumber, 1)
+  assert.equal(twentyFifth.sourceLabel, 'AES50 B 1')
+
+  const aux = snapshot.channels[1]
+  assert.equal(aux.sourceIndex, 33)
+  assert.equal(aux.sourceBank, 'aux')
+  assert.equal(aux.sourceLabel, 'Aux 1')
 })
 
 test('buses, mains, matrices, DCAs and outputs are parsed', () => {

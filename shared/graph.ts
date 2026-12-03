@@ -83,9 +83,13 @@ function outputNode(id: number, sourceLabel: string): FlowNode {
     muted: false,
     badges: [],
     dcas: [],
+    ioKey: `output:local:${id}`,
+    physicalLabel: `Out ${pad2(id)}`,
     address: `/outputs/main/${pad2(id)}/src`,
   }
 }
+
+const NAMED_INPUT_BANKS = new Set(['local', 'aes50a', 'aes50b', 'card', 'usb', 'aux'])
 
 /**
  * Build the display graph from a console snapshot.
@@ -132,7 +136,7 @@ export function buildGraph(snapshot: Snapshot, warnings: string[] = []): FlowGra
     addNode(channelNode(channel))
 
     if (channel.sourceIndex > 0) {
-      const inputId = `in:${channel.sourceIndex}`
+      const inputId = `in:${channel.sourceKey}`
       if (!nodes.has(inputId)) {
         addNode({
           id: inputId,
@@ -143,6 +147,10 @@ export function buildGraph(snapshot: Snapshot, warnings: string[] = []): FlowGra
           muted: false,
           badges: [],
           dcas: [],
+          ioKey: NAMED_INPUT_BANKS.has(channel.sourceBank)
+            ? `input:${channel.sourceBank}:${channel.sourceNumber}`
+            : undefined,
+          physicalLabel: channel.sourceLabel,
         })
       }
       addEdge(inputId, `ch:${channel.id}`, 'source', UNITY)

@@ -3,7 +3,8 @@
 A read-only signal-flow explorer for the **Behringer X32** / **Midas M32**.
 It reads the patch from a live console over OSC **or from a saved `.scn` scene /
 desk backup**, turns it into a routing graph, drops every route that sits at -∞,
-and draws an interactive diagram you can pan, zoom, filter and export.
+and draws an interactive diagram you can pan, zoom, filter and export. A separate
+**I/O names** sheet lets you label the physical sockets the desk cannot name.
 
 ![x32-flows demo signal flow](docs/screenshot.png)
 
@@ -50,6 +51,53 @@ The bridge keeps the session alive with `/xremote` every 1.5 s, so a real
 console can also push changes while it is connected. Press **Refresh** to take a
 new full snapshot.
 
+## Naming physical I/O
+
+The console stores routing, not what is plugged into it. Switch to **I/O names**
+in the top bar to keep that information in x32-flows:
+
+![I/O naming sheet](docs/io-sheet.png)
+
+- Inputs: Local 1–32, AES50 A 1–48 (three 16-channel stage units), AES50 B 1–48,
+  Card 1–32, USB 1–32, Aux 1–8.
+- Outputs: Local 1–16, AES50 A/B 1–48, Card 1–32, USB 1–32, Aux 1–6, P16 1–16,
+  AES/EBU 1–2.
+
+Each bank and each 16-channel stage unit can be named (for example "SL S16"),
+and each socket can have its own name. **Auto-name** fills a unit with
+`<unit name> 1…16`; blank fields fall back to the console position. Names apply
+immediately to input and output nodes on the flow diagram, including DOT/SVG
+exports, and the sheet shows which channel is currently using each socket.
+
+The sheet is **not stored on the desk**. It is kept in this browser
+automatically, and **Save JSON / Load JSON** let you keep a copy next to a show
+file or move it to another machine:
+
+```json
+{
+  "version": 1,
+  "name": "Main stage",
+  "inputs": {
+    "aes50a": {
+      "name": "Stage left",
+      "units": [
+        { "name": "SL S16", "channels": ["Kick", "Snare", "Bass", ""] }
+      ]
+    }
+  },
+  "outputs": {
+    "local": { "units": [{ "name": "FOH rack", "channels": ["FOH L", "FOH R"] }] }
+  }
+}
+```
+
+Partial files are accepted; missing banks/units/channels keep their defaults.
+Names are applied on the client and never written to the console. Input names
+apply wherever that physical socket feeds a channel, and local output names apply
+to the 16 local outputs on the flow. The other banks (AES50 A/B, card, USB, P16,
+AES) are kept in the sheet for documentation even when this version of the graph
+does not draw those output nodes.
+
 ## Opening a scene file or desk backup
 
 No console is required for this path.
@@ -91,8 +139,10 @@ The X32 has no "dump everything" command, so the bridge queries **1,917 OSC
 parameters** individually (16 at a time):
 
 - **Console / global config** — `/xinfo`, mono mode, routing mode, input block
-  routing (`/config/routing/IN/*`). In file mode these come from the scene's
-  `/config` lines.
+  routing (`/config/routing/IN/*`). The routing blocks are resolved so a channel
+  fed from AES50 A 5, AES50 B 12, Card 3 or USB 1 is labelled with that physical
+  source instead of a generic input slot. In file mode these come from the
+  scene's `/config` lines.
 - **Channels 1-32** — name, colour, source, fader, mute, main-st / main-mono
   sends and levels, insert on/selection/position, all 16 bus sends, DCA bitmask.
 - **Buses 1-16** — name, colour, fader, mute, main sends, insert, six matrix
@@ -202,7 +252,7 @@ DOT uses a light palette for print; the in-app SVG uses the dark UI theme.
 | `npm run dev` | Bridge + Vite with hot reload |
 | `npm run build` | Type-check all projects and build `dist/` |
 | `npm start` | Bridge only; serves `dist/` if present |
-| `npm test` | OSC, level, scene, download and graph tests (31 tests) |
+| `npm test` | OSC, level, scene, I/O naming, download and graph tests (37 tests) |
 | `npm run lint` | Oxlint |
 | `npm run dev:web` / `npm run dev:bridge` | Run one side only |
 
@@ -218,6 +268,8 @@ DOT uses a light palette for print; the in-app SVG uses the dark UI theme.
 - **Snippets and show indexes** — merge `.snp` onto a base scene and read `.shw`
   scene/snippet lists.
 - **Backup formats** — folded USB backups / tar archives, not just zip.
+- **I/O sheet in the show file** — bundle the JSON with a show and offer it
+  alongside DOT/SVG documentation exports.
 - **Effective gain** — include DCA and post-fader tap math per route.
 - **FX send routing** — model FX used as sends, not only as inserts.
 

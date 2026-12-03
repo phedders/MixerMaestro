@@ -5,6 +5,7 @@ import type {
   ConsoleInfo,
   DcaState,
   FxSlotState,
+  InputBankId,
   InsertState,
   MainState,
   MatrixState,
@@ -85,15 +86,185 @@ function sends(raw: Raw, base: string, count: number): SendState[] {
   })
 }
 
-function channel(raw: Raw, id: number): ChannelState {
+interface InputRouting {
+  blocks: Array<{ bank: InputBankId; start: number } | null>
+  aux: { bank: InputBankId; start: number } | null
+}
+
+function blockName(raw: Raw, address: string): string {
+  const value = first(raw, address)
+  if (typeof value === 'number') return INPUT_BLOCK_NAMES[value] ?? ''
+  if (typeof value === 'string') return value.trim()
+  return ''
+}
+
+function parseRoutingToken(token: string | undefined): { bank: InputBankId; start: number } | null {
+  if (!token) return null
+  const match = /^(AN|A|B|CARD|UIN|UOUT|OUT|P16|AUX)(\d+)?(?:-(\d+))?$/i.exec(token.trim())
+  if (!match) return null
+
+  const prefix = match[1].toUpperCase()
+  const start = match[2] ? Number(match[2]) : 1
+  const bank: InputBankId =
+    prefix === 'AN'
+      ? 'local'
+      : prefix === 'A'
+        ? 'aes50a'
+        : prefix === 'B'
+          ? 'aes50b'
+          : prefix === 'CARD'
+            ? 'card'
+            : prefix === 'AUX'
+              ? 'aux'
+              : prefix === 'P16'
+                ? 'p16'
+                : prefix === 'UIN'
+                  ? 'usb'
+                  : prefix === 'OUT' || prefix === 'UOUT'
+                    ? 'out'
+                    : 'unknown'
+
+  return { bank, start }
+}
+
+function readInputRouting(raw: Raw): InputRouting {
+  const paths = ['1-8', '9-16', '17-24', '25-32']
+  return {
+    blocks: paths.map((path) =>
+      parseRoutingToken(blockName(raw, `/config/routing/IN/${path}`)),
+    ),
+    aux: parseRoutingToken(blockName(raw, '/config/routing/IN/AUX')),
+  }
+}
+
+function inputSourceLabel(bank: InputBankId, number: number): string {
+  switch (bank) {
+    case 'local':
+      return `Local ${number}`
+    case 'aes50a':
+      return `AES50 A ${number}`
+    case 'aes50b':
+      return `AES50 B ${number}`
+    case 'card':
+      return `Card ${number}`
+    case 'aux':
+      return `Aux ${number}`
+    case 'usb':
+      return `USB In ${number}`
+    case 'p16':
+      return `P16 ${number}`
+    case 'out':
+      return `Out ${pad2(number)}`
+    case 'fx': {
+      const pair = Math.floor((number - 1) / 2) + 1
+      return `FX ${pair}${number % 2 === 1 ? 'L' : 'R'}`
+    }
+    case 'bus':
+      return `Bus ${pad2(number)}`
+    case 'off':
+      return 'OFF'
+    default:
+      return `Input ${number}`
+  }
+}
+
+function resolveInputSource(
+  sourceIndex: number,
+  routing: InputRouting,
+): { bank: InputBankId; number: number; key: string; label: string } {
+  if (sourceIndex <= 0) {
+    return { bank: 'off', number: 0, key: 'off:0', label: 'OFF' }
+  }
+
+  if (sourceIndex <= 32) {
+    const block = routing.blocks[Math.floor((sourceIndex - 1) / 8)]
+    if (block) {
+      const number = block.start + ((sourceIndex - 1) % 8)
+      return {
+        bank: block.bank,
+        number,
+        key: `${block.bank}:${number}`,
+        label: inputSourceLabel(block.bank, number),
+      }
+    }
+    return {
+      bank: 'unknown',
+      number: sourceIndex,
+      key: `slot:${sourceIndex}`,
+      label: `Input ${sourceIndex}`,
+    }
+  }
+
+  if (sourceIndex <= 38) {
+    const number = sourceIndex - 32
+    if (routing.aux) {
+      const physical = routing.aux.start + number - 1
+      return {
+        bank: routing.aux.bank,
+        number: physical,
+        key: `${routing.aux.bank}:${physical}`,
+        label: inputSourceLabel(routing.aux.bank, physical),
+      }
+    }
+    return {
+      bank: 'aux',
+      number,
+      key: `aux:${number}`,
+      label: inputSourceLabel('aux', number),
+    }
+  }
+
+  if (sourceIndex <= 40) {
+    const number = sourceIndex - 38
+    return {
+      bank: 'usb',
+      number,
+      key: `usb:${number}`,
+      label: inputSourceLabel('usb', number),
+    }
+  }
+
+  if (sourceIndex <= 48) {
+    const number = sourceIndex - 40
+    return {
+      bank: 'fx',
+      number,
+      key: `fx:${number}`,
+      label: inputSourceLabel('fx', number),
+    }
+  }
+
+  if (sourceIndex <= 64) {
+    const number = sourceIndex - 48
+    return {
+      bank: 'bus',
+      number,
+      key: `bus:${number}`,
+      label: inputSourceLabel('bus', number),
+    }
+  }
+
+  return {
+    bank: 'unknown',
+    number: sourceIndex,
+    key: `slot:${sourceIndex}`,
+    label: channelSourceLabel(sourceIndex),
+  }
+}
+
+function channel(raw: Raw, id: number, routing: InputRouting): ChannelState {
   const base = `/ch/${pad2(id)}`
   const sourceIndex = parseChannelSource(first(raw, `${base}/config/source`))
+  const source = resolveInputSource(sourceIndex, routing)
   return {
     id,
     name: text(raw, `${base}/config/name`, `Ch ${pad2(id)}`),
     color: color(raw, `${base}/config/color`),
     sourceIndex,
-    sourceLabel: channelSourceLabel(sourceIndex),
+    sourceLabel: source.label,
+    sourceBank: source.bank,
+    sourceNumber: source.number,
+    sourceKey: source.key,
     fader: num(raw, `${base}/mix/fader`, 0),
     on: bool(raw, `${base}/mix/on`, true),
     mainSt: bool(raw, `${base}/mix/st`, false),
@@ -238,11 +409,15 @@ export function parseSnapshot(
     return { id, sourceIndex, sourceLabel: outputSourceLabel(sourceIndex) }
   })
 
+  const inputRouting = readInputRouting(raw)
+
   return {
     console,
     source,
     fetchedAt,
-    channels: Array.from({ length: 32 }, (_, index) => channel(raw, index + 1)),
+    channels: Array.from({ length: 32 }, (_, index) =>
+      channel(raw, index + 1, inputRouting),
+    ),
     buses: Array.from({ length: 16 }, (_, index) => bus(raw, index + 1)),
     matrices: Array.from({ length: 6 }, (_, index) => matrix(raw, index + 1)),
     mains: [main(raw, 'st'), main(raw, 'm')],

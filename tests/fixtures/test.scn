@@ -20,6 +20,8 @@
 /bus/02/mix ON -1.0 OFF +0 OFF -oo
 /main/st/config "" 73 GNi
 /ch/03/config "" 1 WHi 3
+/ch/09/config "Nine" 1 GN 9
+/ch/25/config "Twenty Five" 1 GN 25
 /main/st/mix ON -oo +0
 /main/st/mix/01 ON -10.0 +0 POST
 /main/m/config "Sub" 67 GNi

@@ -44,12 +44,29 @@ export interface InsertState {
   position: number
 }
 
+export type InputBankId =
+  | 'local'
+  | 'aes50a'
+  | 'aes50b'
+  | 'card'
+  | 'aux'
+  | 'usb'
+  | 'fx'
+  | 'bus'
+  | 'p16'
+  | 'out'
+  | 'unknown'
+  | 'off'
+
 export interface ChannelState {
   id: number
   name: string
   color: string
   sourceIndex: number
   sourceLabel: string
+  sourceBank: InputBankId
+  sourceNumber: number
+  sourceKey: string
   fader: number
   on: boolean
   mainSt: boolean
@@ -135,6 +152,10 @@ export interface FlowNode {
   badges: string[]
   /** DCA groups that affect this node's level. */
   dcas: number[]
+  /** I/O naming key, e.g. `input:aes50a:5` or `output:local:1`. */
+  ioKey?: string
+  /** Default physical label, used under an edited I/O name. */
+  physicalLabel?: string
   address?: string
 }
 

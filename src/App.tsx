@@ -1,11 +1,18 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 import { graphToDot } from '../shared/dot.ts'
 import type { EdgeKind, Section } from '../shared/types.ts'
 import { DetailsPanel } from './components/DetailsPanel.tsx'
 import { FilterPanel } from './components/FilterPanel.tsx'
 import { FlowGraphView, type FlowGraphHandle } from './components/FlowGraph.tsx'
+import { IoConfigPage } from './components/IoConfigPage.tsx'
 import { filterGraph } from './lib/filters.ts'
+import {
+  applyIoConfig,
+  createDefaultIoConfig,
+  normalizeIoConfig,
+  type IoConfig,
+} from './lib/io.ts'
 import { EDGE_KINDS, SECTIONS } from './lib/layout.ts'
 import { useBridge } from './lib/useBridge.ts'
 
@@ -27,10 +34,24 @@ const STATE_LABELS: Record<string, string> = {
   error: 'Error',
 }
 
+function loadIoConfig(): IoConfig {
+  try {
+    const stored = window.localStorage.getItem('x32-io-names')
+    return stored ? normalizeIoConfig(JSON.parse(stored)) : createDefaultIoConfig()
+  } catch {
+    return createDefaultIoConfig()
+  }
+}
+
 function App() {
   const { status, graph, progress, error, send } = useBridge()
   const graphRef = useRef<FlowGraphHandle>(null)
 
+  const [view, setView] = useState<'flow' | 'io'>(() =>
+    new URLSearchParams(window.location.search).get('view') === 'io'
+      ? 'io'
+      : 'flow',
+  )
   const [sections, setSections] = useState<Section[]>(SECTIONS)
   const [kinds, setKinds] = useState<EdgeKind[]>(EDGE_KINDS)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -39,6 +60,7 @@ function App() {
   const [dcaLayer, setDcaLayer] = useState(false)
   const [zen, setZen] = useState(false)
   const [activeDcaId, setActiveDcaId] = useState<number | null>(null)
+  const [ioConfig, setIoConfig] = useState<IoConfig>(loadIoConfig)
   const [host, setHost] = useState(() => {
     return window.localStorage.getItem('x32-host') ?? '192.168.1.100'
   })
@@ -49,30 +71,48 @@ function App() {
   const [importing, setImporting] = useState(false)
   const [importError, setImportError] = useState<string | null>(null)
 
+  useEffect(() => {
+    window.localStorage.setItem('x32-io-names', JSON.stringify(ioConfig))
+  }, [ioConfig])
+
+  const namedGraph = useMemo(
+    () => (graph ? applyIoConfig(graph, ioConfig) : null),
+    [graph, ioConfig],
+  )
+
   const activeFocusId =
-    graph && focusId && graph.nodes.some((node) => node.id === focusId)
+    namedGraph && focusId && namedGraph.nodes.some((node) => node.id === focusId)
       ? focusId
       : null
   const activeDca =
-    graph && activeDcaId && graph.dcas.some((dca) => dca.id === activeDcaId)
+    namedGraph &&
+    activeDcaId &&
+    namedGraph.dcas.some((dca) => dca.id === activeDcaId)
       ? activeDcaId
       : null
 
   const visible = useMemo(() => {
-    if (!graph) return { nodes: [], edges: [] }
-    return filterGraph(graph, { sections, kinds, focusId: activeFocusId })
-  }, [graph, sections, kinds, activeFocusId])
+    if (!namedGraph) return { nodes: [], edges: [] }
+    return filterGraph(namedGraph, {
+      sections,
+      kinds,
+      focusId: activeFocusId,
+    })
+  }, [namedGraph, sections, kinds, activeFocusId])
 
   const activeSelectedId =
-    graph && selectedId && graph.nodes.some((node) => node.id === selectedId)
+    namedGraph &&
+    selectedId &&
+    namedGraph.nodes.some((node) => node.id === selectedId)
       ? selectedId
-      : (graph?.nodes.find((node) => node.section === 'main')?.id ??
-        graph?.nodes[0]?.id ??
+      : (namedGraph?.nodes.find((node) => node.section === 'main')?.id ??
+        namedGraph?.nodes[0]?.id ??
         null)
 
   const selectedNode =
-    graph?.nodes.find((node) => node.id === activeSelectedId) ?? null
-  const focusNode = graph?.nodes.find((node) => node.id === activeFocusId) ?? null
+    namedGraph?.nodes.find((node) => node.id === activeSelectedId) ?? null
+  const focusNode =
+    namedGraph?.nodes.find((node) => node.id === activeFocusId) ?? null
 
   function toggleSection(section: Section) {
     setSections((current) =>
@@ -158,16 +198,16 @@ function App() {
   }
 
   function exportDot() {
-    if (!graph) return
+    if (!namedGraph) return
     const visibleGraph = {
-      ...graph,
+      ...namedGraph,
       nodes: visible.nodes,
       edges: visible.edges,
     }
     downloadText(
       graphToDot(visibleGraph, {
         values: showValues,
-        title: `${graph.console.name || 'X32'} — signal flow`,
+        title: `${namedGraph.console.name || 'X32'} — signal flow`,
       }),
       'x32-flows.dot',
       'text/vnd.graphviz',
@@ -194,35 +234,58 @@ function App() {
           </div>
         </div>
 
+        <nav className="view-tabs" aria-label="View">
+          <button
+            type="button"
+            className={view === 'flow' ? 'is-active' : ''}
+            aria-pressed={view === 'flow'}
+            onClick={() => setView('flow')}
+          >
+            Flow
+          </button>
+          <button
+            type="button"
+            className={view === 'io' ? 'is-active' : ''}
+            aria-pressed={view === 'io'}
+            onClick={() => setView('io')}
+          >
+            I/O names
+          </button>
+        </nav>
+
         <div className="topbar-actions">
           <span className={`status-pill ${status.state}`}>
             <i className="dot" aria-hidden="true" />
             {STATE_LABELS[status.state] ?? status.state}
           </span>
-          <button
-            type="button"
-            className="ghost-button"
-            onClick={() => send({ type: 'refresh' })}
-            disabled={!graph}
-          >
-            Refresh
-          </button>
-          <button
-            type="button"
-            className="ghost-button"
-            onClick={exportDot}
-            disabled={!graph || visible.nodes.length === 0}
-          >
-            Export DOT
-          </button>
-          <button
-            type="button"
-            className="ghost-button"
-            onClick={() => graphRef.current?.exportSvg()}
-            disabled={!graph}
-          >
-            Export SVG
-          </button>
+          {view === 'flow' ? (
+            <>
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={() => send({ type: 'refresh' })}
+                disabled={!namedGraph}
+              >
+                Refresh
+              </button>
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={exportDot}
+                disabled={!namedGraph || visible.nodes.length === 0}
+              >
+                Export DOT
+              </button>
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={() => graphRef.current?.exportSvg()}
+                disabled={!namedGraph}
+              >
+                Export SVG
+              </button>
+            </>
+          ) : null}
         </div>
       </header>
 
@@ -231,9 +294,9 @@ function App() {
           <span className={`status-led ${status.state}`} aria-hidden="true" />
           <div>
             <strong>
-              {graph
-                ? `${graph.console.name} · ${graph.console.model}`
-                : STATE_LABELS[status.state] ?? status.state}
+              {namedGraph
+                ? `${namedGraph.console.name} · ${namedGraph.console.model}`
+                : (STATE_LABELS[status.state] ?? status.state)}
             </strong>
             <span>{status.message}</span>
           </div>
@@ -347,124 +410,132 @@ function App() {
         </div>
       ) : null}
 
-      <main className={`workspace ${zen ? 'is-zen' : ''}`}>
-        {graph ? (
-          <FilterPanel
-            graph={graph}
-            sections={sections}
-            kinds={kinds}
-            onToggleSection={toggleSection}
-            onToggleKind={toggleKind}
-            showValues={showValues}
-            onToggleValues={() => setShowValues((value) => !value)}
-            dcaLayer={dcaLayer}
-            onToggleDcaLayer={() => {
-              setDcaLayer((value) => !value)
-              setActiveDcaId(null)
-            }}
-            activeDca={activeDca}
-            onSelectDca={setActiveDcaId}
-            onReset={resetFilters}
-          />
-        ) : null}
+      {view === 'io' ? (
+        <IoConfigPage
+          config={ioConfig}
+          onChange={setIoConfig}
+          graph={namedGraph}
+        />
+      ) : (
+        <main className={`workspace ${zen ? 'is-zen' : ''}`}>
+          {namedGraph ? (
+            <FilterPanel
+              graph={namedGraph}
+              sections={sections}
+              kinds={kinds}
+              onToggleSection={toggleSection}
+              onToggleKind={toggleKind}
+              showValues={showValues}
+              onToggleValues={() => setShowValues((value) => !value)}
+              dcaLayer={dcaLayer}
+              onToggleDcaLayer={() => {
+                setDcaLayer((value) => !value)
+                setActiveDcaId(null)
+              }}
+              activeDca={activeDca}
+              onSelectDca={setActiveDcaId}
+              onReset={resetFilters}
+            />
+          ) : null}
 
-        <section
-          className={`canvas-panel ${graph ? '' : 'is-empty'}`}
-          aria-label="Signal flow canvas"
-        >
-          <div className="canvas-toolbar">
-            {graph ? (
-              <>
-                <div className="breadcrumb">
-                  <button
-                    type="button"
-                    className="link-button"
-                    onClick={() => setFocusId(null)}
-                  >
-                    All systems
-                  </button>
-                  {focusNode ? (
-                    <>
-                      <span className="crumbs-sep">›</span>
-                      <span>{focusNode.label}</span>
-                    </>
-                  ) : null}
-                </div>
-                <div className="canvas-actions">
-                  <span className="canvas-count">
-                    {visible.nodes.length} nodes · {visible.edges.length} flows
-                  </span>
-                  <button
-                    type="button"
-                    className="canvas-expand"
-                    aria-pressed={zen}
-                    onClick={() => setZen((value) => !value)}
-                  >
-                    {zen ? 'Collapse' : 'Expand'}
-                  </button>
-                </div>
-              </>
+          <section
+            className={`canvas-panel ${namedGraph ? '' : 'is-empty'}`}
+            aria-label="Signal flow canvas"
+          >
+            <div className="canvas-toolbar">
+              {namedGraph ? (
+                <>
+                  <div className="breadcrumb">
+                    <button
+                      type="button"
+                      className="link-button"
+                      onClick={() => setFocusId(null)}
+                    >
+                      All systems
+                    </button>
+                    {focusNode ? (
+                      <>
+                        <span className="crumbs-sep">›</span>
+                        <span>{focusNode.label}</span>
+                      </>
+                    ) : null}
+                  </div>
+                  <div className="canvas-actions">
+                    <span className="canvas-count">
+                      {visible.nodes.length} nodes · {visible.edges.length} flows
+                    </span>
+                    <button
+                      type="button"
+                      className="canvas-expand"
+                      aria-pressed={zen}
+                      onClick={() => setZen((value) => !value)}
+                    >
+                      {zen ? 'Collapse' : 'Expand'}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <span className="canvas-count">Waiting for the bridge</span>
+              )}
+            </div>
+
+            {namedGraph ? (
+              <FlowGraphView
+                ref={graphRef}
+                graph={namedGraph}
+                nodes={visible.nodes}
+                edges={visible.edges}
+                selectedId={activeSelectedId}
+                onSelect={setSelectedId}
+                onFocus={(id) => {
+                  setFocusId(id)
+                  setSelectedId(id)
+                }}
+                showValues={showValues}
+                dcaLayer={dcaLayer}
+                activeDca={activeDca}
+              />
             ) : (
-              <span className="canvas-count">Waiting for the bridge</span>
+              <div className="canvas-placeholder">
+                <div className="spinner" aria-hidden="true" />
+                <strong>No snapshot yet</strong>
+                <p>
+                  {error
+                    ? 'The bridge is not reachable. Start it with npm run dev.'
+                    : status.message}
+                </p>
+              </div>
             )}
-          </div>
+          </section>
 
-          {graph ? (
-            <FlowGraphView
-              ref={graphRef}
-              graph={graph}
-              nodes={visible.nodes}
-              edges={visible.edges}
-              selectedId={activeSelectedId}
+          {namedGraph ? (
+            <DetailsPanel
+              graph={namedGraph}
+              node={selectedNode}
+              focusId={activeFocusId}
               onSelect={setSelectedId}
               onFocus={(id) => {
                 setFocusId(id)
-                setSelectedId(id)
+                if (id) setSelectedId(id)
               }}
-              showValues={showValues}
-              dcaLayer={dcaLayer}
-              activeDca={activeDca}
             />
-          ) : (
-            <div className="canvas-placeholder">
-              <div className="spinner" aria-hidden="true" />
-              <strong>No snapshot yet</strong>
-              <p>
-                {error
-                  ? 'The bridge is not reachable. Start it with npm run dev.'
-                  : status.message}
-              </p>
-            </div>
-          )}
-        </section>
-
-        {graph ? (
-          <DetailsPanel
-            graph={graph}
-            node={selectedNode}
-            focusId={activeFocusId}
-            onSelect={setSelectedId}
-            onFocus={(id) => {
-              setFocusId(id)
-              if (id) setSelectedId(id)
-            }}
-          />
-        ) : null}
-      </main>
+          ) : null}
+        </main>
+      )}
 
       <footer className="footer">
         <span>
           Read-only snapshot ·{' '}
-          {graph?.source === 'file'
+          {namedGraph?.source === 'file'
             ? 'scene file'
-            : graph
+            : namedGraph
               ? 'OSC over UDP 10023'
               : 'no console'}{' '}
           · levels below -∞ are filtered out
         </span>
-        {graph ? (
+        {namedGraph ? (
           <span className="mono">
-            fetched {new Date(graph.generatedAt).toLocaleTimeString()}
+            fetched {new Date(namedGraph.generatedAt).toLocaleTimeString()}
           </span>
         ) : null}
       </footer>

@@ -188,13 +188,29 @@ export class X32Client {
 
 function parseIdentity(args: OscArgument[]): ConsoleIdentity {
   const strings = args.filter((arg): arg is string => typeof arg === 'string')
+  const isIp = (value: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(value)
+  const isFirmware = (value: string) =>
+    /^\d+\.\d+$/.test(value) && !isIp(value)
+
+  // X32/M32: /xinfo replies with IP, console name, model, firmware.
+  if (strings.length >= 4 && isIp(strings[0])) {
+    return {
+      name: strings[1] || strings[2],
+      model: strings[2] || 'X32',
+      firmware: isFirmware(strings[3]) ? strings[3] : '',
+    }
+  }
+
+  const firmware = strings.find(isFirmware) ?? ''
+  const models = /^(x32|x32rack|x32c|x32producer|m32|m32r|m32c|wing|wingrack|wingcompact)$/i
   const model =
-    strings.find((value) => /^(x32|m32|wing)/i.test(value)) ?? 'X32'
-  const firmware =
-    strings.find((value) => /^\d+\.\d+/.test(value)) ?? ''
+    strings.find((value) => models.test(value)) ??
+    strings.find((value) => /^(x32|m32|wing)/i.test(value)) ??
+    'X32'
   const name =
     strings.find(
-      (value) => value !== model && value !== firmware && !/^\d/.test(value),
+      (value) =>
+        value !== model && value !== firmware && !isIp(value) && value !== '',
     ) ?? model
 
   return { name, model, firmware }
