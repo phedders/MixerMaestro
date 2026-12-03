@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ParamArg, Role } from '../../../../packages/core/xremote.ts'
 import { OSC } from '../api.ts'
+import { FlowsButton } from '../flows/FlowsContext.tsx'
 import {
   numberAt,
   pad2,
@@ -188,6 +189,11 @@ export function RoutingView({
                   <span>Out {pad2(id)}</span>
                   <strong>{sourceLabel(source)}</strong>
                   <small>src {source}</small>
+                  <FlowsButton
+                    nodeId={`out:${id}`}
+                    label={`Output ${pad2(id)}`}
+                    className="cell-flows"
+                  />
                 </div>
               )
             })}

@@ -18,6 +18,7 @@ import {
   type ParamMap,
 } from '../params.ts'
 import { DetailPanel, type DetailKind } from './DetailPanel.tsx'
+import { FlowsButton } from '../flows/FlowsContext.tsx'
 import { Meter } from './Meter.tsx'
 import { Strip } from './Strip.tsx'
 
@@ -124,6 +125,8 @@ export function MixerView({
                   )
                 }
                 onOpen={() => open('channel', id)}
+                flowsId={`ch:${id}`}
+                flowsLabel={channelName(params, id)}
               />
             )
           })}
@@ -157,6 +160,8 @@ export function MixerView({
                   )
                 }
                 onOpen={() => open('bus', id)}
+                flowsId={`bus:${id}`}
+                flowsLabel={busName(params, id)}
               />
             )
           })}
@@ -189,6 +194,8 @@ export function MixerView({
                     true,
                   )
                 }
+                flowsId={`mtx:${id}`}
+                flowsLabel={matrixName(params, id)}
               />
             )
           })}
@@ -224,6 +231,8 @@ export function MixerView({
                     true,
                   )
                 }
+                flowsId={`main:${main}`}
+                flowsLabel={mainName(params, main)}
               />
             )
           })}
@@ -277,7 +286,10 @@ export function MixerView({
               <article className="fx-card" key={id}>
                 <div className="fx-card-head">
                   <span className="strip-number">FX {pad2(id)}</span>
-                  <Meter level={level} />
+                  <div className="fx-card-tools">
+                    <FlowsButton nodeId={`fx:${id}`} label={`FX ${pad2(id)}`} />
+                    <Meter level={level} />
+                  </div>
                 </div>
                 <h3>{type}</h3>
                 <p>Insert / effect slot {id}</p>

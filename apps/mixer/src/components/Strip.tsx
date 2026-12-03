@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { pad2, stripColor } from '../params.ts'
 import { formatDb, levelToDb } from '../../../../packages/core/level.ts'
 import { Meter } from './Meter.tsx'
+import { FlowsButton } from '../flows/FlowsContext.tsx'
 
 interface StripProps {
   id: number
@@ -15,6 +16,8 @@ interface StripProps {
   onFader(value: number): void
   onToggle(): void
   onOpen?(): void
+  flowsId?: string
+  flowsLabel?: string
   compact?: boolean
 }
 
@@ -30,6 +33,8 @@ export function Strip({
   onFader,
   onToggle,
   onOpen,
+  flowsId,
+  flowsLabel,
   compact = false,
 }: StripProps) {
   const db = levelToDb(fader)
@@ -56,6 +61,13 @@ export function Strip({
             {name}
           </span>
         )}
+        {flowsId ? (
+          <FlowsButton
+            nodeId={flowsId}
+            label={flowsLabel ?? name}
+            className="strip-flows"
+          />
+        ) : null}
       </div>
 
       <div className="strip-controls">

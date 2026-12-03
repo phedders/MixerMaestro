@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ParamArg, Role } from '../../../../packages/core/xremote.ts'
 import { formatDb, levelToDb } from '../../../../packages/core/level.ts'
 import { OSC } from '../api.ts'
+import { FlowsButton } from '../flows/FlowsContext.tsx'
 import {
   boolAt,
   busBase,
@@ -98,9 +99,15 @@ export function DetailPanel({
           </p>
           <h2>{name || fallback}</h2>
         </div>
-        <button type="button" className="icon-button" onClick={onClose} aria-label="Close details">
-          ×
-        </button>
+        <div className="detail-head-tools">
+          <FlowsButton
+            nodeId={kind === 'channel' ? `ch:${id}` : `bus:${id}`}
+            label={name || fallback}
+          />
+          <button type="button" className="icon-button" onClick={onClose} aria-label="Close details">
+            ×
+          </button>
+        </div>
       </div>
 
       <div className="detail-scroll">

@@ -2031,3 +2031,139 @@ input[type='range']:disabled {
 .xapp.is-embedded .rail { display: none; }
 .xapp.is-embedded .workspace { padding: 12px 14px 20px; }
 .xapp.is-embedded .topbar { margin-bottom: 4px; }
+
+/* Flows shortcuts and embedded flow viewer */
+.flows-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-dim);
+  flex: none;
+  transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.flows-link:hover {
+  color: var(--cyan);
+  border-color: rgba(87, 199, 212, 0.35);
+  background: rgba(87, 199, 212, 0.08);
+}
+
+.strip-flows {
+  margin-left: auto;
+}
+
+.fx-card-tools {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.detail-head-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.output-cell {
+  position: relative;
+}
+
+.cell-flows {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+}
+
+.flows-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(4, 7, 9, 0.72);
+  backdrop-filter: blur(5px);
+  display: grid;
+  place-items: center;
+  padding: 18px;
+}
+
+.flows-modal-panel {
+  width: min(1180px, 96vw);
+  height: min(780px, 88vh);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: #0e1518;
+  box-shadow: 0 40px 120px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+}
+
+.flows-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-soft);
+  background: linear-gradient(180deg, #172126, #11191c);
+}
+
+.flows-modal-head h2 {
+  font-size: 16px;
+  margin-top: 1px;
+}
+
+.flows-modal-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.flows-mode {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: #0a0f12;
+}
+
+.flows-mode button {
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  padding: 5px 9px;
+  border-radius: 5px;
+  font-size: 10.5px;
+}
+
+.flows-mode button.is-active {
+  background: rgba(87, 199, 212, 0.12);
+  color: var(--cyan);
+}
+
+.flows-modal-frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: var(--bg);
+}
+
+@media (max-width: 680px) {
+  .flows-modal {
+    padding: 6px;
+  }
+  .flows-modal-panel {
+    width: 100%;
+    height: 94vh;
+  }
+  .flows-modal-head {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+}

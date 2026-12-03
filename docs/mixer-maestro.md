@@ -40,6 +40,19 @@ server/
 Further extraction (`packages/auth`, `packages/config`, shared UI components)
 can happen without changing app boundaries.
 
+## Flows shortcuts
+
+Every Mixer object that maps to a Flows node (channels, buses, matrices, mains,
+FX slots and outputs) carries a small Flows icon. It opens an embedded Flows
+view filtered around that object:
+
+- `focus` — the object and its direct neighbours;
+- `chain` — the full upstream/downstream path;
+- `embed=1` — hides the Flows chrome inside the dialog.
+
+The same pattern should be used by Surfaces/Main wherever an object has a
+stable Flows node id (`ch:1`, `bus:2`, `mtx:1`, `main:st`, `fx:3`, `out:1`).
+
 ## Shared authentication
 
 - One user/token/session implementation, owned by Proxy.

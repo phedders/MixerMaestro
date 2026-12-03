@@ -66,8 +66,13 @@ function App() {
   const [kinds, setKinds] = useState<EdgeKind[]>(EDGE_KINDS)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectionCleared, setSelectionCleared] = useState(false)
-  const [focusId, setFocusId] = useState<string | null>(null)
-  const [chainId, setChainId] = useState<string | null>(null)
+  const initialParams = new URLSearchParams(window.location.search)
+  const [focusId, setFocusId] = useState<string | null>(() =>
+    initialParams.get('focus'),
+  )
+  const [chainId, setChainId] = useState<string | null>(() =>
+    initialParams.get('chain'),
+  )
   const [showValues, setShowValues] = useState(true)
   const [showSilent, setShowSilent] = useState(false)
   const [showMuted, setShowMuted] = useState(false)

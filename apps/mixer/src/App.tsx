@@ -12,6 +12,7 @@ import { MixerView } from './components/MixerView.tsx'
 import { RoutingView } from './components/RoutingView.tsx'
 import { ScenesView } from './components/ScenesView.tsx'
 import { useProxy } from './useProxy.ts'
+import { FlowsProvider } from './flows/FlowsContext.tsx'
 
 type View = 'mixer' | 'routing' | 'scenes' | 'access' | 'console'
 
@@ -266,6 +267,7 @@ function Shell({
   }
 
   return (
+    <FlowsProvider>
     <div className={`xapp${embedded ? ' is-embedded' : ''}`}>
       <aside className="rail">
         <div className="rail-brand">
@@ -470,6 +472,7 @@ function Shell({
         </div>
       ) : null}
     </div>
+    </FlowsProvider>
   )
 }
 
