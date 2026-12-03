@@ -14,8 +14,10 @@ One public port, one auth session, one launcher.
 | `/surfaces` | **Surfaces** | X-TOUCH / X-TOUCH EXTENDER routing, modes and transport status. |
 
 Proxy is the central service. Flows, Mixer and Surfaces are clients of its
-parameter store and API; external integrations use the same Proxy API. Everything
-is built as one binary with all web UIs embedded.
+parameter store and API; external integrations use the same Proxy API. It
+remembers past desks, restores the one marked **Auto** at startup and retries a
+dropped connection with 1–30 s exponential backoff. Everything is built as one
+binary with all web UIs embedded.
 
 ![Mixer surface](docs/mixer.png)
 

@@ -148,6 +148,9 @@ All routes are under `/proxy/api` and require the session cookie (or a
 | `GET` | `/params?prefix=/ch/01` | Mirrored parameters |
 | `POST` | `/osc` | `{ address, args, query?, timeoutMs? }` |
 | `POST` | `/refresh` | Admin: re-read the full snapshot |
+| `GET` | `/desks` | Admin: previous desks, auto-connect flags, retry state |
+| `PATCH` | `/desks` | Admin: `{ host, port, autoConnect }` |
+| `DELETE` | `/desks?host=…&port=…` | Admin: remove a remembered desk |
 | `GET` | `/clients` | Admin: UDP clients + policy |
 | `PATCH` | `/clients` | Admin: `{ id, role }` (`role: null` clears) |
 | `DELETE` | `/clients?id=…` | Admin: forget an endpoint |
@@ -181,7 +184,8 @@ common fields.
 | --- | --- | --- |
 | `webHost` / `webPort` | `0.0.0.0` / `8091` | Web/API listener |
 | `oscHost` / `oscPort` | `0.0.0.0` / `10023` | Listener for downstream OSC clients |
-| `desk` | — | `host:port`, or `"demo"` |
+| `desk` | — | Initial `host:port`, or `"demo"` |
+| `deskHistory` | `[]` | Runtime-managed remembered desks and auto-connect flags |
 | `demo` | `false` | Same as `"desk": "demo"` |
 | `defaultRole` | `viewer` | Role for endpoints with no ACL match |
 | `acl` | `[]` | `{ cidr, role, label? }[]`, first match wins |
@@ -227,8 +231,14 @@ access.
   fan-out reaches the client.
 - **Timeouts**: reads wait up to 1.2 s. A timeout returns
   `/mixer-maestro/error` to a UDP client or a `503` to the API.
-- **Reconnects**: the proxy retries the desk every 5 s. Health checks query
-  `/xinfo` every 10 s and reconnect after three failures.
+- **Reconnects**: a dropped desk is retried with exponential backoff
+  (1 s, 2 s, 4 s, 8 s, 16 s, then 30 s maximum). The Proxy page shows the attempt
+  number and a live countdown. Health checks query `/xinfo` every 10 s and
+  reconnect after three failures.
+- **Desk history**: every successful live connection is remembered. The Proxy
+  page lists previous desks with an exclusive **Auto** flag. Only the checked
+  desk is restored at startup; a connection that drops is retried even when
+  auto-connect is off. Desk history is persisted in the config file.
 - **Scene paths** use `/-snap/000/name` … `/-snap/099/name` and
   `/-snap/load` / `/-snap/store` with a zero-based scene index.
 - **Deployment**: put the web port behind TLS if it is reachable outside the

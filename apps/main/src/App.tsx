@@ -51,6 +51,7 @@ interface Overview {
     host: string
     port: number
     identity: { name: string; model: string; firmware: string; host: string } | null
+    retry?: { attempt: number; delayMs: number; nextRetryAt: number } | null
   }
   flows: { ok: boolean; state?: string; message?: string }
   stats: {
@@ -357,10 +358,13 @@ function Home({
               : status?.message || 'Waiting for a desk'}
           </p>
         </div>
-        <span className={`main-state is-${status?.state ?? 'offline'}`}>
-          <i />
-          {status?.state ?? 'starting'}
-        </span>
+        <div className="main-hero-status">
+          <span className={`main-state is-${status?.state ?? 'offline'}`}>
+            <i />
+            {status?.state ?? 'starting'}
+          </span>
+          {status?.retry ? <RetryBadge retry={status.retry} /> : null}
+        </div>
       </section>
 
       <section className="main-stats">
@@ -688,6 +692,24 @@ function AuthCard({ title, active, message }: { title: string; active: boolean; 
       <strong>{title}</strong>
       <p>{message}</p>
     </div>
+  )
+}
+
+function RetryBadge({
+  retry,
+}: {
+  retry: { attempt: number; delayMs: number; nextRetryAt: number }
+}) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const remaining = Math.max(0, Math.ceil((retry.nextRetryAt - now) / 1000))
+  return (
+    <span className="main-retry">
+      Retry {retry.attempt} in {remaining}s
+    </span>
   )
 }
 

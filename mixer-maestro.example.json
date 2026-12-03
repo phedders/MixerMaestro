@@ -4,6 +4,7 @@
   "oscHost": "0.0.0.0",
   "oscPort": 10023,
   "desk": "192.168.1.100:10023",
+  "deskHistory": [],
   "defaultRole": "viewer",
   "acl": [
     {

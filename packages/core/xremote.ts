@@ -70,6 +70,21 @@ export interface RefreshProgress {
   total: number
 }
 
+export interface DeskHistoryEntry {
+  host: string
+  port: number
+  autoConnect: boolean
+  name?: string
+  model?: string
+  lastConnectedAt?: number
+}
+
+export interface DeskRetryState {
+  attempt: number
+  delayMs: number
+  nextRetryAt: number
+}
+
 export interface XRemoteStatus {
   state: DeskLinkState
   mode: DeskMode
@@ -82,6 +97,7 @@ export interface XRemoteStatus {
   udpClients: number
   webClients: number
   refresh: RefreshProgress | null
+  retry: DeskRetryState | null
   version: string
 }
 

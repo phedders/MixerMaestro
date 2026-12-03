@@ -11,6 +11,21 @@ interface Status {
   params: number
   udpClients: number
   webClients: number
+  retry: { attempt: number; delayMs: number; nextRetryAt: number } | null
+}
+
+interface DeskEntry {
+  host: string
+  port: number
+  autoConnect: boolean
+  name?: string
+  model?: string
+  lastConnectedAt?: number
+}
+
+interface DesksResponse {
+  desks: DeskEntry[]
+  active: { mode: string; host: string; port: number; state: string; retry: Status['retry'] }
 }
 
 interface Client {
@@ -40,7 +55,9 @@ const root = document.getElementById('proxy-root')!
 let status: Status | null = null
 let clients: Client[] = []
 let policy: Policy | null = null
+let desks: DeskEntry[] = []
 let error: string | null = null
+let now = Date.now()
 
 function shell(content: string): string {
   const embed = new URLSearchParams(window.location.search).get('embed') === '1'
@@ -71,7 +88,10 @@ function render(): void {
         <h1>Proxy</h1>
         <p>${identity ? `${identity.name} · ${identity.model} · firmware ${identity.firmware || '—'}` : status?.message ?? 'Waiting for the desk'}</p>
       </div>
-      <span class="sm-pill is-${status?.state ?? 'offline'}"><i></i>${status?.state ?? 'starting'}</span>
+      <div class="sm-head-status">
+        <span class="sm-pill is-${status?.state ?? 'offline'}"><i></i>${status?.state ?? 'starting'}</span>
+        ${status?.retry ? `<span class="sm-retry" id="retry-count">Retry ${status.retry.attempt} in ${remainingSeconds(status.retry)}s</span>` : ''}
+      </div>
     </section>
 
     ${error ? `<div class="sm-error">${escapeHtml(error)}</div>` : ''}
@@ -111,6 +131,26 @@ function render(): void {
     </section>
 
     <section class="sm-panel">
+      <div class="sm-panel-head"><h2>Previous desks</h2><span>${desks.length} remembered</span></div>
+      <div class="sm-desk-list">
+        ${desks.map((desk) => `
+          <div class="sm-desk">
+            <div class="sm-desk-main">
+              <strong>${escapeHtml(desk.name || desk.host)}</strong>
+              <span>${escapeHtml(desk.model || 'X32')} · ${escapeHtml(desk.host)}:${desk.port}</span>
+            </div>
+            <label class="sm-check" title="Use this desk at startup">
+              <input type="checkbox" data-auto="${escapeAttr(desk.host)}" data-port="${desk.port}" ${desk.autoConnect ? 'checked' : ''} />
+              Auto
+            </label>
+            <button type="button" class="sm-button" data-connect="${escapeAttr(desk.host)}" data-port="${desk.port}">Connect</button>
+            <button type="button" class="sm-icon" data-remove="${escapeAttr(desk.host)}" data-port="${desk.port}" title="Remove from history">×</button>
+          </div>`).join('') || '<p class="sm-muted">No desks remembered yet. Connect one below.</p>'}
+      </div>
+      <p class="sm-hint">Auto-connect is exclusive; the checked desk is restored at startup. A dropped connection is always retried, even when auto-connect is off.</p>
+    </section>
+
+    <section class="sm-panel">
       <div class="sm-panel-head"><h2>UDP clients</h2><span>${clients.length} connected</span></div>
       <div class="sm-table-wrap">
         <table class="sm-table">
@@ -143,6 +183,22 @@ function bind(): void {
   })
   document.getElementById('demo')?.addEventListener('click', () => void reconnect('demo'))
   document.getElementById('scan')?.addEventListener('click', () => void scan())
+
+  document.querySelectorAll<HTMLInputElement>('input[data-auto]').forEach((input) => {
+    input.addEventListener('change', () => {
+      void setAuto(input.dataset.auto ?? '', Number(input.dataset.port), input.checked)
+    })
+  })
+  document.querySelectorAll<HTMLButtonElement>('button[data-connect]').forEach((button) => {
+    button.addEventListener('click', () => {
+      void reconnect('live', button.dataset.connect ?? '', Number(button.dataset.port))
+    })
+  })
+  document.querySelectorAll<HTMLButtonElement>('button[data-remove]').forEach((button) => {
+    button.addEventListener('click', () => {
+      void removeDesk(button.dataset.remove ?? '', Number(button.dataset.port))
+    })
+  })
 }
 
 async function reconnect(mode: 'demo' | 'live', host?: string, port?: number): Promise<void> {
@@ -179,6 +235,36 @@ async function scan(): Promise<void> {
   }
 }
 
+async function setAuto(host: string, port: number, autoConnect: boolean): Promise<void> {
+  try {
+    await request('/proxy/api/desks', {
+      method: 'PATCH',
+      body: JSON.stringify({ host, port, autoConnect }),
+    })
+    await load()
+  } catch (problem) {
+    error = text(problem)
+    render()
+  }
+}
+
+async function removeDesk(host: string, port: number): Promise<void> {
+  try {
+    await request(`/proxy/api/desks?host=${encodeURIComponent(host)}&port=${port}`, {
+      method: 'DELETE',
+    })
+    await load()
+  } catch (problem) {
+    error = text(problem)
+    render()
+  }
+}
+
+function remainingSeconds(retry: Status['retry']): number {
+  if (!retry) return 0
+  return Math.max(0, Math.ceil((retry.nextRetryAt - now) / 1000))
+}
+
 async function load(): Promise<void> {
   try {
     const [statusData, clientData, policyData] = await Promise.all([
@@ -189,6 +275,9 @@ async function load(): Promise<void> {
     status = statusData.status
     clients = clientData.clients
     policy = policyData
+    const deskData = await request<DesksResponse>('/proxy/api/desks')
+    desks = deskData.desks
+    now = Date.now()
     error = null
   } catch (problem) {
     error = text(problem)
@@ -227,3 +316,9 @@ function escapeAttr(value: string): string {
 
 void load()
 setInterval(() => void load(), 5000)
+setInterval(() => {
+  if (!status?.retry) return
+  now = Date.now()
+  const node = document.getElementById('retry-count')
+  if (node) node.textContent = `Retry ${status.retry.attempt} in ${remainingSeconds(status.retry)}s`
+}, 1000)

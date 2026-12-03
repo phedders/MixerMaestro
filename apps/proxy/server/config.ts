@@ -2,7 +2,13 @@ import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { isIP } from 'node:net'
-import { isRole, type AclInfo, type DeskMode, type Role } from '../../../packages/core/xremote.ts'
+import {
+  isRole,
+  type AclInfo,
+  type DeskHistoryEntry,
+  type DeskMode,
+  type Role,
+} from '../../../packages/core/xremote.ts'
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 
@@ -24,6 +30,7 @@ export interface XRemoteConfig {
   deskHost: string
   deskPort: number
   deskMode: DeskMode
+  deskHistory: DeskHistoryEntry[]
   defaultRole: Role
   acl: AclRule[]
   users: UserConfig[]
@@ -96,6 +103,7 @@ export function loadConfig(
     deskHost: '',
     deskPort: 10023,
     deskMode: 'live',
+    deskHistory: [],
     defaultRole: parseRole(raw.defaultRole, 'defaultRole') ?? 'viewer',
     acl: parseAcl(raw.acl),
     users: parseUsers(raw.users),
@@ -114,6 +122,19 @@ export function loadConfig(
   if (raw.demo === true) config.deskMode = 'demo'
   if (typeof raw.desk === 'string') {
     applyDesk(config, raw.desk)
+  }
+  const hadDeskHistory = raw.deskHistory !== undefined
+  config.deskHistory = parseDeskHistory(raw.deskHistory)
+  if (
+    !hadDeskHistory &&
+    config.deskMode === 'live' &&
+    config.deskHost
+  ) {
+    config.deskHistory.push({
+      host: config.deskHost,
+      port: config.deskPort,
+      autoConnect: true,
+    })
   }
 
   // Environment overrides are intentionally small and obvious; everything else
@@ -165,6 +186,13 @@ export function loadConfig(
   return { config, source, generatedAdminToken, warnings }
 }
 
+export function saveDeskHistory(
+  pathname: string,
+  history: DeskHistoryEntry[],
+): void {
+  saveConfigValues(pathname, { deskHistory: history })
+}
+
 export function saveUsers(pathname: string, users: UserConfig[]): void {
   let raw: Record<string, unknown> = {}
   if (existsSync(pathname)) {
@@ -178,6 +206,28 @@ export function saveUsers(pathname: string, users: UserConfig[]): void {
     }
   }
   raw.users = users
+  mkdirSync(path.dirname(pathname), { recursive: true })
+  const temporary = `${pathname}.tmp-${process.pid}`
+  writeFileSync(temporary, `${JSON.stringify(raw, null, 2)}\n`, { mode: 0o600 })
+  renameSync(temporary, pathname)
+}
+
+function saveConfigValues(
+  pathname: string,
+  values: Record<string, unknown>,
+): void {
+  let raw: Record<string, unknown> = {}
+  if (existsSync(pathname)) {
+    try {
+      const parsed: unknown = JSON.parse(readFileSync(pathname, 'utf8'))
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        raw = parsed as Record<string, unknown>
+      }
+    } catch {
+      throw new Error(`cannot update ${pathname}: existing config is not valid JSON`)
+    }
+  }
+  Object.assign(raw, values)
   mkdirSync(path.dirname(pathname), { recursive: true })
   const temporary = `${pathname}.tmp-${process.pid}`
   writeFileSync(temporary, `${JSON.stringify(raw, null, 2)}\n`, { mode: 0o600 })
@@ -353,6 +403,36 @@ function validate(config: XRemoteConfig): void {
       throw new Error(`invalid ACL CIDR: ${rule.cidr}`)
     }
   }
+}
+
+function parseDeskHistory(value: unknown): DeskHistoryEntry[] {
+  if (value === undefined) return []
+  if (!Array.isArray(value)) throw new Error('deskHistory must be an array')
+  const seen = new Set<string>()
+  const out: DeskHistoryEntry[] = []
+  for (const [index, entry] of value.entries()) {
+    if (!isRecord(entry)) throw new Error(`deskHistory[${index}] must be an object`)
+    const host = optionalString(entry.host)
+    const port = optionalNumber(entry.port) ?? 10023
+    if (!host) throw new Error(`deskHistory[${index}].host is required`)
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      throw new Error(`deskHistory[${index}].port is invalid`)
+    }
+    const key = `${host}:${port}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({
+      host,
+      port,
+      autoConnect: entry.autoConnect === true,
+      ...(optionalString(entry.name) ? { name: optionalString(entry.name) } : {}),
+      ...(optionalString(entry.model) ? { model: optionalString(entry.model) } : {}),
+      ...(typeof entry.lastConnectedAt === 'number'
+        ? { lastConnectedAt: entry.lastConnectedAt }
+        : {}),
+    })
+  }
+  return out
 }
 
 function parseUsers(value: unknown): UserConfig[] {

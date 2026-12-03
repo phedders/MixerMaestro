@@ -83,6 +83,71 @@ test('loads a demo configuration with users and ACL', (t) => {
   ])
 })
 
+test('parses remembered desks and auto-connect flags', (t) => {
+  const fixture = withConfig(
+    JSON.stringify({
+      desk: 'demo',
+      deskHistory: [
+        {
+          host: '192.168.1.50',
+          port: 10023,
+          autoConnect: true,
+          name: 'FOH',
+          model: 'X32',
+          lastConnectedAt: 1700000000000,
+        },
+        { host: '192.168.1.50', port: 10023, autoConnect: false },
+        { host: '192.168.1.60', port: 10024, autoConnect: false },
+      ],
+      sessionSecret: 'a-sufficiently-long-test-secret',
+      users: [{ name: 'admin', role: 'admin', token: 'admin-token-123' }],
+    }),
+  )
+  t.after(fixture.cleanup)
+
+  const loaded = loadConfig(fixture.file)
+  assert.deepEqual(loaded.config.deskHistory, [
+    {
+      host: '192.168.1.50',
+      port: 10023,
+      autoConnect: true,
+      name: 'FOH',
+      model: 'X32',
+      lastConnectedAt: 1700000000000,
+    },
+    { host: '192.168.1.60', port: 10024, autoConnect: false },
+  ])
+})
+
+test('defaults a configured live desk to auto-connect once', (t) => {
+  const fixture = withConfig(
+    JSON.stringify({
+      desk: '192.168.1.50:10024',
+      sessionSecret: 'a-sufficiently-long-test-secret',
+      users: [{ name: 'admin', role: 'admin', token: 'admin-token-123' }],
+    }),
+  )
+  t.after(fixture.cleanup)
+
+  const loaded = loadConfig(fixture.file)
+  assert.deepEqual(loaded.config.deskHistory, [
+    { host: '192.168.1.50', port: 10024, autoConnect: true },
+  ])
+})
+
+test('rejects an invalid remembered desk', (t) => {
+  const fixture = withConfig(
+    JSON.stringify({
+      desk: 'demo',
+      deskHistory: [{ host: '192.168.1.50', port: 70000 }],
+      sessionSecret: 'a-sufficiently-long-test-secret',
+      users: [{ name: 'admin', role: 'admin', token: 'admin-token-123' }],
+    }),
+  )
+  t.after(fixture.cleanup)
+  assert.throws(() => loadConfig(fixture.file), /deskHistory\[0\]\.port/)
+})
+
 test('generates an admin token when no users are configured', (t) => {
   const fixture = withConfig(
     JSON.stringify({

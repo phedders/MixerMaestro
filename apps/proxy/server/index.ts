@@ -12,7 +12,12 @@ import {
   type ReconnectRequest,
 } from '../../../packages/core/xremote.ts'
 import { Auth } from './auth.ts'
-import { loadConfig, type LogLevel, type XRemoteConfig } from './config.ts'
+import {
+  loadConfig,
+  saveDeskHistory,
+  type LogLevel,
+  type XRemoteConfig,
+} from './config.ts'
 import { EMBEDDED_ASSETS } from './embedded-assets.generated.ts'
 import { WebHub } from './hub.ts'
 import { handleMainApi } from './main-api.ts'
@@ -85,21 +90,34 @@ async function main(): Promise<void> {
 
   const auth = new Auth(config.users, config.sessionSecret, config.sessionTtlHours)
   let hub: WebHub | null = null
-
-  const proxy = new XRemoteProxy(config, auth, {
-    onParam: (entry) => hub?.param(entry),
-    onMeter: (frame) => hub?.meter(frame),
-    onStatus: (status) => hub?.status(status),
-    onClients: (clients, policy) => hub?.updateClients(clients, policy),
-    onLog: (level, message) => log(level, message),
-  })
-  hub = new WebHub(proxy)
   const configPath =
     loaded.source === 'defaults'
       ? process.env.MIXER_MAESTRO_CONFIG ??
         process.env.XREMOTE_CONFIG ??
         'mixer-maestro.config.json'
       : loaded.source
+
+  const proxy = new XRemoteProxy(
+    config,
+    auth,
+    {
+      onParam: (entry) => hub?.param(entry),
+      onMeter: (frame) => hub?.meter(frame),
+      onStatus: (status) => hub?.status(status),
+      onClients: (clients, policy) => hub?.updateClients(clients, policy),
+      onLog: (level, message) => log(level, message),
+    },
+    {
+      onHistoryChange: (history) => {
+        try {
+          saveDeskHistory(configPath, history)
+        } catch (error) {
+          log('warn', `could not save desk history: ${errorMessage(error)}`)
+        }
+      },
+    },
+  )
+  hub = new WebHub(proxy)
   runtime = { auth, proxy, config, configPath, flowsUrl: FLOWS_ORIGIN }
 
   const wss = new WebSocketServer({ noServer: true })
@@ -401,6 +419,53 @@ async function handleRequest(
         const id = url.searchParams.get('id')
         if (!id) return sendJson(res, { error: 'id is required' }, 400)
         proxy.forgetClient(id)
+        return sendJson(res, { ok: true })
+      }
+      return methodNotAllowed(res)
+    }
+
+    if (pathname === `${API}/desks`) {
+      if (!requireAdmin(user.role, res)) return
+      if (req.method === 'GET') {
+        const status = proxy.status()
+        return sendJson(res, {
+          desks: proxy.deskHistoryEntries(),
+          active: {
+            mode: status.mode,
+            host: status.host,
+            port: status.port,
+            state: status.state,
+            retry: status.retry,
+          },
+        })
+      }
+      if (req.method === 'PATCH') {
+        const body = await readJson(req)
+        if (!isRecord(body) || typeof body.host !== 'string') {
+          return sendJson(res, { error: 'host is required' }, 400)
+        }
+        const port = typeof body.port === 'number' ? body.port : 10023
+        if (!Number.isInteger(port) || port < 1 || port > 65535) {
+          return sendJson(res, { error: 'invalid port' }, 400)
+        }
+        try {
+          const entry = proxy.setDeskAutoConnect(
+            body.host.trim(),
+            port,
+            body.autoConnect === true,
+          )
+          return sendJson(res, { ok: true, desk: entry })
+        } catch (error) {
+          return sendJson(res, { error: errorMessage(error) }, statusFor(error))
+        }
+      }
+      if (req.method === 'DELETE') {
+        const host = url.searchParams.get('host')?.trim()
+        const port = Number(url.searchParams.get('port') ?? 10023)
+        if (!host) return sendJson(res, { error: 'host is required' }, 400)
+        if (!proxy.removeDeskHistory(host, port)) {
+          return sendJson(res, { error: 'no such desk' }, 404)
+        }
         return sendJson(res, { ok: true })
       }
       return methodNotAllowed(res)

@@ -12,8 +12,10 @@ import {
   toParamArgs,
   toParamEntry,
   type ClientInfo,
+  type DeskHistoryEntry,
   type DeskIdentity,
   type DeskMode,
+  type DeskRetryState,
   type DeskLinkState,
   type MeterFrame,
   type ParamArg,
@@ -102,6 +104,10 @@ export class ConflictError extends Error {
  * listener downstream clients talk to, the last-known parameter store and the
  * access policy.
  */
+export interface ProxyOptions {
+  onHistoryChange?(history: DeskHistoryEntry[]): void
+}
+
 export class XRemoteProxy {
   readonly store = new ParamStore()
 
@@ -112,6 +118,11 @@ export class XRemoteProxy {
   private readonly overrides = new Map<string, Role>()
   private readonly aclMatchers: AclMatcher[]
   private readonly paramListeners = new Set<(entry: ParamEntry) => void>()
+  private readonly options: ProxyOptions
+  private deskHistory: DeskHistoryEntry[]
+  private retryAttempt = 0
+  private retryDelayMs = 0
+  private retryAt: number | null = null
 
   private udp: dgram.Socket | null = null
   private desk: DeskTransport | null = null
@@ -129,10 +140,17 @@ export class XRemoteProxy {
   private clientsTimer: NodeJS.Timeout | null = null
   private refreshRunning = false
 
-  constructor(config: XRemoteConfig, auth: Auth, events: ProxyEvents) {
+  constructor(
+    config: XRemoteConfig,
+    auth: Auth,
+    events: ProxyEvents,
+    options: ProxyOptions = {},
+  ) {
     this.config = config
     this.auth = auth
     this.events = events
+    this.options = options
+    this.deskHistory = (config.deskHistory ?? []).map((entry) => ({ ...entry }))
 
     this.aclMatchers = config.acl.map((rule) => {
       const parsed = parseCidr(rule.cidr)
@@ -146,7 +164,7 @@ export class XRemoteProxy {
   async start(): Promise<void> {
     await this.bindUdp()
     this.sweepTimer = setInterval(() => this.sweepClients(), 30_000)
-    await this.connectDesk()
+    await this.connectInitialDesk()
   }
 
   stop(): void {
@@ -182,6 +200,7 @@ export class XRemoteProxy {
       udpClients: this.clients.size,
       webClients: this.webClients,
       refresh: this.refreshProgress,
+      retry: this.retryState(),
       version: VERSION,
     }
   }
@@ -274,6 +293,119 @@ export class XRemoteProxy {
     this.emitClients()
   }
 
+  deskHistoryEntries(): DeskHistoryEntry[] {
+    return [...this.deskHistory]
+      .sort(
+        (a, b) =>
+          (b.lastConnectedAt ?? 0) - (a.lastConnectedAt ?? 0) ||
+          a.host.localeCompare(b.host),
+      )
+      .map((entry) => ({ ...entry }))
+  }
+
+  setDeskAutoConnect(
+    host: string,
+    port: number,
+    autoConnect: boolean,
+  ): DeskHistoryEntry {
+    const entry = this.deskHistory.find(
+      (candidate) => candidate.host === host && candidate.port === port,
+    )
+    if (!entry) throw new BadRequestError(`no desk history entry for ${host}:${port}`)
+    if (autoConnect) {
+      for (const candidate of this.deskHistory) {
+        candidate.autoConnect = candidate === entry
+      }
+    } else {
+      entry.autoConnect = false
+    }
+    this.persistHistory()
+    this.events.onLog?.(
+      'info',
+      `${host}:${port} auto-connect ${autoConnect ? 'enabled' : 'disabled'}`,
+    )
+    return { ...entry }
+  }
+
+  removeDeskHistory(host: string, port: number): boolean {
+    const index = this.deskHistory.findIndex(
+      (entry) => entry.host === host && entry.port === port,
+    )
+    if (index < 0) return false
+    this.deskHistory.splice(index, 1)
+    this.persistHistory()
+    return true
+  }
+
+  private async connectInitialDesk(): Promise<void> {
+    const auto = this.deskHistory
+      .filter((entry) => entry.autoConnect)
+      .sort((a, b) => (b.lastConnectedAt ?? 0) - (a.lastConnectedAt ?? 0))[0]
+
+    if (auto) {
+      this.config.deskMode = 'live'
+      this.config.deskHost = auto.host
+      this.config.deskPort = auto.port
+      await this.connectDesk(false)
+      return
+    }
+
+    if (this.config.deskMode === 'demo') {
+      await this.connectDesk(false)
+      return
+    }
+
+    this.linkState = 'offline'
+    this.message = 'No auto-connect desk. Choose one from the Proxy page.'
+    this.emitStatus()
+  }
+
+  private rememberDesk(identity: DeskIdentity): void {
+    if (this.config.deskMode !== 'live') return
+    const entry = this.deskHistory.find(
+      (candidate) =>
+        candidate.host === this.config.deskHost &&
+        candidate.port === this.config.deskPort,
+    )
+    if (entry) {
+      entry.name = identity.name
+      entry.model = identity.model
+      entry.lastConnectedAt = Date.now()
+    } else {
+      this.deskHistory.push({
+        host: this.config.deskHost,
+        port: this.config.deskPort,
+        autoConnect: false,
+        name: identity.name,
+        model: identity.model,
+        lastConnectedAt: Date.now(),
+      })
+    }
+    this.persistHistory()
+  }
+
+  private persistHistory(): void {
+    try {
+      this.options.onHistoryChange?.(
+        this.deskHistory.map((entry) => ({ ...entry })),
+      )
+    } catch (error) {
+      this.events.onLog?.(
+        'warn',
+        `could not persist desk history: ${errorMessage(error)}`,
+      )
+    }
+  }
+
+  private retryState(): DeskRetryState | null {
+    if (!this.retryAt) return null
+    return {
+      attempt: this.retryAttempt,
+      delayMs: this.retryDelayMs,
+      nextRetryAt: this.retryAt,
+    }
+  }
+
   async reconnect(
     mode: DeskMode,
     host?: string,
@@ -295,7 +427,7 @@ export class XRemoteProxy {
     }
 
     this.clearReconnect()
-    await this.connectDesk()
+    await this.connectDesk(false)
     return this.status()
   }
 
@@ -397,8 +529,13 @@ export class XRemoteProxy {
     })
   }
 
-  private async connectDesk(): Promise<void> {
+  private async connectDesk(isRetry = false): Promise<void> {
     this.clearReconnect()
+    if (!isRetry) {
+      this.retryAttempt = 0
+      this.retryDelayMs = 0
+    }
+    this.retryAt = null
     this.stopDesk()
     const generation = ++this.generation
 
@@ -458,10 +595,14 @@ export class XRemoteProxy {
       this.identity = identity
       this.linkState = 'ready'
       this.connectedAt = Date.now()
+      this.retryAttempt = 0
+      this.retryDelayMs = 0
+      this.retryAt = null
       this.message =
         this.config.deskMode === 'demo'
           ? 'Demo desk — no hardware connected'
           : `${identity.model} ${identity.name} — proxying Xremote`
+      this.rememberDesk(identity)
       this.emitStatus()
       this.emitClientsSoon()
 
@@ -503,10 +644,22 @@ export class XRemoteProxy {
 
   private scheduleReconnect(): void {
     if (this.stopping || this.reconnectTimer) return
+    this.retryAttempt += 1
+    this.retryDelayMs = Math.min(
+      30_000,
+      1_000 * 2 ** Math.max(0, this.retryAttempt - 1),
+    )
+    this.retryAt = Date.now() + this.retryDelayMs
+    this.events.onLog?.(
+      'warn',
+      `desk retry ${this.retryAttempt} in ${Math.round(this.retryDelayMs / 1000)}s`,
+    )
+    this.emitStatus()
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null
-      if (!this.stopping) void this.connectDesk()
-    }, 5000)
+      this.retryAt = null
+      if (!this.stopping) void this.connectDesk(true)
+    }, this.retryDelayMs)
   }
 
   private handleParam(message: OscMessage): void {
@@ -1032,9 +1185,10 @@ export class XRemoteProxy {
   }
 
   private clearReconnect(): void {
-    if (!this.reconnectTimer) return
-    clearTimeout(this.reconnectTimer)
-    this.reconnectTimer = null
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer)
+      this.reconnectTimer = null
+    }
   }
 
   private clearTimers(): void {

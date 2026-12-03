@@ -88,6 +88,8 @@ Done:
    `/surfaces`.
 6. Combined Bun binary, container, deb and rpm build and run all apps.
 7. Release artifacts are named `mixer-maestro`.
+8. Proxy remembers previous desks with an exclusive auto-connect flag and
+   retries dropped connections with 1–30 s exponential backoff plus countdown.
 
 Next:
 
