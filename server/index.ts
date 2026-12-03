@@ -27,6 +27,7 @@ import {
   createMeterState,
   meterSnapshot,
 } from './x32/meters.ts'
+import { updateActivity } from './x32/activity.ts'
 import { isZip, parseScene, scenesInZip } from './x32/scene.ts'
 import { X32Client } from './x32/client.ts'
 import { parseSnapshot } from './x32/parse.ts'
@@ -83,6 +84,8 @@ class Bridge {
   private meterState = createMeterState()
   private meterLastSent = 0
   private meterFlush: NodeJS.Timeout | null = null
+  private activity = new Map<string, number>()
+  private activityLastSent = 0
   private metering = false
   private graphWarnings: string[] = []
   private mainView: MainViewMode = 'auto'
@@ -374,6 +377,8 @@ class Bridge {
       this.metering = true
       this.meterState = createMeterState()
       this.meterLastSent = 0
+      this.activity.clear()
+      this.activityLastSent = 0
       this.x32?.startMeters((address, values) =>
         this.onMeterPacket(address, values),
       )
@@ -391,7 +396,15 @@ class Bridge {
     if (!this.metering || this.meterClients.size === 0) return
     if (!applyMeterPacket(this.meterState, address, values)) return
 
-    const elapsed = Date.now() - this.meterLastSent
+    const now = Date.now()
+    if (this.graph) {
+      updateActivity(this.graph, this.meterState, this.activity, now)
+    }
+    if (now - this.activityLastSent >= 500) {
+      this.sendActivity(now)
+    }
+
+    const elapsed = now - this.meterLastSent
     if (elapsed >= 45) {
       this.sendMeterFrame()
     } else if (!this.meterFlush) {
@@ -402,6 +415,22 @@ class Bridge {
         },
         Math.max(1, 45 - elapsed),
       )
+    }
+  }
+
+  private sendActivity(now: number) {
+    if (!this.metering || this.meterClients.size === 0) return
+
+    this.activityLastSent = now
+    const payload = JSON.stringify({
+      type: 'activity',
+      nodes: Object.fromEntries(
+        [...this.activity].map(([id, lastActive]) => [id, now - lastActive]),
+      ),
+    } satisfies ServerMessage)
+
+    for (const client of this.meterClients) {
+      if (client.readyState === WebSocket.OPEN) client.send(payload)
     }
   }
 
@@ -430,6 +459,8 @@ class Bridge {
       clearTimeout(this.meterFlush)
       this.meterFlush = null
     }
+    this.activity.clear()
+    this.activityLastSent = 0
     this.raw = null
     this.liveConsole = null
     this.liveWarnings = []

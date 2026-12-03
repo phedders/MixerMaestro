@@ -7,6 +7,8 @@ export interface Filters {
   chainId: string | null
   showSilent: boolean
   showMuted: boolean
+  activeOnly: boolean
+  activeIds: Set<string>
 }
 
 /** The selected node plus every node directly connected by one edge. */
@@ -96,6 +98,25 @@ export function filterGraph(
   edges = edges.filter(
     (edge) => kinds.has(edge.kind) && nodeIds.has(edge.from) && nodeIds.has(edge.to),
   )
+
+  if (filters.activeOnly) {
+    edges = edges.filter((edge) => {
+      const anchor =
+        edge.kind === 'source' ||
+        edge.kind === 'insert' ||
+        edge.kind === 'output'
+          ? edge.to
+          : edge.from
+      return filters.activeIds.has(anchor)
+    })
+
+    const keep = new Set(filters.activeIds)
+    for (const edge of edges) {
+      keep.add(edge.from)
+      keep.add(edge.to)
+    }
+    nodes = nodes.filter((node) => keep.has(node.id))
+  }
 
   const connected = new Set<string>()
   for (const edge of edges) {

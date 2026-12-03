@@ -253,6 +253,8 @@ export type ServerMessage =
   | { type: 'snapshot'; graph: FlowGraph }
   | { type: 'clear' }
   | { type: 'meter'; frame: MeterFrame }
+  /** Age in milliseconds since each node was last heard. */
+  | { type: 'activity'; nodes: Record<string, number> }
   | { type: 'error'; message: string }
 
 export interface DiscoveredConsole {

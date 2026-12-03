@@ -709,6 +709,8 @@ button:focus-visible {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .canvas-count {
@@ -729,6 +731,28 @@ button:focus-visible {
     color 0.15s ease,
     border-color 0.15s ease,
     background 0.15s ease;
+}
+
+.activity-window {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+.activity-window select {
+  padding: 3px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.24);
+  color: var(--text);
+  font-size: 10px;
+}
+
+.canvas-expand:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .canvas-expand:hover,

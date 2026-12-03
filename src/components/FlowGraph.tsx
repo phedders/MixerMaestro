@@ -56,6 +56,7 @@ interface FlowGraphProps {
   showMeters: boolean
   dcaLayer: boolean
   activeDca: number | null
+  emptyHint?: string
 }
 
 function levelHeat(level: number): number {
@@ -99,6 +100,7 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
     showMeters,
     dcaLayer,
     activeDca,
+    emptyHint,
   }: FlowGraphProps,
   ref: Ref<FlowGraphHandle>,
 ) {
@@ -648,7 +650,7 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
 
       {layout.nodes.length === 0 ? (
         <div className="graph-empty">
-          <span>No flows match the current filters.</span>
+          <span>{emptyHint ?? 'No flows match the current filters.'}</span>
         </div>
       ) : null}
     </div>

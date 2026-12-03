@@ -19,6 +19,7 @@ import {
   type IoConfig,
 } from './lib/io.ts'
 import { EDGE_KINDS, SECTIONS } from './lib/layout.ts'
+import { useActiveNodeIds } from './lib/activityStore.ts'
 import { useBridge } from './lib/useBridge.ts'
 
 function downloadText(text: string, filename: string, type: string) {
@@ -50,6 +51,7 @@ function loadIoConfig(): IoConfig {
 
 function App() {
   const { status, graph, progress, error, send, connectionId } = useBridge()
+  const live = status.mode === 'live' && status.state === 'ready'
   const graphRef = useRef<FlowGraphHandle>(null)
 
   const [view, setView] = useState<'flow' | 'io'>(() =>
@@ -67,6 +69,8 @@ function App() {
   const [showSilent, setShowSilent] = useState(false)
   const [showMuted, setShowMuted] = useState(false)
   const [showMeters, setShowMeters] = useState(false)
+  const [activeFlows, setActiveFlows] = useState(false)
+  const [activeWindow, setActiveWindow] = useState(10)
   const [dcaLayer, setDcaLayer] = useState(false)
   const [zen, setZen] = useState(false)
   const [activeDcaId, setActiveDcaId] = useState<number | null>(null)
@@ -92,11 +96,18 @@ function App() {
     send({
       type: 'metering',
       enabled:
-        showMeters &&
+        (showMeters || activeFlows) &&
         status.mode === 'live' &&
         status.state === 'ready',
     })
-  }, [showMeters, status.mode, status.state, connectionId, send])
+  }, [
+    showMeters,
+    activeFlows,
+    status.mode,
+    status.state,
+    connectionId,
+    send,
+  ])
 
   const namedGraph = useMemo(
     () => (graph ? applyIoConfig(graph, ioConfig) : null),
@@ -111,6 +122,9 @@ function App() {
     namedGraph && chainId && namedGraph.nodes.some((node) => node.id === chainId)
       ? chainId
       : null
+  const activeFilter = activeFlows && live
+  const activeIds = useActiveNodeIds(activeWindow, activeFilter)
+
   const activeDca =
     namedGraph &&
     activeDcaId &&
@@ -127,6 +141,8 @@ function App() {
       chainId: activeChainId,
       showSilent,
       showMuted,
+      activeOnly: activeFilter,
+      activeIds,
     })
   }, [
     namedGraph,
@@ -136,6 +152,8 @@ function App() {
     activeChainId,
     showSilent,
     showMuted,
+    activeFilter,
+    activeIds,
   ])
 
   const activeSelectedId = selectionCleared
@@ -190,6 +208,7 @@ function App() {
     setShowSilent(false)
     setShowMuted(false)
     setShowMeters(false)
+    setActiveFlows(false)
     setDcaLayer(false)
     setActiveDcaId(null)
   }
@@ -248,7 +267,7 @@ function App() {
     send({ type: 'disconnect' })
   }
 
-  const connected = status.mode === 'live' && status.state === 'ready'
+  const connected = live
   const demoActive =
     status.mode === 'demo' &&
     (status.state === 'ready' ||
@@ -684,6 +703,38 @@ function App() {
                     <button
                       type="button"
                       className="canvas-expand"
+                      aria-pressed={activeFilter}
+                      disabled={!live}
+                      title={
+                        live
+                          ? 'Hide objects and flows without sound in the selected window'
+                          : 'Active flows requires a live console'
+                      }
+                      onClick={() => setActiveFlows((value) => !value)}
+                    >
+                      Active flows
+                    </button>
+                    {activeFilter ? (
+                      <label className="activity-window">
+                        <span>quiet after</span>
+                        <select
+                          value={activeWindow}
+                          onChange={(event) =>
+                            setActiveWindow(Number(event.target.value))
+                          }
+                          aria-label="Active flow timeout"
+                        >
+                          {[5, 10, 15, 30, 60, 120].map((seconds) => (
+                            <option value={seconds} key={seconds}>
+                              {seconds} s
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="canvas-expand"
                       aria-pressed={zen}
                       onClick={() => setZen((value) => !value)}
                     >
@@ -715,6 +766,11 @@ function App() {
                 showMeters={showMeters}
                 dcaLayer={dcaLayer}
                 activeDca={activeDca}
+                emptyHint={
+                  activeFilter
+                    ? `No sound detected in the last ${activeWindow} s`
+                    : undefined
+                }
               />
             ) : status.state === 'connecting' || status.state === 'downloading' ? (
               <div className="canvas-placeholder">

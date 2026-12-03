@@ -150,3 +150,58 @@ test('focus and chain remain separate modes', () => {
   assert.ok(ids.has('main:st'))
   assert.ok(!ids.has('out:1'), 'focus only keeps direct neighbours')
 })
+
+test('active flows keep only objects and routes with recent signal', () => {
+  const activeIds = new Set([
+    'in:local:1',
+    'ch:1',
+    'bus:1',
+    'main:st',
+    'out:1',
+  ])
+
+  const visible = filterGraph(graph, {
+    sections: SECTIONS,
+    kinds: EDGE_KINDS,
+    focusId: null,
+    chainId: null,
+    showSilent: true,
+    showMuted: true,
+    activeOnly: true,
+    activeIds,
+  })
+
+  const ids = new Set(visible.nodes.map((node) => node.id))
+  assert.ok(ids.has('ch:1'))
+  assert.ok(ids.has('bus:1'))
+  assert.ok(ids.has('main:st'))
+  assert.ok(ids.has('out:1'))
+  assert.ok(!ids.has('ch:2'))
+  assert.ok(!ids.has('bus:2'))
+  assert.ok(
+    visible.edges.some(
+      (edge) => edge.from === 'ch:1' && edge.to === 'bus:1',
+    ),
+  )
+  assert.ok(
+    !visible.edges.some(
+      (edge) => edge.from === 'ch:2' && edge.to === 'bus:1',
+    ),
+  )
+})
+
+test('active flows with no activity leave an empty graph', () => {
+  const visible = filterGraph(graph, {
+    sections: SECTIONS,
+    kinds: EDGE_KINDS,
+    focusId: null,
+    chainId: null,
+    showSilent: true,
+    showMuted: true,
+    activeOnly: true,
+    activeIds: new Set(),
+  })
+
+  assert.equal(visible.nodes.length, 0)
+  assert.equal(visible.edges.length, 0)
+})

@@ -6,6 +6,7 @@ import type {
   ServerMessage,
 } from '../../shared/types.ts'
 import { clearMeterFrame, setMeterFrame } from './meterStore.ts'
+import { clearActivity, setActivity } from './activityStore.ts'
 
 interface Progress {
   done: number
@@ -66,19 +67,26 @@ export function useBridge() {
             message.status.state !== 'ready'
           ) {
             clearMeterFrame()
+            clearActivity()
           }
         } else if (message.type === 'meter') {
           setMeterFrame(message.frame)
+        } else if (message.type === 'activity') {
+          setActivity(message.nodes)
         } else if (message.type === 'progress') {
           setProgress({ done: message.done, total: message.total })
         } else if (message.type === 'snapshot') {
           setGraph(message.graph)
           setProgress(null)
-          if (message.graph.source !== 'live') clearMeterFrame()
+          if (message.graph.source !== 'live') {
+            clearMeterFrame()
+            clearActivity()
+          }
         } else if (message.type === 'clear') {
           setGraph(null)
           setProgress(null)
           clearMeterFrame()
+          clearActivity()
         } else if (message.type === 'error') {
           setError(message.message)
         }
@@ -91,6 +99,7 @@ export function useBridge() {
       socket.onclose = () => {
         if (socketRef.current === socket) socketRef.current = null
         clearMeterFrame()
+        clearActivity()
         if (!closed) retry = window.setTimeout(open, 1500)
       }
     }
