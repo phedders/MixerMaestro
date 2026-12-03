@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  decodeBundle,
+  decodeMessage,
+  encodeBundle,
+  encodeMessage,
+} from '../shared/osc.ts'
+
+test('encodes a simple message with int32 padding', () => {
+  const packet = encodeMessage({ address: '/a', args: [1] })
+
+  assert.equal(packet.length, 12)
+  assert.deepEqual([...packet], [
+    0x2f, 0x61, 0x00, 0x00, // "/a"
+    0x2c, 0x69, 0x00, 0x00, // ",i"
+    0x00, 0x00, 0x00, 0x01, // 1
+  ])
+})
+
+test('round trips strings, floats and ints', () => {
+  const message = {
+    address: '/ch/01/config/name',
+    args: ['Kick', 0.75, -12],
+  }
+  const decoded = decodeMessage(encodeMessage(message))
+  assert.equal(decoded.address, message.address)
+  assert.equal(decoded.args[0], 'Kick')
+  assert.ok(Math.abs(Number(decoded.args[1]) - 0.75) < 1e-6)
+  assert.equal(decoded.args[2], -12)
+})
+
+test('round trips blobs', () => {
+  const payload = new Uint8Array([1, 2, 3, 4, 5])
+  const decoded = decodeMessage(
+    encodeMessage({ address: '/meters', args: [payload] }),
+  )
+
+  assert.deepEqual(decoded.args[0], payload)
+})
+
+test('round trips bundles', () => {
+  const bundle = encodeBundle(
+    [
+      { address: '/ch/01/mix/on', args: [1] },
+      { address: '/ch/01/mix/fader', args: [0.5] },
+    ],
+    0,
+  )
+
+  const decoded = decodeBundle(bundle)
+  assert.equal(decoded.messages.length, 2)
+  assert.equal(decoded.messages[0].address, '/ch/01/mix/on')
+  assert.ok(Math.abs(Number(decoded.messages[1].args[0]) - 0.5) < 1e-6)
+})
+
+test('rejects addresses without a leading slash', () => {
+  assert.throws(() => encodeMessage({ address: 'ch/01', args: [] }))
+})

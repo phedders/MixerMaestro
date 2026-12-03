@@ -1,0 +1,361 @@
+import { dbToLevel, levelToDb } from './level.ts'
+import type {
+  BusState,
+  ChannelState,
+  FlowEdge,
+  FlowGraph,
+  FlowNode,
+  InsertState,
+  Snapshot,
+} from './types.ts'
+
+const UNITY = dbToLevel(0)
+
+const MAIN_ST = 'main:st'
+const MAIN_M = 'main:m'
+
+function pad2(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+function dcaList(mask: number): number[] {
+  const groups: number[] = []
+  for (let bit = 0; bit < 8; bit += 1) {
+    if ((mask & (1 << bit)) !== 0) groups.push(bit + 1)
+  }
+  return groups
+}
+
+function insertBadge(insert: InsertState): string[] {
+  if (!insert.on || !insert.label) return []
+  return [`INSERT ${insert.label}`]
+}
+
+function channelNode(channel: ChannelState): FlowNode {
+  return {
+    id: `ch:${channel.id}`,
+    label: channel.name || `Ch ${pad2(channel.id)}`,
+    sublabel: `Ch ${pad2(channel.id)} · ${channel.sourceLabel}`,
+    section: 'channel',
+    db: levelToDb(channel.fader),
+    muted: !channel.on,
+    badges: insertBadge(channel.insert),
+    dcas: dcaList(channel.dcaMask),
+    address: `/ch/${pad2(channel.id)}/mix/fader`,
+  }
+}
+
+function busNode(bus: BusState): FlowNode {
+  return {
+    id: `bus:${bus.id}`,
+    label: bus.name || `Bus ${pad2(bus.id)}`,
+    sublabel: `Bus ${pad2(bus.id)}`,
+    section: 'bus',
+    db: levelToDb(bus.fader),
+    muted: !bus.on,
+    badges: insertBadge(bus.insert),
+    dcas: dcaList(bus.dcaMask),
+    address: `/bus/${pad2(bus.id)}/mix/fader`,
+  }
+}
+
+function fxNode(id: number, type: string): FlowNode {
+  return {
+    id: `fx:${id}`,
+    label: `FX ${id}`,
+    sublabel: type || 'No effect',
+    section: 'fx',
+    db: null,
+    muted: false,
+    badges: [],
+    dcas: [],
+    address: `/fx/${pad2(id)}/type`,
+  }
+}
+
+function outputNode(id: number, sourceLabel: string): FlowNode {
+  return {
+    id: `out:${id}`,
+    label: `Out ${pad2(id)}`,
+    sublabel: sourceLabel,
+    section: 'output',
+    db: null,
+    muted: false,
+    badges: [],
+    dcas: [],
+    address: `/outputs/main/${pad2(id)}/src`,
+  }
+}
+
+/**
+ * Build the display graph from a console snapshot.
+ *
+ * Every edge whose level is -∞ is dropped before layout, so silent sends never
+ * reach the diagram. Muted strips are kept (mute is reversible) but flagged.
+ */
+export function buildGraph(snapshot: Snapshot, warnings: string[] = []): FlowGraph {
+  const nodes = new Map<string, FlowNode>()
+  const edges: FlowEdge[] = []
+  const usedFx = new Set<number>()
+  const insertUse = new Map<number, string[]>()
+
+  function recordInsert(slot: number, label: string) {
+    usedFx.add(slot)
+    const list = insertUse.get(slot) ?? []
+    list.push(label)
+    insertUse.set(slot, list)
+  }
+
+  function addNode(node: FlowNode) {
+    nodes.set(node.id, node)
+  }
+
+  function addEdge(
+    from: string,
+    to: string,
+    kind: FlowEdge['kind'],
+    level: number,
+  ) {
+    const db = levelToDb(level)
+    if (!Number.isFinite(db)) return
+    edges.push({
+      id: `${kind}:${from}->${to}:${edges.length}`,
+      from,
+      to,
+      kind,
+      level,
+      db,
+    })
+  }
+
+  for (const channel of snapshot.channels) {
+    addNode(channelNode(channel))
+
+    if (channel.sourceIndex > 0) {
+      const inputId = `in:${channel.sourceIndex}`
+      if (!nodes.has(inputId)) {
+        addNode({
+          id: inputId,
+          label: channel.sourceLabel,
+          sublabel: 'Console input',
+          section: 'input',
+          db: null,
+          muted: false,
+          badges: [],
+          dcas: [],
+        })
+      }
+      addEdge(inputId, `ch:${channel.id}`, 'source', UNITY)
+    }
+
+    for (const send of channel.sends) {
+      if (!send.on) continue
+      addEdge(`ch:${channel.id}`, `bus:${send.target}`, 'send', send.level)
+    }
+
+    if (channel.mainSt) {
+      addEdge(`ch:${channel.id}`, MAIN_ST, 'main', channel.mainLevel)
+    }
+    if (channel.mainMono) {
+      addEdge(`ch:${channel.id}`, MAIN_M, 'main', channel.mainLevel)
+    }
+
+    if (channel.insert.on && channel.insert.slot) {
+      recordInsert(channel.insert.slot, `Ch ${pad2(channel.id)}`)
+      addEdge(`ch:${channel.id}`, `fx:${channel.insert.slot}`, 'insert', UNITY)
+    }
+  }
+
+  for (const bus of snapshot.buses) {
+    addNode(busNode(bus))
+
+    if (bus.mainSt) {
+      addEdge(`bus:${bus.id}`, MAIN_ST, 'main', bus.mainLevel)
+    }
+    if (bus.mainMono) {
+      addEdge(`bus:${bus.id}`, MAIN_M, 'main', bus.mainLevel)
+    }
+
+    for (const send of bus.matrixSends) {
+      if (!send.on) continue
+      addEdge(`bus:${bus.id}`, `mtx:${send.target}`, 'matrix', send.level)
+    }
+
+    if (bus.insert.on && bus.insert.slot) {
+      recordInsert(bus.insert.slot, `Bus ${pad2(bus.id)}`)
+      addEdge(`bus:${bus.id}`, `fx:${bus.insert.slot}`, 'insert', UNITY)
+    }
+  }
+
+  for (const matrix of snapshot.matrices) {
+    addNode({
+      id: `mtx:${matrix.id}`,
+      label: matrix.name || `Matrix ${matrix.id}`,
+      sublabel: `Matrix ${matrix.id}`,
+      section: 'matrix',
+      db: levelToDb(matrix.fader),
+      muted: !matrix.on,
+      badges: insertBadge(matrix.insert),
+      dcas: [],
+      address: `/mtx/${pad2(matrix.id)}/mix/fader`,
+    })
+
+    if (matrix.insert.on && matrix.insert.slot) {
+      recordInsert(matrix.insert.slot, `Matrix ${matrix.id}`)
+      addEdge(`mtx:${matrix.id}`, `fx:${matrix.insert.slot}`, 'insert', UNITY)
+    }
+  }
+
+  for (const main of snapshot.mains) {
+    const id = main.id === 'st' ? MAIN_ST : MAIN_M
+    addNode({
+      id,
+      label: main.name,
+      sublabel: main.id === 'st' ? 'Main stereo' : 'Main mono / center',
+      section: 'main',
+      db: levelToDb(main.fader),
+      muted: !main.on,
+      badges: insertBadge(main.insert),
+      dcas: [],
+      address: `/main/${main.id}/mix/fader`,
+    })
+
+    for (const send of main.matrixSends) {
+      if (!send.on) continue
+      addEdge(id, `mtx:${send.target}`, 'matrix', send.level)
+    }
+
+    if (main.insert.on && main.insert.slot) {
+      recordInsert(main.insert.slot, main.id === 'st' ? 'Main L/R' : 'Main M/C')
+      addEdge(id, `fx:${main.insert.slot}`, 'insert', UNITY)
+    }
+  }
+
+  for (const slot of snapshot.fx) {
+    if (!usedFx.has(slot.id)) continue
+    addNode(fxNode(slot.id, slot.type))
+  }
+
+  for (const slot of usedFx) {
+    if (nodes.has(`fx:${slot}`)) continue
+    addNode(fxNode(slot, ''))
+  }
+
+  for (const output of snapshot.outputs) {
+    const target = outputSourceTarget(output.sourceIndex)
+    if (!target) continue
+
+    if (!nodes.has(target.id)) {
+      const fallback = fallbackNode(target.id, snapshot)
+      if (!fallback) continue
+      addNode(fallback)
+    }
+
+    addNode(outputNode(output.id, output.sourceLabel))
+    addEdge(target.id, `out:${output.id}`, 'output', UNITY)
+  }
+
+  const used = new Set<string>([MAIN_ST, MAIN_M])
+  for (const edge of edges) {
+    used.add(edge.from)
+    used.add(edge.to)
+  }
+
+  const dcaMembers = new Map<number, string[]>()
+  for (const channel of snapshot.channels) {
+    for (const dca of dcaList(channel.dcaMask)) {
+      const list = dcaMembers.get(dca) ?? []
+      list.push(`ch:${channel.id}`)
+      dcaMembers.set(dca, list)
+    }
+  }
+  for (const bus of snapshot.buses) {
+    for (const dca of dcaList(bus.dcaMask)) {
+      const list = dcaMembers.get(dca) ?? []
+      list.push(`bus:${bus.id}`)
+      dcaMembers.set(dca, list)
+    }
+  }
+
+  const activeDcas = (snapshot.dcas ?? [])
+    .map((dca) => ({
+      ...dca,
+      members: dcaMembers.get(dca.id) ?? [],
+    }))
+    .filter((dca) => dca.members.length > 0)
+
+  return {
+    generatedAt: snapshot.fetchedAt,
+    source: snapshot.source,
+    console: snapshot.console,
+    nodes: [...nodes.values()].filter((node) => used.has(node.id)),
+    edges,
+    dcas: activeDcas,
+    fxRack: snapshot.fx
+      .filter((slot) => slot.type !== 'Empty' || usedFx.has(slot.id))
+      .map((slot) => ({
+        id: slot.id,
+        type: slot.type,
+        insertAt: insertUse.get(slot.id)?.join(', ') ?? null,
+      })),
+    warnings,
+  }
+}
+
+function outputSourceTarget(
+  sourceIndex: number,
+): { id: string; section: 'bus' | 'matrix' | 'main' | 'channel' | 'fx' } | null {
+  if (sourceIndex === 1 || sourceIndex === 2) return { id: MAIN_ST, section: 'main' }
+  if (sourceIndex === 3) return { id: MAIN_M, section: 'main' }
+  if (sourceIndex >= 4 && sourceIndex <= 19) {
+    return { id: `bus:${sourceIndex - 3}`, section: 'bus' }
+  }
+  if (sourceIndex >= 20 && sourceIndex <= 25) {
+    return { id: `mtx:${sourceIndex - 19}`, section: 'matrix' }
+  }
+  if (sourceIndex >= 26 && sourceIndex <= 57) {
+    return { id: `ch:${sourceIndex - 25}`, section: 'channel' }
+  }
+  if (sourceIndex >= 66 && sourceIndex <= 73) {
+    return { id: `fx:${Math.floor((sourceIndex - 66) / 2) + 1}`, section: 'fx' }
+  }
+  return null
+}
+
+/**
+ * Output routing can point at a strip that has no other edge. Recreate the
+ * minimal node so the output does not disappear from the diagram.
+ */
+function fallbackNode(id: string, snapshot: Snapshot): FlowNode | null {
+  const [kind, rawId] = id.split(':')
+  const numeric = Number(rawId)
+
+  if (kind === 'bus') {
+    const bus = snapshot.buses.find((item) => item.id === numeric)
+    return bus ? busNode(bus) : null
+  }
+  if (kind === 'channel') {
+    const channel = snapshot.channels.find((item) => item.id === numeric)
+    return channel ? channelNode(channel) : null
+  }
+  if (kind === 'matrix') {
+    const matrix = snapshot.matrices.find((item) => item.id === numeric)
+    if (!matrix) return null
+    return {
+      id,
+      label: matrix.name || `Matrix ${matrix.id}`,
+      sublabel: `Matrix ${matrix.id}`,
+      section: 'matrix',
+      db: levelToDb(matrix.fader),
+      muted: !matrix.on,
+      badges: insertBadge(matrix.insert),
+      dcas: [],
+      address: `/mtx/${pad2(matrix.id)}/mix/fader`,
+    }
+  }
+  if (kind === 'fx') {
+    const slot = snapshot.fx.find((item) => item.id === numeric)
+    return fxNode(numeric, slot?.type ?? '')
+  }
+  return null
+}

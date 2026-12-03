@@ -1,0 +1,506 @@
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import type { PointerEvent as ReactPointerEvent, Ref } from 'react'
+import type { FlowEdge, FlowGraph, FlowNode } from '../../shared/types.ts'
+import { formatDb } from '../../shared/level.ts'
+import {
+  EDGE_KINDS,
+  SECTION_COLORS,
+  SECTION_LABELS,
+  layoutGraph,
+} from '../lib/layout.ts'
+
+const FONT = 'Inter, system-ui, -apple-system, Segoe UI, sans-serif'
+const MONO = 'ui-monospace, SFMono-Regular, Consolas, monospace'
+
+const EDGE_COLORS: Record<FlowEdge['kind'], string> = {
+  source: '#4a5a62',
+  send: '#6fb04a',
+  main: '#d8a23a',
+  matrix: '#9a74e0',
+  insert: '#d05a8a',
+  output: '#5f6f77',
+}
+
+interface Transform {
+  x: number
+  y: number
+  k: number
+}
+
+export interface FlowGraphHandle {
+  exportSvg: () => void
+  fit: () => void
+}
+
+interface FlowGraphProps {
+  graph: FlowGraph
+  nodes: FlowNode[]
+  edges: FlowEdge[]
+  selectedId: string | null
+  onSelect: (id: string) => void
+  onFocus: (id: string) => void
+  showValues: boolean
+  dcaLayer: boolean
+  activeDca: number | null
+}
+
+function truncate(text: string, maxWidth: number, charWidth: number): string {
+  const max = Math.max(4, Math.floor(maxWidth / charWidth))
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
+
+export const FlowGraphView = forwardRef(function FlowGraphView(
+  {
+    graph,
+    nodes,
+    edges,
+    selectedId,
+    onSelect,
+    onFocus,
+    showValues,
+    dcaLayer,
+    activeDca,
+  }: FlowGraphProps,
+  ref: Ref<FlowGraphHandle>,
+) {
+  const wrapperRef = useRef<HTMLDivElement | null>(null)
+  const svgRef = useRef<SVGSVGElement | null>(null)
+  const [size, setSize] = useState({ width: 900, height: 620 })
+  const [transform, setTransform] = useState<Transform>({ x: 0, y: 0, k: 1 })
+  const panRef = useRef<{
+    pointerId: number
+    startX: number
+    startY: number
+    originX: number
+    originY: number
+  } | null>(null)
+
+  const layout = useMemo(() => layoutGraph(nodes, edges), [nodes, edges])
+
+  const dcaById = useMemo(
+    () => new Map(graph.dcas.map((dca) => [dca.id, dca])),
+    [graph.dcas],
+  )
+
+  const memberOfActive = useMemo(() => {
+    if (!activeDca) return null
+    return new Set(dcaById.get(activeDca)?.members ?? [])
+  }, [activeDca, dcaById])
+
+  useEffect(() => {
+    const element = wrapperRef.current
+    if (!element) return
+
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0]
+      if (!entry) return
+      const { width, height } = entry.contentRect
+      if (width > 0 && height > 0) setSize({ width, height })
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  const fit = useCallback(() => {
+    const padding = 32
+    const scale = Math.min(
+      (size.width - padding * 2) / layout.width,
+      (size.height - padding * 2) / layout.height,
+      1.2,
+    )
+    const k = Math.max(0.12, scale)
+    setTransform({
+      x: (size.width - layout.width * k) / 2 - layout.minX * k,
+      y: (size.height - layout.height * k) / 2 - layout.minY * k,
+      k,
+    })
+  }, [layout, size])
+
+  useEffect(() => {
+    fit()
+  }, [fit])
+
+  const zoomBy = useCallback(
+    (factor: number) => {
+      setTransform((current) => {
+        const k = Math.min(3, Math.max(0.12, current.k * factor))
+        const ratio = k / current.k
+        const cx = size.width / 2
+        const cy = size.height / 2
+        return {
+          k,
+          x: cx - (cx - current.x) * ratio,
+          y: cy - (cy - current.y) * ratio,
+        }
+      })
+    },
+    [size],
+  )
+
+  useEffect(() => {
+    const svg = svgRef.current
+    if (!svg) return
+
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault()
+      const rect = svg.getBoundingClientRect()
+      const px = event.clientX - rect.left
+      const py = event.clientY - rect.top
+      setTransform((current) => {
+        const k = Math.min(
+          3,
+          Math.max(0.12, current.k * Math.exp(-event.deltaY * 0.0015)),
+        )
+        const ratio = k / current.k
+        return {
+          k,
+          x: px - (px - current.x) * ratio,
+          y: py - (py - current.y) * ratio,
+        }
+      })
+    }
+
+    svg.addEventListener('wheel', onWheel, { passive: false })
+    return () => svg.removeEventListener('wheel', onWheel)
+  }, [])
+
+  const exportSvg = useCallback(() => {
+    const svg = svgRef.current
+    if (!svg) return
+
+    const clone = svg.cloneNode(true) as SVGSVGElement
+    const content = clone.querySelector('[data-graph-content]')
+    content?.setAttribute('transform', '')
+
+    const padding = 36
+    const x = layout.minX - padding
+    const y = layout.minY - padding
+    const width = layout.width + padding * 2
+    const height = layout.height + padding * 2
+
+    clone.setAttribute('viewBox', `${x} ${y} ${width} ${height}`)
+    clone.setAttribute('width', String(Math.round(width)))
+    clone.setAttribute('height', String(Math.round(height)))
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+
+    const xml = new XMLSerializer().serializeToString(clone)
+    downloadBlob(
+      new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n${xml}`], {
+        type: 'image/svg+xml',
+      }),
+      'x32-flows.svg',
+    )
+  }, [layout])
+
+  useImperativeHandle(ref, () => ({ exportSvg, fit }), [exportSvg, fit])
+
+  const handlePointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if ((event.target as Element).closest('[data-node-id]')) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    panRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: transform.x,
+      originY: transform.y,
+    }
+  }
+
+  const handlePointerMove = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const pan = panRef.current
+    if (!pan || pan.pointerId !== event.pointerId) return
+    setTransform((current) => ({
+      ...current,
+      x: pan.originX + (event.clientX - pan.startX),
+      y: pan.originY + (event.clientY - pan.startY),
+    }))
+  }
+
+  const endPan = () => {
+    panRef.current = null
+  }
+
+  const pad = 36
+  const background = {
+    x: layout.minX - pad,
+    y: layout.minY - pad,
+    width: layout.width + pad * 2,
+    height: layout.height + pad * 2,
+  }
+
+  return (
+    <div className="graph-wrap" ref={wrapperRef}>
+      <svg
+        ref={svgRef}
+        className="flow-svg"
+        viewBox={`0 0 ${size.width} ${size.height}`}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={endPan}
+        onPointerCancel={endPan}
+        role="img"
+        aria-label="X32 signal flow diagram"
+      >
+        <defs>
+          {EDGE_KINDS.map((kind) => (
+            <marker
+              key={kind}
+              id={`arrow-${kind}`}
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="6"
+              markerHeight="6"
+              orient="auto-start-reverse"
+            >
+              <path d="M 0 0 L 10 5 L 0 10 z" fill={EDGE_COLORS[kind]} />
+            </marker>
+          ))}
+        </defs>
+
+        <g
+          data-graph-content
+          transform={`translate(${transform.x} ${transform.y}) scale(${transform.k})`}
+        >
+          <rect
+            x={background.x}
+            y={background.y}
+            width={background.width}
+            height={background.height}
+            rx={18}
+            fill="#0c1012"
+          />
+
+          {edges.map((edge) => {
+            const from = layout.byId.get(edge.from)
+            const to = layout.byId.get(edge.to)
+            if (!from || !to) return null
+
+            const startX = from.x + from.width / 2
+            const startY = from.y
+            const endX = to.x - to.width / 2
+            const endY = to.y
+            const curve = Math.max(26, (endX - startX) * 0.45)
+            const path = `M ${startX} ${startY} C ${startX + curve} ${startY}, ${endX - curve} ${endY}, ${endX} ${endY}`
+
+            const dimmed =
+              memberOfActive !== null &&
+              !memberOfActive.has(edge.from) &&
+              !memberOfActive.has(edge.to)
+
+            const label =
+              showValues && edge.kind !== 'source'
+                ? edge.kind === 'insert'
+                  ? 'insert'
+                  : edge.kind === 'output'
+                    ? 'route'
+                    : `${formatDb(edge.db)} dB`
+                : ''
+
+            const midX = (startX + endX) / 2
+            const midY = (startY + endY) / 2
+            const labelWidth = label ? label.length * 5.5 + 10 : 0
+
+            return (
+              <g
+                key={edge.id}
+                opacity={dimmed ? 0.16 : edge.kind === 'insert' ? 0.85 : 0.95}
+              >
+                <path
+                  d={path}
+                  fill="none"
+                  stroke={EDGE_COLORS[edge.kind]}
+                  strokeWidth={0.9 + edge.level * 2.1}
+                  strokeDasharray={edge.kind === 'insert' ? '6 4' : undefined}
+                  markerEnd={`url(#arrow-${edge.kind})`}
+                />
+                {label ? (
+                  <g transform={`translate(${midX} ${midY})`}>
+                    <rect
+                      x={-labelWidth / 2}
+                      y={-8}
+                      width={labelWidth}
+                      height={14}
+                      rx={4}
+                      fill="#0c1012"
+                      stroke="#253036"
+                    />
+                    <text
+                      x={0}
+                      y={2}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      fill="#9ca9ae"
+                      fontFamily={MONO}
+                      fontSize={8.5}
+                    >
+                      {label}
+                    </text>
+                  </g>
+                ) : null}
+              </g>
+            )
+          })}
+
+          {layout.nodes.map((node) => {
+            const color = SECTION_COLORS[node.section]
+            const selected = node.id === selectedId
+            const dimmed =
+              memberOfActive !== null && !memberOfActive.has(node.id)
+            const muted = node.muted
+            const dbText =
+              showValues && node.db !== null ? `${formatDb(node.db)} dB` : ''
+            const dcas = node.dcas
+              .map((id) => dcaById.get(id))
+              .filter((dca): dca is NonNullable<typeof dca> => Boolean(dca))
+
+            return (
+              <g
+                key={node.id}
+                data-node-id={node.id}
+                transform={`translate(${node.x - node.width / 2} ${node.y - node.height / 2})`}
+                opacity={dimmed ? 0.16 : 1}
+                onClick={() => onSelect(node.id)}
+                onDoubleClick={() => onFocus(node.id)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    onSelect(node.id)
+                  }
+                }}
+                role="button"
+                tabIndex={0}
+                aria-label={`${node.label}, ${SECTION_LABELS[node.section]}`}
+                style={{ cursor: 'pointer' }}
+              >
+                <rect
+                  width={node.width}
+                  height={node.height}
+                  rx={9}
+                  fill={selected ? '#1b2620' : '#151d21'}
+                  stroke={selected ? '#9bdb4d' : color}
+                  strokeOpacity={selected ? 1 : 0.5}
+                  strokeWidth={selected ? 2 : 1}
+                />
+                <rect width={3} height={node.height} rx={1.5} fill={color} />
+
+                {dcaLayer && dcas.length > 0
+                  ? dcas.map((dca, index) => (
+                      <circle
+                        key={dca.id}
+                        cx={14 + index * 9}
+                        cy={9}
+                        r={2.8}
+                        fill={dca.color}
+                        opacity={activeDca && dca.id !== activeDca ? 0.3 : 1}
+                      />
+                    ))
+                  : null}
+
+                <text
+                  x={14}
+                  y={24}
+                  fill={muted ? '#7c8a90' : '#e4ecef'}
+                  fontFamily={FONT}
+                  fontSize={12.5}
+                  fontWeight={600}
+                >
+                  {truncate(node.label, node.width - 80, 6.7)}
+                </text>
+
+                <text
+                  x={14}
+                  y={40}
+                  fill="#8c9ca3"
+                  fontFamily={MONO}
+                  fontSize={8.8}
+                >
+                  {truncate(node.sublabel, node.width - 28, 5.1)}
+                </text>
+
+                {dbText ? (
+                  <text
+                    x={node.width - 10}
+                    y={24}
+                    textAnchor="end"
+                    fill={muted ? '#f06c9b' : color}
+                    fontFamily={MONO}
+                    fontSize={10}
+                  >
+                    {dbText}
+                  </text>
+                ) : null}
+
+                {muted ? (
+                  <text
+                    x={node.width - 10}
+                    y={40}
+                    textAnchor="end"
+                    fill="#f06c9b"
+                    fontFamily={MONO}
+                    fontSize={8}
+                  >
+                    MUTED
+                  </text>
+                ) : null}
+
+                {node.badges.length > 0 ? (
+                  <text
+                    x={14}
+                    y={node.height - 8}
+                    fill="#d05a8a"
+                    fontFamily={MONO}
+                    fontSize={8}
+                  >
+                    {truncate(node.badges.join(' · '), node.width - 28, 5)}
+                  </text>
+                ) : null}
+
+                <title>
+                  {`${node.label}\n${node.sublabel}\n${SECTION_LABELS[node.section]}${
+                    dbText ? `\n${dbText} dB` : ''
+                  }`}
+                </title>
+              </g>
+            )
+          })}
+        </g>
+      </svg>
+
+      <div className="graph-controls">
+        <button type="button" onClick={() => zoomBy(1.25)} aria-label="Zoom in">
+          +
+        </button>
+        <button type="button" onClick={() => zoomBy(0.8)} aria-label="Zoom out">
+          −
+        </button>
+        <button type="button" onClick={fit} aria-label="Fit to view">
+          Fit
+        </button>
+      </div>
+
+      {layout.nodes.length === 0 ? (
+        <div className="graph-empty">
+          <span>No flows match the current filters.</span>
+        </div>
+      ) : null}
+    </div>
+  )
+})

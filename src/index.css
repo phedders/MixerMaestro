@@ -1,0 +1,93 @@
+:root {
+  --bg: #0b0f11;
+  --panel: #11181b;
+  --panel-raised: #162026;
+  --panel-soft: #131b1f;
+  --border: #253036;
+  --border-soft: #1c262b;
+  --text: #e4ecef;
+  --text-muted: #93a2a8;
+  --text-dim: #64747b;
+  --accent: #9bdb4d;
+  --accent-dim: rgba(155, 219, 77, 0.12);
+  --accent-border: rgba(155, 219, 77, 0.4);
+  --amber: #f2b544;
+  --rose: #f06c9b;
+  --cyan: #57c7d4;
+  --violet: #b08cf0;
+
+  --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Consolas, monospace;
+
+  font: 14px/1.5 var(--sans);
+  color: var(--text);
+  background: var(--bg);
+  color-scheme: dark;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(1000px 520px at 76% -12%, rgba(87, 199, 212, 0.08), transparent 62%),
+    radial-gradient(820px 460px at 4% -4%, rgba(155, 219, 77, 0.06), transparent 58%),
+    var(--bg);
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd {
+  margin: 0;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+code,
+.mono {
+  font-family: var(--mono);
+  font-size: 0.86em;
+  letter-spacing: -0.01em;
+}
+
+::selection {
+  background: rgba(155, 219, 77, 0.28);
+}
+
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2c3a40;
+  border-radius: 5px;
+  border: 2px solid var(--panel);
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}

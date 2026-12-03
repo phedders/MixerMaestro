@@ -1,0 +1,189 @@
+import type {
+  EdgeKind,
+  FlowGraph,
+  Section,
+} from '../../shared/types.ts'
+import { formatDb, levelToDb } from '../../shared/level.ts'
+import {
+  EDGE_KINDS,
+  EDGE_LABELS,
+  SECTION_COLORS,
+  SECTION_LABELS,
+  SECTIONS,
+} from '../lib/layout.ts'
+import { countByKind, countBySection } from '../lib/filters.ts'
+
+interface FilterPanelProps {
+  graph: FlowGraph
+  sections: Section[]
+  kinds: EdgeKind[]
+  onToggleSection: (section: Section) => void
+  onToggleKind: (kind: EdgeKind) => void
+  showValues: boolean
+  onToggleValues: () => void
+  dcaLayer: boolean
+  onToggleDcaLayer: () => void
+  activeDca: number | null
+  onSelectDca: (id: number | null) => void
+  onReset: () => void
+}
+
+export function FilterPanel({
+  graph,
+  sections,
+  kinds,
+  onToggleSection,
+  onToggleKind,
+  showValues,
+  onToggleValues,
+  dcaLayer,
+  onToggleDcaLayer,
+  activeDca,
+  onSelectDca,
+  onReset,
+}: FilterPanelProps) {
+  const sectionCounts = countBySection(graph)
+  const kindCounts = countByKind(graph)
+
+  return (
+    <aside className="side-panel filter-panel" aria-label="Graph filters">
+      <div className="panel-heading">
+        <span className="eyebrow">Filters</span>
+        <button type="button" className="ghost-button" onClick={onReset}>
+          Reset
+        </button>
+      </div>
+
+      <section className="filter-group">
+        <h3 className="filter-title">Sections</h3>
+        <ul className="toggle-list">
+          {SECTIONS.map((section) => {
+            const active = sections.includes(section)
+            return (
+              <li key={section}>
+                <button
+                  type="button"
+                  className={`toggle-row ${active ? 'is-active' : ''}`}
+                  aria-pressed={active}
+                  onClick={() => onToggleSection(section)}
+                >
+                  <span
+                    className="swatch"
+                    style={{ background: SECTION_COLORS[section] }}
+                    aria-hidden="true"
+                  />
+                  <span className="toggle-label">{SECTION_LABELS[section]}</span>
+                  <span className="toggle-count">{sectionCounts[section]}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </section>
+
+      <section className="filter-group">
+        <h3 className="filter-title">Flow types</h3>
+        <ul className="toggle-list">
+          {EDGE_KINDS.map((kind) => {
+            const active = kinds.includes(kind)
+            return (
+              <li key={kind}>
+                <button
+                  type="button"
+                  className={`toggle-row ${active ? 'is-active' : ''}`}
+                  aria-pressed={active}
+                  onClick={() => onToggleKind(kind)}
+                >
+                  <span className={`line-swatch kind-${kind}`} aria-hidden="true" />
+                  <span className="toggle-label">{EDGE_LABELS[kind]}</span>
+                  <span className="toggle-count">{kindCounts[kind]}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </section>
+
+      <section className="filter-group">
+        <h3 className="filter-title">Layers</h3>
+        <label className="switch-row">
+          <input
+            type="checkbox"
+            checked={showValues}
+            onChange={onToggleValues}
+          />
+          <span>
+            <strong>Show values</strong>
+            <small>Levels on flows and nodes</small>
+          </span>
+        </label>
+        <label className="switch-row">
+          <input
+            type="checkbox"
+            checked={dcaLayer}
+            onChange={onToggleDcaLayer}
+          />
+          <span>
+            <strong>DCA affects</strong>
+            <small>Levels, not routing</small>
+          </span>
+        </label>
+      </section>
+
+      {dcaLayer ? (
+        <section className="filter-group dca-group">
+          <div className="dca-heading">
+            <h3 className="filter-title">DCA groups</h3>
+            {activeDca ? (
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => onSelectDca(null)}
+              >
+                Clear
+              </button>
+            ) : null}
+          </div>
+
+          {graph.dcas.length === 0 ? (
+            <p className="muted-note">
+              No DCA assignments were found on the console.
+            </p>
+          ) : (
+            <ul className="dca-list">
+              {graph.dcas.map((dca) => (
+                <li key={dca.id}>
+                  <button
+                    type="button"
+                    className={`dca-row ${activeDca === dca.id ? 'is-active' : ''}`}
+                    onClick={() =>
+                      onSelectDca(activeDca === dca.id ? null : dca.id)
+                    }
+                  >
+                    <span
+                      className="swatch"
+                      style={{ background: dca.color }}
+                      aria-hidden="true"
+                    />
+                    <span className="dca-name">
+                      <strong>{dca.name}</strong>
+                      <small>{dca.members.length} members</small>
+                    </span>
+                    <span className="dca-level">
+                      {dca.on ? `${formatDb(levelToDb(dca.fader))} dB` : 'OFF'}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <p className="muted-note">
+            Selecting a DCA dims every strip it does not control. DCA gain is not
+            baked into the flow values.
+          </p>
+        </section>
+      ) : null}
+    </aside>
+  )
+}

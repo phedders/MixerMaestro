@@ -1,0 +1,200 @@
+export type Section =
+  | 'input'
+  | 'channel'
+  | 'bus'
+  | 'matrix'
+  | 'main'
+  | 'fx'
+  | 'output'
+
+export type EdgeKind =
+  | 'source'
+  | 'send'
+  | 'main'
+  | 'matrix'
+  | 'insert'
+  | 'output'
+
+export type ConsoleMode = 'demo' | 'live'
+
+export interface ConsoleInfo {
+  name: string
+  model: string
+  firmware: string
+  host?: string
+  port: number
+  monoMode?: string
+  routingMode?: string
+  globals?: { label: string; value: string }[]
+}
+
+export interface SendState {
+  /** Bus or matrix number, depending on the owning strip. */
+  target: number
+  level: number
+  on: boolean
+}
+
+export interface InsertState {
+  on: boolean
+  /** FX slot 1..8, or null when the insert is off / not an FX slot. */
+  slot: number | null
+  label: string | null
+  /** 0 = pre, 1 = post. */
+  position: number
+}
+
+export interface ChannelState {
+  id: number
+  name: string
+  color: string
+  sourceIndex: number
+  sourceLabel: string
+  fader: number
+  on: boolean
+  mainSt: boolean
+  mainMono: boolean
+  mainLevel: number
+  sends: SendState[]
+  insert: InsertState
+  /** 8-bit bitmap of DCA 1..8 membership. */
+  dcaMask: number
+}
+
+export interface BusState {
+  id: number
+  name: string
+  color: string
+  fader: number
+  on: boolean
+  mainSt: boolean
+  mainMono: boolean
+  mainLevel: number
+  matrixSends: SendState[]
+  insert: InsertState
+  dcaMask: number
+}
+
+export interface DcaState {
+  id: number
+  name: string
+  color: string
+  fader: number
+  on: boolean
+}
+
+export interface MatrixState {
+  id: number
+  name: string
+  color: string
+  fader: number
+  on: boolean
+  insert: InsertState
+}
+
+export interface MainState {
+  id: 'st' | 'm'
+  name: string
+  fader: number
+  on: boolean
+  matrixSends: SendState[]
+  insert: InsertState
+}
+
+export interface FxSlotState {
+  id: number
+  type: string
+}
+
+export interface OutputState {
+  id: number
+  sourceIndex: number
+  sourceLabel: string
+}
+
+export interface Snapshot {
+  console: ConsoleInfo
+  source: ConsoleMode
+  fetchedAt: number
+  channels: ChannelState[]
+  buses: BusState[]
+  matrices: MatrixState[]
+  mains: MainState[]
+  fx: FxSlotState[]
+  outputs: OutputState[]
+  dcas: DcaState[]
+}
+
+export interface FlowNode {
+  id: string
+  label: string
+  sublabel: string
+  section: Section
+  db: number | null
+  muted: boolean
+  badges: string[]
+  /** DCA groups that affect this node's level. */
+  dcas: number[]
+  address?: string
+}
+
+export interface DcaSummary {
+  id: number
+  name: string
+  color: string
+  fader: number
+  on: boolean
+  members: string[]
+}
+
+export interface FxRackEntry {
+  id: number
+  type: string
+  /** Human-readable insertion point, or null when the slot is unrouted. */
+  insertAt: string | null
+}
+
+export interface FlowEdge {
+  id: string
+  from: string
+  to: string
+  kind: EdgeKind
+  level: number
+  db: number
+}
+
+export interface FlowGraph {
+  generatedAt: number
+  source: ConsoleMode
+  console: ConsoleInfo
+  nodes: FlowNode[]
+  edges: FlowEdge[]
+  dcas: DcaSummary[]
+  fxRack: FxRackEntry[]
+  warnings: string[]
+}
+
+export type BridgeState =
+  | 'idle'
+  | 'connecting'
+  | 'downloading'
+  | 'ready'
+  | 'error'
+
+export interface BridgeStatus {
+  state: BridgeState
+  mode: ConsoleMode
+  host?: string
+  message: string
+}
+
+export type ClientMessage =
+  | { type: 'connect'; mode: 'live'; host: string; port?: number }
+  | { type: 'connect'; mode: 'demo' }
+  | { type: 'refresh' }
+
+export type ServerMessage =
+  | { type: 'status'; status: BridgeStatus }
+  | { type: 'progress'; done: number; total: number }
+  | { type: 'snapshot'; graph: FlowGraph }
+  | { type: 'error'; message: string }

@@ -1,0 +1,74 @@
+import type { EdgeKind, FlowEdge, FlowGraph, FlowNode, Section } from '../../shared/types.ts'
+
+export interface Filters {
+  sections: Section[]
+  kinds: EdgeKind[]
+  focusId: string | null
+}
+
+export function filterGraph(
+  graph: FlowGraph,
+  filters: Filters,
+): { nodes: FlowNode[]; edges: FlowEdge[] } {
+  let nodes = graph.nodes
+  let edges = graph.edges
+
+  if (filters.focusId) {
+    const focus = filters.focusId
+    const ids = new Set([focus])
+    for (const edge of edges) {
+      if (edge.from === focus) ids.add(edge.to)
+      if (edge.to === focus) ids.add(edge.from)
+    }
+    nodes = nodes.filter((node) => ids.has(node.id))
+    edges = edges.filter((edge) => ids.has(edge.from) && ids.has(edge.to))
+  }
+
+  const sections = new Set(filters.sections)
+  nodes = nodes.filter((node) => sections.has(node.section))
+
+  const nodeIds = new Set(nodes.map((node) => node.id))
+  const kinds = new Set(filters.kinds)
+  edges = edges.filter(
+    (edge) => kinds.has(edge.kind) && nodeIds.has(edge.from) && nodeIds.has(edge.to),
+  )
+
+  const connected = new Set<string>()
+  for (const edge of edges) {
+    connected.add(edge.from)
+    connected.add(edge.to)
+  }
+
+  nodes = nodes.filter(
+    (node) => connected.has(node.id) || node.id === filters.focusId,
+  )
+
+  return { nodes, edges }
+}
+
+export function countBySection(graph: FlowGraph): Record<Section, number> {
+  const counts: Record<Section, number> = {
+    input: 0,
+    channel: 0,
+    bus: 0,
+    matrix: 0,
+    main: 0,
+    fx: 0,
+    output: 0,
+  }
+  for (const node of graph.nodes) counts[node.section] += 1
+  return counts
+}
+
+export function countByKind(graph: FlowGraph): Record<EdgeKind, number> {
+  const counts: Record<EdgeKind, number> = {
+    source: 0,
+    send: 0,
+    main: 0,
+    matrix: 0,
+    insert: 0,
+    output: 0,
+  }
+  for (const edge of graph.edges) counts[edge.kind] += 1
+  return counts
+}

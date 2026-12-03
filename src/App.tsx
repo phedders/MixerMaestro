@@ -1,0 +1,333 @@
+import { useMemo, useRef, useState } from 'react'
+import './App.css'
+import { graphToDot } from '../shared/dot.ts'
+import type { EdgeKind, Section } from '../shared/types.ts'
+import { DetailsPanel } from './components/DetailsPanel.tsx'
+import { FilterPanel } from './components/FilterPanel.tsx'
+import { FlowGraphView, type FlowGraphHandle } from './components/FlowGraph.tsx'
+import { filterGraph } from './lib/filters.ts'
+import { EDGE_KINDS, SECTIONS } from './lib/layout.ts'
+import { useBridge } from './lib/useBridge.ts'
+
+function downloadText(text: string, filename: string, type: string) {
+  const blob = new Blob([text], { type })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
+
+const STATE_LABELS: Record<string, string> = {
+  idle: 'Offline',
+  connecting: 'Connecting',
+  downloading: 'Reading',
+  ready: 'Ready',
+  error: 'Error',
+}
+
+function App() {
+  const { status, graph, progress, error, send } = useBridge()
+  const graphRef = useRef<FlowGraphHandle>(null)
+
+  const [sections, setSections] = useState<Section[]>(SECTIONS)
+  const [kinds, setKinds] = useState<EdgeKind[]>(EDGE_KINDS)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [focusId, setFocusId] = useState<string | null>(null)
+  const [showValues, setShowValues] = useState(true)
+  const [dcaLayer, setDcaLayer] = useState(false)
+  const [activeDca, setActiveDca] = useState<number | null>(null)
+  const [host, setHost] = useState(() => {
+    return window.localStorage.getItem('x32-host') ?? '192.168.1.100'
+  })
+
+  const visible = useMemo(() => {
+    if (!graph) return { nodes: [], edges: [] }
+    return filterGraph(graph, { sections, kinds, focusId })
+  }, [graph, sections, kinds, focusId])
+
+  const activeSelectedId =
+    graph && selectedId && graph.nodes.some((node) => node.id === selectedId)
+      ? selectedId
+      : (graph?.nodes.find((node) => node.section === 'main')?.id ??
+        graph?.nodes[0]?.id ??
+        null)
+
+  const selectedNode =
+    graph?.nodes.find((node) => node.id === activeSelectedId) ?? null
+  const focusNode = graph?.nodes.find((node) => node.id === focusId) ?? null
+
+  function toggleSection(section: Section) {
+    setSections((current) =>
+      current.includes(section)
+        ? current.filter((item) => item !== section)
+        : [...current, section],
+    )
+  }
+
+  function toggleKind(kind: EdgeKind) {
+    setKinds((current) =>
+      current.includes(kind)
+        ? current.filter((item) => item !== kind)
+        : [...current, kind],
+    )
+  }
+
+  function resetFilters() {
+    setSections(SECTIONS)
+    setKinds(EDGE_KINDS)
+    setFocusId(null)
+    setShowValues(true)
+    setDcaLayer(false)
+    setActiveDca(null)
+  }
+
+  function connectLive() {
+    const value = host.trim()
+    if (!value) return
+    window.localStorage.setItem('x32-host', value)
+    send({ type: 'connect', mode: 'live', host: value })
+  }
+
+  function exportDot() {
+    if (!graph) return
+    const visibleGraph = {
+      ...graph,
+      nodes: visible.nodes,
+      edges: visible.edges,
+    }
+    downloadText(
+      graphToDot(visibleGraph, {
+        values: showValues,
+        title: `${graph.console.name || 'X32'} — signal flow`,
+      }),
+      'x32-flows.dot',
+      'text/vnd.graphviz',
+    )
+  }
+
+  const progressPercent =
+    progress && progress.total > 0
+      ? Math.round((progress.done / progress.total) * 100)
+      : null
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </span>
+          <div>
+            <h1>x32-flows</h1>
+            <p>Signal-flow explorer for Behringer X32 / Midas M32</p>
+          </div>
+        </div>
+
+        <div className="topbar-actions">
+          <span className={`status-pill ${status.state}`}>
+            <i className="dot" aria-hidden="true" />
+            {STATE_LABELS[status.state] ?? status.state}
+          </span>
+          <button
+            type="button"
+            className="ghost-button"
+            onClick={() => send({ type: 'refresh' })}
+            disabled={!graph}
+          >
+            Refresh
+          </button>
+          <button
+            type="button"
+            className="ghost-button"
+            onClick={exportDot}
+            disabled={!graph || visible.nodes.length === 0}
+          >
+            Export DOT
+          </button>
+          <button
+            type="button"
+            className="ghost-button"
+            onClick={() => graphRef.current?.exportSvg()}
+            disabled={!graph}
+          >
+            Export SVG
+          </button>
+        </div>
+      </header>
+
+      <section className="console-bar">
+        <div className="status-block">
+          <span className={`status-led ${status.state}`} aria-hidden="true" />
+          <div>
+            <strong>
+              {graph
+                ? `${graph.console.name} · ${graph.console.model}`
+                : STATE_LABELS[status.state] ?? status.state}
+            </strong>
+            <span>{status.message}</span>
+          </div>
+        </div>
+
+        {progressPercent !== null ? (
+          <div className="progress" aria-label="Parameter download progress">
+            <span className="progress-track">
+              <span
+                className="progress-fill"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </span>
+            <span className="progress-label">
+              {progress?.done} / {progress?.total}
+            </span>
+          </div>
+        ) : null}
+
+        <form
+          className="connect-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            connectLive()
+          }}
+        >
+          <input
+            className="host-input"
+            value={host}
+            onChange={(event) => setHost(event.target.value)}
+            placeholder="192.168.1.100"
+            aria-label="Console IP address"
+            spellCheck={false}
+          />
+          <button type="submit" className="primary-button">
+            Connect
+          </button>
+          <button
+            type="button"
+            className="ghost-button"
+            onClick={() => {
+              setFocusId(null)
+              send({ type: 'connect', mode: 'demo' })
+            }}
+          >
+            Demo
+          </button>
+        </form>
+      </section>
+
+      {error ? (
+        <div className="error-banner" role="alert">
+          <strong>Bridge:</strong> {error}
+        </div>
+      ) : null}
+
+      <main className="workspace">
+        {graph ? (
+          <FilterPanel
+            graph={graph}
+            sections={sections}
+            kinds={kinds}
+            onToggleSection={toggleSection}
+            onToggleKind={toggleKind}
+            showValues={showValues}
+            onToggleValues={() => setShowValues((value) => !value)}
+            dcaLayer={dcaLayer}
+            onToggleDcaLayer={() => {
+              setDcaLayer((value) => !value)
+              setActiveDca(null)
+            }}
+            activeDca={activeDca}
+            onSelectDca={setActiveDca}
+            onReset={resetFilters}
+          />
+        ) : null}
+
+        <section className="canvas-panel" aria-label="Signal flow canvas">
+          <div className="canvas-toolbar">
+            {graph ? (
+              <>
+                <div className="breadcrumb">
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => setFocusId(null)}
+                  >
+                    All systems
+                  </button>
+                  {focusNode ? (
+                    <>
+                      <span className="crumbs-sep">›</span>
+                      <span>{focusNode.label}</span>
+                    </>
+                  ) : null}
+                </div>
+                <span className="canvas-count">
+                  {visible.nodes.length} nodes · {visible.edges.length} flows
+                </span>
+              </>
+            ) : (
+              <span className="canvas-count">Waiting for the bridge</span>
+            )}
+          </div>
+
+          {graph ? (
+            <FlowGraphView
+              ref={graphRef}
+              graph={graph}
+              nodes={visible.nodes}
+              edges={visible.edges}
+              selectedId={activeSelectedId}
+              onSelect={setSelectedId}
+              onFocus={(id) => {
+                setFocusId(id)
+                setSelectedId(id)
+              }}
+              showValues={showValues}
+              dcaLayer={dcaLayer}
+              activeDca={activeDca}
+            />
+          ) : (
+            <div className="canvas-placeholder">
+              <div className="spinner" aria-hidden="true" />
+              <strong>No snapshot yet</strong>
+              <p>
+                {error
+                  ? 'The bridge is not reachable. Start it with npm run dev.'
+                  : status.message}
+              </p>
+            </div>
+          )}
+        </section>
+
+        {graph ? (
+          <DetailsPanel
+            graph={graph}
+            node={selectedNode}
+            focusId={focusId}
+            onSelect={setSelectedId}
+            onFocus={(id) => {
+              setFocusId(id)
+              if (id) setSelectedId(id)
+            }}
+          />
+        ) : null}
+      </main>
+
+      <footer className="footer">
+        <span>
+          Read-only snapshot · {graph ? 'OSC over UDP 10023' : 'no console'} ·
+          levels below -∞ are filtered out
+        </span>
+        {graph ? (
+          <span className="mono">
+            fetched {new Date(graph.generatedAt).toLocaleTimeString()}
+          </span>
+        ) : null}
+      </footer>
+    </div>
+  )
+}
+
+export default App

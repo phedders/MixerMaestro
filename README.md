@@ -1,0 +1,183 @@
+# x32-flows
+
+A read-only signal-flow explorer for the **Behringer X32** / **Midas M32**.
+It downloads the console state over OSC, turns the patch into a routing graph,
+drops every route that sits at -∞, and draws an interactive diagram you can pan,
+zoom, filter and export.
+
+![x32-flows demo signal flow](docs/screenshot.png)
+
+## Status
+
+V1 is a read-only snapshot tool: it never writes parameters to the desk.
+Live level metering and other console families (Wing, X-Air) are on the roadmap.
+
+## Quick start
+
+```bash
+npm install
+npm run dev
+```
+
+- UI: <http://localhost:5173>
+- Bridge: <http://localhost:8090> (`/health`, `/api/graph`, `/api/snapshot`)
+
+With no console configured the bridge loads a built-in **demo desk** so the UI
+works offline.
+
+## Connecting a real console
+
+1. Put the X32 and this machine on the same network.
+2. Make sure UDP `10023` reaches the console.
+3. Either set the host before starting:
+
+   ```bash
+   X32_HOST=192.168.1.100 npm run dev
+   ```
+
+   or enter the IP in the app and press **Connect**.
+
+Environment variables:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `X32_HOST` | demo | Console IP or hostname |
+| `X32_PORT` | `10023` | OSC port |
+| `BRIDGE_PORT` | `8090` | HTTP/WebSocket bridge port |
+
+The bridge keeps the session alive with `/xremote` every 1.5 s, so a real
+console can also push changes while it is connected. Press **Refresh** to take a
+new full snapshot.
+
+## What gets downloaded
+
+The X32 has no "dump everything" command, so the bridge queries **1,917 OSC
+parameters** individually (16 at a time):
+
+- **Console / global config** — `/xinfo`, mono mode, routing mode, input block
+  routing (`/config/routing/IN/*`).
+- **Channels 1-32** — name, colour, source, fader, mute, main-st / main-mono
+  sends and levels, insert on/selection/position, all 16 bus sends, DCA bitmask.
+- **Buses 1-16** — name, colour, fader, mute, main sends, insert, six matrix
+  sends, DCA bitmask.
+- **Matrices 1-6** — name, colour, fader, mute, insert.
+- **Main L/R and M/C** — fader, mute, insert, matrix sends.
+- **FX slots 1-8** — effect type, plus every insert that points at a slot.
+- **DCA 1-8** — name, colour, fader, mute; membership comes from the strip
+  bitmasks.
+- **Outputs 1-16** — `/outputs/main/NN/src`, i.e. what each physical output is
+  actually fed from.
+
+Values are normalised exactly like the desk: see `shared/level.ts` for the
+piecewise `level` → dB curve (`0` = -∞, `0.75` = 0 dB, `1.0` = +10 dB).
+
+## How it works
+
+```text
+Browser (React + SVG)
+   │  WebSocket JSON
+   ▼
+Node bridge (ws + dgram)
+   │  OSC over UDP :10023
+   ▼
+X32 / M32
+```
+
+The browser cannot open a UDP socket, so `server/` is a small bridge:
+
+- `server/x32/client.ts` — handshake (`/xinfo`), query transport, bulk download,
+  `/xremote` keep-alive.
+- `server/x32/plan.ts` — the flat parameter list described above.
+- `server/x32/parse.ts` — raw OSC values → a typed `Snapshot`.
+- `server/demo.ts` — the offline demo desk.
+- `shared/graph.ts` — `Snapshot` → `FlowGraph`, including -∞ filtering, output
+  routing, inserts and DCA membership.
+- `src/` — the React UI. `src/lib/layout.ts` puts the graph in fixed layers
+  (input → channel → bus → FX/main → matrix → output).
+
+WebSocket protocol: `connect`, `refresh`, `status`, `progress`, `snapshot`,
+`error` (see `shared/types.ts`).
+
+## Graph model
+
+- **Nodes** are inputs, channels, buses, FX slots, main L/R, main M/C, matrices
+  and physical outputs.
+- **Edges** are typed: input feeds, bus sends, main sends, matrix sends, inserts
+  and output routes.
+- **-∞ is dropped.** A send at 0.0, a main send at 0.0 or an off send never
+  becomes an edge. Muted strips stay visible because mute is reversible.
+- **Insert** edges are dashed and point at the FX slot; the effect's return path
+  is not drawn a second time.
+- **DCA layer** overlays each strip's DCA memberships as coloured dots and can
+  dim everything a selected DCA does not control. DCA gain is shown as a
+  separate contribution — it is not folded into the edge levels.
+- **Values** on an edge are the gain at that routing stage (send level, matrix
+  send level, etc.), not cumulative gain through the whole chain. Node badges
+  show the strip fader.
+
+Assumptions worth knowing:
+
+- Channel/bus main sends use `mix/st` or `mix/mono` with `mix/mlevel`.
+- Bus → main edges represent subgroup/main sends, not an inferred mode.
+- FX slots are shown on the diagram only when inserted; configured but unused FX
+  still appears in the **FX rack** list on the console panel.
+- Matrix inputs are the bus/main → matrix sends that the desk exposes.
+
+## Filters and focus
+
+- Toggle whole sections and flow types off to reduce noise.
+- **Show values** switches dB labels on edges and nodes.
+- **DCA affects** enables the DCA overlay and legend.
+- Double-click a node (or press **Zoom into system**) to focus on it and its
+  direct neighbours; the breadcrumb returns to **All systems**.
+- Mouse wheel zooms, drag pans, **Fit** re-frames the current graph.
+
+## Exporting for documentation
+
+- **Export DOT** downloads the currently filtered graph as Graphviz DOT.
+- **Export SVG** downloads the current filtered graph at full extent (not just the visible viewport) as SVG.
+- The bridge also serves:
+
+  ```bash
+  curl http://localhost:8090/api/graph.dot > x32-flows.dot
+  curl 'http://localhost:8090/api/graph.dot?values=0' > x32-flows-no-values.dot
+  curl http://localhost:8090/api/graph > x32-flows.json
+  curl http://localhost:8090/api/snapshot > console-snapshot.json
+  ```
+
+```bash
+dot -Tsvg x32-flows.dot -o x32-flows.svg
+```
+
+DOT uses a light palette for print; the in-app SVG uses the dark UI theme.
+
+## Scripts
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Bridge + Vite with hot reload |
+| `npm run build` | Type-check all projects and build `dist/` |
+| `npm start` | Bridge only; serves `dist/` if present |
+| `npm test` | OSC, level, download and graph tests |
+| `npm run lint` | Oxlint |
+| `npm run dev:web` / `npm run dev:bridge` | Run one side only |
+
+## Roadmap
+
+- **Wing / other desks** — introduce a console profile (address plan + parser)
+  behind the existing `Snapshot` contract. M32 already works; Wing needs its own
+  profile.
+- **Live meters** — subscribe to `/meters` and colour flows by signal level.
+- **Write support** — faders, mutes and sends, with optimistic updates.
+- **Documentation bundles** — one command that emits DOT, SVG, a README section
+  and the raw snapshot for a show file.
+- **Effective gain** — include DCA and post-fader tap math per route.
+- **FX send routing** — model FX used as sends, not only as inserts.
+
+## Protocol references
+
+- Unofficial X32/M32 OSC Remote Protocol, Patrick-Gilles Maillot.
+- Bitfocus Companion X32 module docs (routing/address structure).
+
+X32, M32 and Wing are trademarks of their respective owners. This project is
+not affiliated with Behringer or Midas.
