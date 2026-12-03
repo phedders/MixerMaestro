@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
 import { isIP } from 'node:net'
 import { isRole, type AclInfo, type DeskMode, type Role } from '../../../packages/core/xremote.ts'
 
@@ -162,6 +163,25 @@ export function loadConfig(
 
   validate(config)
   return { config, source, generatedAdminToken, warnings }
+}
+
+export function saveUsers(pathname: string, users: UserConfig[]): void {
+  let raw: Record<string, unknown> = {}
+  if (existsSync(pathname)) {
+    try {
+      const parsed: unknown = JSON.parse(readFileSync(pathname, 'utf8'))
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        raw = parsed as Record<string, unknown>
+      }
+    } catch {
+      throw new Error(`cannot update ${pathname}: existing config is not valid JSON`)
+    }
+  }
+  raw.users = users
+  mkdirSync(path.dirname(pathname), { recursive: true })
+  const temporary = `${pathname}.tmp-${process.pid}`
+  writeFileSync(temporary, `${JSON.stringify(raw, null, 2)}\n`, { mode: 0o600 })
+  renameSync(temporary, pathname)
 }
 
 export function applyDesk(config: XRemoteConfig, value: string): void {

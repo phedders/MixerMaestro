@@ -6,23 +6,28 @@ packages.
 
 ## Apps
 
-| App | Responsibility |
-| --- | --- |
-| **Proxy** | Central X32/Xremote connection, parameter store, authentication, roles, sessions, event bus, REST/WS API, UDP proxy, policy. |
-| **Flows** | Read-only signal-flow explorer and I/O naming. Gets console data through Proxy. |
-| **Surfaces** | X-TOUCH / EXTENDER routing, bank groups, modes, bindings and admin. Uses Proxy for reads/writes and auth. |
-| **Mixer** | Web mixing-desk UI: channels, buses, DCAs, sends, routing, scenes, access. Uses Proxy for everything. |
+| App | Path | Responsibility |
+| --- | --- | --- |
+| **Main** | `/` | Stats, app launcher, settings, local user management and auth status. |
+| **Proxy** | `/proxy` | Central X32/Xremote connection, parameter store, authentication, roles, sessions, event bus, REST/WS API, UDP proxy, policy. |
+| **Flows** | `/flows` | Read-only signal-flow explorer and I/O naming. Gets console data through Proxy. |
+| **Surfaces** | `/surfaces` | X-TOUCH / EXTENDER routing, bank groups, modes, bindings and admin. Uses Proxy for reads/writes and auth. |
+| **Mixer** | `/mixer` | Web mixing-desk UI: channels, buses, DCAs, sends, routing, scenes, access. Uses Proxy for everything. |
 
-Proxy is the only app that talks to the desk. The other apps are clients of its
-store and API, whether in-process or over HTTP/WebSocket.
+Proxy is the only app that talks to the desk. Everything is served from one
+public port; Flows keeps an internal loopback server whose API/WS are proxied
+under `/flows` behind the shared session.
 
 ## Layout
 
 ```text
 apps/
+  main/            launcher, settings, users, auth status
   proxy/server/    OSC/UDP, store, auth, policy, HTTP/WS
+  proxy/ui/        Proxy status/admin page
   flows/           server + React UI
-  surfaces/server/ MCU engine, transports, mode layout (UI next)
+  surfaces/server/ MCU engine, transports, mode layout
+  surfaces/ui/     Surfaces status/admin shell
   mixer/           React UI
 packages/
   core/            OSC codec, X32 maps, meters, identity, shared types
@@ -47,11 +52,11 @@ can happen without changing app boundaries.
 
 `server/all.ts` starts Proxy first, then Flows, Surfaces and Mixer.
 
-- Proxy: 8091 by default.
-- Flows: 8090 by default.
-- Mixer and Surfaces should mount under Proxy (for session sharing) or their
-  own ports using the Proxy base API; prefer same-origin under `/mixer` and
-  `/surfaces` if possible.
+- One public port (8091 by default): `/` main, `/flows`, `/mixer`, `/proxy`,
+  `/surfaces`.
+- Flows has an internal loopback HTTP/WS server; Proxy reverse-proxies
+  `/flows/api` and `/flows/ws` behind the shared session.
+- Mixer and Surfaces are served by Proxy on the same origin.
 - Build: `bun run build:all` → `dist-bin/mixer-maestro` (combined).
 - Container: `Dockerfile` .
 - Packages: `packaging/nfpm.yaml` (deb/rpm).
@@ -66,14 +71,17 @@ Done:
    `apps/mixer`, with shared code under `packages/core` and `packages/ui`.
 3. Flows consumes Proxy for console data and status.
 4. Mixer uses the Proxy API/WS and session cookie.
-5. Combined Bun binary, container, deb and rpm build and run both apps.
-6. Release artifacts are named `mixer-maestro`.
+5. One public port with `/` main menu, `/flows`, `/mixer`, `/proxy` and
+   `/surfaces`.
+6. Combined Bun binary, container, deb and rpm build and run all apps.
+7. Release artifacts are named `mixer-maestro`.
 
 Next:
 
-1. Extract auth/config into `packages/auth` and `packages/config`.
-2. Move Flows behind the Proxy session (shared login/role gate).
-3. Build the Surfaces admin UI and add RTP/ALSA transports.
+1. Implement signed service-maestro assertion passthrough (header/JWT) and
+   per-app grants.
+2. Add local passkeys/OAuth2 for standalone installs.
+3. Build the Surfaces binding editor and add RTP/ALSA transports.
 4. Add Windows/macOS USB MIDI FFI and signed MSI/PKG artifacts.
 
 ## Current state

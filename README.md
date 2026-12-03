@@ -3,16 +3,19 @@
 One Bun-compiled binary, one container image and one set of OS packages for the
 Behringer X32 / Midas M32 ecosystem.
 
-| App | Default | Responsibility |
+One public port, one auth session, one launcher.
+
+| Path | App | Responsibility |
 | --- | --- | --- |
-| **Flows** | 8090 | Read-only signal-flow explorer, scene import and I/O naming. |
-| **Proxy** | 8091 | The only app connected to the desk: OSC/UDP, parameter store, auth, roles, policy and REST/WS API. |
-| **Mixer** | 8091 | Web mixing desk: channels, buses, matrices, DCAs, sends, routing, scenes and access. |
-| **Surfaces** | — | X-TOUCH / X-TOUCH EXTENDER routing, modes, banks and MCU transport. |
+| `/` | **Main** | Stats, app launcher, settings and local user management. |
+| `/flows` | **Flows** | Read-only signal-flow explorer, scene import and I/O naming. |
+| `/mixer` | **Mixer** | Web mixing desk: channels, buses, matrices, DCAs, sends, routing, scenes and access. |
+| `/proxy` | **Proxy** | The only app connected to the desk: OSC/UDP, parameter store, auth, roles, policy and REST/WS API. |
+| `/surfaces` | **Surfaces** | X-TOUCH / X-TOUCH EXTENDER routing, modes and transport status. |
 
 Proxy is the central service. Flows, Mixer and Surfaces are clients of its
 parameter store and API; external integrations use the same Proxy API. Everything
-is built as one binary with both web UIs embedded.
+is built as one binary with all web UIs embedded.
 
 ![Mixer surface](docs/mixer.png)
 
@@ -26,8 +29,9 @@ bun run build:all
 ./dist-bin/mixer-maestro
 ```
 
-- Flows: <http://localhost:8090/>
-- Mixer / Proxy API: <http://localhost:8091/>
+- Main menu: <http://localhost:8091/>
+- Flows: <http://localhost:8091/flows/>
+- Mixer: <http://localhost:8091/mixer/>
 - Proxy health: <http://localhost:8091/proxy/api/health>
 
 Without a config the Proxy starts in demo mode. The Proxy prints a generated
@@ -41,15 +45,19 @@ bun run dev        # Flows + Proxy servers
 bun run dev:web    # Vite pages on http://localhost:5173
 ```
 
+- Main dev page: <http://localhost:5173/main.html>
 - Flows dev page: <http://localhost:5173/>
 - Mixer dev page: <http://localhost:5173/mixer.html>
+- Proxy dev page: <http://localhost:5173/proxy.html>
+- Surfaces dev page: <http://localhost:5173/surfaces.html>
 
 ## Apps
 
 - **Flows** — the signal-flow explorer documented below.
 - **Proxy** — see [docs/proxy.md](docs/proxy.md).
 - **Surfaces** — see [docs/surfaces.md](docs/surfaces.md).
-- **Mixer** — the web control surface served at the Proxy origin.
+- **Mixer** — the web control surface at `/mixer`.
+- **Main** — the launcher, configuration and user management at `/`.
 
 ## Packaging
 
@@ -88,7 +96,7 @@ subnets were scanned.
 The same scan is available over HTTP:
 
 ```bash
-curl http://localhost:8090/api/scan
+curl http://localhost:8091/flows/api/scan
 ```
 
 ```json
@@ -110,7 +118,7 @@ Environment variables:
 | --- | --- | --- |
 | `X32_HOST` | demo | Console IP or hostname |
 | `X32_PORT` | `10023` | OSC port |
-| `BRIDGE_PORT` | `8090` | HTTP/WebSocket bridge port |
+| `FLOWS_PORT` | `8090` | Internal Flows port (loopback only) |
 
 The bridge keeps the session alive with `/xremote` every 1.5 s, so a real
 console can also push changes while it is connected. Press **Refresh** to take a
@@ -184,15 +192,15 @@ The same path is available over HTTP:
 
 ```bash
 curl --data-binary @show.scn \
-  'http://localhost:8090/api/import?name=show.scn'
+  'http://localhost:8091/flows/api/import?name=show.scn'
 
 # a backup with several scenes lists them first
 curl --data-binary @backup.zip \
-  'http://localhost:8090/api/import?name=backup.zip'
+  'http://localhost:8091/flows/api/import?name=backup.zip'
 
 # then choose one
 curl --data-binary @backup.zip \
-  'http://localhost:8090/api/import?name=backup.zip&scene=show%2FScene%201.scn'
+  'http://localhost:8091/flows/api/import?name=backup.zip&scene=show%2FScene%201.scn'
 ```
 
 `.snp` snippets are partial recalls and are not supported yet; they need a base
@@ -370,13 +378,13 @@ client disconnects or the source is no longer a live console.
 - The bridge also serves:
 
   ```bash
-  curl http://localhost:8090/api/graph.dot > mixer-maestro.dot
-  curl 'http://localhost:8090/api/graph.dot?values=0' > mixer-maestro-no-values.dot
-  curl 'http://localhost:8090/api/graph.dot?silent=1' > mixer-maestro-silent.dot
-  curl 'http://localhost:8090/api/graph.dot?muted=1' > mixer-maestro-muted.dot
-  curl http://localhost:8090/api/graph > mixer-maestro.json
-  curl http://localhost:8090/api/snapshot > console-snapshot.json
-  curl --data-binary @show.scn 'http://localhost:8090/api/import?name=show.scn'
+  curl http://localhost:8091/flows/api/graph.dot > mixer-maestro.dot
+  curl 'http://localhost:8091/flows/api/graph.dot?values=0' > mixer-maestro-no-values.dot
+  curl 'http://localhost:8091/flows/api/graph.dot?silent=1' > mixer-maestro-silent.dot
+  curl 'http://localhost:8091/flows/api/graph.dot?muted=1' > mixer-maestro-muted.dot
+  curl http://localhost:8091/flows/api/graph > mixer-maestro.json
+  curl http://localhost:8091/flows/api/snapshot > console-snapshot.json
+  curl --data-binary @show.scn 'http://localhost:8091/flows/api/import?name=show.scn'
   ```
 
 ```bash

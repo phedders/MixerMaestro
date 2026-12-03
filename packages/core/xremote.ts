@@ -273,3 +273,45 @@ function inferType(value: OscArgument): string {
   if (value instanceof Uint8Array) return 'b'
   return Number.isInteger(value) ? 'i' : 'f'
 }
+
+export const APPS = ['main', 'flows', 'proxy', 'mixer', 'surfaces'] as const
+export type AppId = (typeof APPS)[number]
+export type AppGrant = 'none' | 'view' | 'control' | 'admin'
+export type AppPermissions = Record<AppId, AppGrant>
+
+/** Preset grants for the local roles. External assertions can override these. */
+export function permissionsForRole(role: Role): AppPermissions {
+  if (role === 'admin') {
+    return {
+      main: 'admin',
+      flows: 'admin',
+      proxy: 'admin',
+      mixer: 'admin',
+      surfaces: 'admin',
+    }
+  }
+  if (role === 'operator') {
+    return {
+      main: 'view',
+      flows: 'view',
+      proxy: 'none',
+      mixer: 'control',
+      surfaces: 'control',
+    }
+  }
+  return {
+    main: 'view',
+    flows: 'view',
+    proxy: 'none',
+    mixer: 'view',
+    surfaces: 'view',
+  }
+}
+
+export function canViewApp(permissions: AppPermissions, app: AppId): boolean {
+  return permissions[app] !== 'none'
+}
+
+export function canAdminApp(permissions: AppPermissions, app: AppId): boolean {
+  return permissions[app] === 'admin'
+}

@@ -1,10 +1,10 @@
 # Building and packaging
 
-Both apps ship as **one Bun-compiled single binary** with both web UIs
-embedded. The entry point is `server/all.ts`:
+All apps ship as **one Bun-compiled single binary** with every web UI embedded. The entry point is `server/all.ts`:
 
-- 8090 — Flows bridge + signal-flow UI
-- 8091 — Proxy API and Mixer UI
+- 8091 — Main menu, Flows, Mixer, Proxy and Surfaces
+
+Flows runs on an internal loopback port; only the Proxy port is public.
 
 The binary is the default artifact for containers and packages.
 
@@ -27,13 +27,13 @@ bun run build:all
 The result is a self-contained executable. External files are only the JSON
 config and the optional surface/data files. Verified locally with Bun 1.4.5:
 
-- both UIs, both WebSockets, the Flows API and the Proxy API work from the
+- all UIs, both WebSockets, the Flows API and the Proxy API work from the
   compiled binary,
 - embedded `/assets/...` files are served without `dist/`,
 - all 98 tests pass under `bun test`,
 - Linux x64/arm64, Windows x64 and macOS x64/arm64 targets compile,
-- the combined image builds with Docker and Podman and serves both apps,
-- the combined `.deb` and `.rpm` install and run both apps,
+- the combined image builds with Docker and Podman and serves all apps,
+- the combined `.deb` and `.rpm` install and run all apps,
 - portable tar.gz/zip archives build for Linux, Windows and macOS.
 
 For a deliberately Proxy-only artifact:
@@ -70,8 +70,9 @@ docker run --rm --network host \
   -v "$PWD/mixer-maestro.config.json:/etc/mixer-maestro/config.json:ro" \
   -e MIXER_MAESTRO_CONFIG=/etc/mixer-maestro/config.json \
   mixer-maestro:local
-# Flows   http://host:8090/
-# Mixer   http://host:8091/
+# Main    http://host:8091/
+# Flows   http://host:8091/flows/
+# Mixer   http://host:8091/mixer/
 ```
 
 `compose.yaml` is a demo-first example. Podman works with the same Dockerfile;

@@ -37,8 +37,7 @@ COPY docs/packaging.md /usr/share/doc/mixer-maestro/packaging.md
 USER mixer-maestro
 WORKDIR /var/lib/mixer-maestro
 
-# mixer-maestro bridge/UI, mixer-maestro proxy/UI, X32 OSC and RTP-MIDI.
-EXPOSE 8090/tcp
+# One public port for the main menu, Flows, Mixer, Proxy and Surfaces.
 EXPOSE 8091/tcp
 EXPOSE 10023/udp
 EXPOSE 5004-5100/udp
@@ -47,7 +46,6 @@ EXPOSE 5004-5100/udp
 VOLUME ["/etc/mixer-maestro", "/var/lib/mixer-maestro"]
 
 HEALTHCHECK --interval=30s --timeout=4s --start-period=12s --retries=3 \
-  CMD curl -fsS http://127.0.0.1:8091/proxy/api/health \
-   && curl -fsS http://127.0.0.1:8090/health || exit 1
+  CMD curl -fsS http://127.0.0.1:8091/proxy/api/health || exit 1
 
 ENTRYPOINT ["/usr/local/bin/mixer-maestro"]

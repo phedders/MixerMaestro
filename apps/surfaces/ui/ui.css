@@ -1,0 +1,84 @@
+/* Mixer Maestro — Surfaces page */
+
+.srf-page { max-width: 1180px; margin: 0 auto; padding: 0 24px 48px; }
+
+.srf-top {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.srf-brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; }
+.srf-brand > span:last-child { display: flex; flex-direction: column; line-height: 1.1; }
+.srf-brand strong { font-size: 14px; }
+.srf-brand small { color: var(--text-dim); font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; }
+
+.srf-mark {
+  display: flex; align-items: flex-end; gap: 3px;
+  width: 32px; height: 32px; padding: 7px;
+  border-radius: 8px; border: 1px solid var(--border);
+  background: linear-gradient(160deg, #1d282e, #131b1f);
+}
+.srf-mark i { width: 4px; border-radius: 2px; background: #b08cf0; }
+.srf-mark i:nth-child(1) { height: 7px; opacity: 0.5; }
+.srf-mark i:nth-child(2) { height: 17px; }
+.srf-mark i:nth-child(3) { height: 11px; opacity: 0.75; }
+
+.srf-top nav { display: flex; gap: 14px; margin-left: auto; font-size: 11.5px; }
+.srf-top nav a { color: var(--text-muted); text-decoration: none; }
+.srf-top nav a:hover { color: var(--text); }
+
+.srf-main { display: flex; flex-direction: column; gap: 14px; padding-top: 24px; }
+
+.srf-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+.srf-eyebrow { color: var(--text-dim); font-size: 10px; letter-spacing: 0.13em; text-transform: uppercase; }
+.srf-head h1 { font-size: 28px; letter-spacing: -0.03em; margin: 3px 0 6px; }
+.srf-head p { color: var(--text-muted); font-size: 12px; max-width: 760px; line-height: 1.6; }
+
+.srf-pill {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 6px 11px; border: 1px solid rgba(176, 140, 240, 0.35);
+  border-radius: 999px; background: rgba(176, 140, 240, 0.1);
+  color: #c7a9f7; font-size: 11px; white-space: nowrap;
+}
+.srf-pill i { width: 6px; height: 6px; border-radius: 50%; background: #b08cf0; }
+
+.srf-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.srf-stats > div { padding: 12px 14px; border: 1px solid var(--border-soft); border-radius: 9px; background: rgba(17, 24, 27, 0.72); }
+.srf-stats span { display: block; color: var(--text-dim); font-size: 9.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+.srf-stats strong { display: block; margin-top: 4px; font-family: var(--mono); font-size: 14px; font-weight: 500; }
+
+.srf-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+
+.srf-mode {
+  position: relative;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: linear-gradient(165deg, rgba(24, 31, 38, 0.96), rgba(12, 18, 21, 0.98));
+  padding: 17px;
+  min-height: 170px;
+  display: flex;
+  flex-direction: column;
+}
+.srf-mode-id { color: #b08cf0; font-family: var(--mono); font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; }
+.srf-mode h2 { font-size: 18px; letter-spacing: -0.02em; margin: 8px 0 6px; }
+.srf-mode p { color: var(--text-muted); font-size: 11.5px; line-height: 1.55; }
+.srf-mode footer { margin-top: auto; padding-top: 15px; color: var(--text-dim); font-family: var(--mono); font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.06em; }
+
+.srf-panel { border: 1px solid var(--border-soft); border-radius: 10px; background: rgba(17, 24, 27, 0.72); padding: 15px; }
+.srf-panel-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+.srf-panel-head h2 { font-size: 13px; }
+.srf-panel-head span { color: var(--text-dim); font-size: 10px; }
+.srf-roadmap { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; color: var(--text-muted); font-size: 11.5px; line-height: 1.55; }
+.srf-roadmap strong { color: var(--text); }
+
+@media (max-width: 640px) {
+  .srf-top { flex-wrap: wrap; }
+  .srf-top nav { width: 100%; order: 3; }
+  .srf-page { padding: 0 14px 32px; }
+  .srf-head { flex-direction: column; }
+}
+.srf-page.is-embedded .srf-top { display: none; }
+.srf-page.is-embedded { padding-top: 10px; }

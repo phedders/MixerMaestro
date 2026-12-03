@@ -2,7 +2,7 @@ import { createReadStream, existsSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { WebSocketServer } from 'ws'
+import { WebSocket, WebSocketServer, type RawData } from 'ws'
 import {
   isRole,
   type ClientPatch,
@@ -12,9 +12,10 @@ import {
   type ReconnectRequest,
 } from '../../../packages/core/xremote.ts'
 import { Auth } from './auth.ts'
-import { loadConfig, type LogLevel } from './config.ts'
+import { loadConfig, type LogLevel, type XRemoteConfig } from './config.ts'
 import { EMBEDDED_ASSETS } from './embedded-assets.generated.ts'
 import { WebHub } from './hub.ts'
+import { handleMainApi } from './main-api.ts'
 import {
   BadRequestError,
   ConflictError,
@@ -27,9 +28,27 @@ import { scanConsoles } from '../../../packages/core/x32/discover.ts'
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url))
 const DIST = path.resolve(ROOT, '../../../dist')
-const INDEX_FILE = path.join(DIST, 'mixer.html')
+const INDEX_FILE = path.join(DIST, 'main.html')
 const API = '/proxy/api'
 const WS_PATH = '/proxy/ws'
+const FLOWS_PORT = Number(process.env.FLOWS_PORT ?? process.env.BRIDGE_PORT ?? 8090)
+const FLOWS_ORIGIN = `http://127.0.0.1:${FLOWS_PORT}`
+const PROTECTED_APP_PATHS = new Set([
+  '/index.html',
+  '/flows',
+  '/flows/',
+  '/mixer',
+  '/mixer/',
+  '/mixer.html',
+  '/proxy',
+  '/proxy/',
+  '/proxy.html',
+  '/surfaces',
+  '/surfaces/',
+  '/surfaces.html',
+  '/xremote',
+  '/xremote.html',
+])
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -75,7 +94,13 @@ async function main(): Promise<void> {
     onLog: (level, message) => log(level, message),
   })
   hub = new WebHub(proxy)
-  runtime = { auth, proxy }
+  const configPath =
+    loaded.source === 'defaults'
+      ? process.env.MIXER_MAESTRO_CONFIG ??
+        process.env.XREMOTE_CONFIG ??
+        'mixer-maestro.config.json'
+      : loaded.source
+  runtime = { auth, proxy, config, configPath, flowsUrl: FLOWS_ORIGIN }
 
   const wss = new WebSocketServer({ noServer: true })
   const server = createServer((req, res) => {
@@ -92,6 +117,43 @@ async function main(): Promise<void> {
 
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url ?? '/', 'http://localhost')
+
+    if (url.pathname === '/flows/ws') {
+      const user = auth.userFromRequest(req)
+      if (!user) {
+        socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n')
+        socket.destroy()
+        return
+      }
+      wss.handleUpgrade(req, socket, head, (client) => {
+        const upstream = new WebSocket(`ws://127.0.0.1:${FLOWS_PORT}/ws`)
+        const queue: { data: RawData; binary: boolean }[] = []
+        const flush = () => {
+          for (const item of queue.splice(0)) {
+            upstream.send(item.data, { binary: item.binary })
+          }
+        }
+        client.on('message', (data, binary) => {
+          if (upstream.readyState === WebSocket.OPEN) {
+            upstream.send(data, { binary })
+          } else {
+            queue.push({ data, binary })
+          }
+        })
+        upstream.on('open', flush)
+        upstream.on('message', (data, binary) => {
+          if (client.readyState === WebSocket.OPEN) {
+            client.send(data, { binary })
+          }
+        })
+        upstream.on('close', () => client.close())
+        upstream.on('error', () => client.close())
+        client.on('close', () => upstream.close())
+        client.on('error', () => upstream.close())
+      })
+      return
+    }
+
     if (url.pathname !== WS_PATH) {
       socket.write('HTTP/1.1 404 Not Found\r\n\r\n')
       socket.destroy()
@@ -179,7 +241,11 @@ async function handleRequest(
   const pathname = url.pathname
 
   res.setHeader('x-content-type-options', 'nosniff')
-  res.setHeader('x-frame-options', 'DENY')
+  res.setHeader('x-frame-options', 'SAMEORIGIN')
+  res.setHeader(
+    'content-security-policy',
+    `frame-ancestors ${process.env.MIXER_MAESTRO_FRAME_ANCESTORS?.trim() || "'self'"}`,
+  )
   res.setHeader('referrer-policy', 'no-referrer')
 
   // The handler needs the auth/proxy instances. They are stored on the module
@@ -188,7 +254,26 @@ async function handleRequest(
   if (!runtime) {
     return sendJson(res, { error: 'server is still starting' }, 503)
   }
-  const { auth, proxy } = runtime
+  const { auth, proxy, config, configPath, flowsUrl } = runtime
+
+  if (pathname.startsWith('/main/api/')) {
+    await handleMainApi(req, res, url, {
+      auth,
+      proxy,
+      config,
+      configPath,
+      flowsUrl,
+    })
+    return
+  }
+
+  if (pathname === '/flows/api' || pathname.startsWith('/flows/api/')) {
+    const user = auth.userFromRequest(req)
+    if (!user) return sendJson(res, { error: 'not signed in' }, 401)
+    const target = `${pathname.slice('/flows'.length)}${url.search}`
+    await proxyToFlows(req, res, target)
+    return
+  }
 
   if (pathname === `${API}/health` || pathname === '/xremote/health') {
     const status = proxy.status()
@@ -362,12 +447,34 @@ async function handleRequest(
     return methodNotAllowed(res)
   }
 
+  if (PROTECTED_APP_PATHS.has(pathname)) {
+    const appUser = auth.userFromRequest(req)
+    if (!appUser) {
+      res.writeHead(302, { location: '/' })
+      res.end()
+      return
+    }
+    if (
+      (pathname === '/proxy' ||
+        pathname === '/proxy/' ||
+        pathname === '/proxy.html') &&
+      appUser.role !== 'admin'
+    ) {
+      res.writeHead(302, { location: '/' })
+      res.end()
+      return
+    }
+  }
+
   serveStatic(pathname, req, res)
 }
 
 interface Runtime {
   auth: Auth
   proxy: XRemoteProxy
+  config: XRemoteConfig
+  configPath: string
+  flowsUrl: string
 }
 
 let runtime: Runtime | null = null
@@ -490,19 +597,27 @@ function serveStatic(
 
   if (
     decoded === '/' ||
-    decoded === '/mixer' ||
-    decoded === '/mixer/' ||
-    decoded === '/mixer.html' ||
-    decoded === '/xremote' ||
-    decoded === '/xremote.html'
+    decoded === '/main' ||
+    decoded === '/main/' ||
+    decoded === '/main.html'
   ) {
+    decoded = '/main.html'
+  } else if (decoded === '/proxy' || decoded === '/proxy/') {
+    decoded = '/proxy.html'
+  } else if (decoded === '/mixer' || decoded === '/mixer/') {
     decoded = '/mixer.html'
+  } else if (decoded === '/xremote' || decoded === '/xremote.html') {
+    decoded = '/mixer.html'
+  } else if (decoded === '/flows' || decoded === '/flows/') {
+    decoded = '/index.html'
+  } else if (decoded === '/surfaces' || decoded === '/surfaces/') {
+    decoded = '/surfaces.html'
   }
 
   // A compiled binary has no dist/ directory: serve the embedded copy first.
   const embedded =
     EMBEDDED_ASSETS[decoded] ??
-    (path.extname(decoded) === '' ? EMBEDDED_ASSETS['/mixer.html'] : undefined)
+    (path.extname(decoded) === '' ? EMBEDDED_ASSETS['/main.html'] : undefined)
   if (embedded) {
     const body = Buffer.from(embedded.base64, 'base64')
     res.writeHead(200, {
@@ -562,6 +677,68 @@ function serveStatic(
     return
   }
   createReadStream(INDEX_FILE).pipe(res)
+}
+
+async function proxyToFlows(
+  req: IncomingMessage,
+  res: ServerResponse,
+  target: string,
+): Promise<void> {
+  const headers = { ...req.headers }
+  delete headers.host
+  delete headers.connection
+  delete headers['content-length']
+  delete headers['transfer-encoding']
+
+  try {
+    const init: RequestInit & { duplex?: 'half' } = {
+      method: req.method,
+      headers: headers as unknown as RequestInit['headers'],
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      init.body = await readBodyBuffer(req, 30 * 1024 * 1024)
+      init.duplex = 'half'
+    }
+    const upstream = await fetch(`${FLOWS_ORIGIN}${target}`, init)
+    const body = Buffer.from(await upstream.arrayBuffer())
+    const responseHeaders: Record<string, string> = {}
+    for (const name of [
+      'content-type',
+      'content-disposition',
+      'cache-control',
+      'etag',
+    ]) {
+      const value = upstream.headers.get(name)
+      if (value) responseHeaders[name] = value
+    }
+    responseHeaders['content-length'] = String(body.length)
+    res.writeHead(upstream.status, responseHeaders)
+    if (req.method === 'HEAD') res.end()
+    else res.end(body)
+  } catch (error) {
+    sendJson(
+      res,
+      {
+        error: `Flows is not reachable on the internal port: ${errorMessage(error)}`,
+      },
+      502,
+    )
+  }
+}
+
+async function readBodyBuffer(
+  req: IncomingMessage,
+  limit: number,
+): Promise<Buffer> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+    size += buffer.length
+    if (size > limit) throw new Error('request body is too large')
+    chunks.push(buffer)
+  }
+  return Buffer.concat(chunks)
 }
 
 async function readJson(

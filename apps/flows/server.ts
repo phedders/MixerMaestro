@@ -33,7 +33,8 @@ import { X32Client } from '../../packages/core/x32/client.ts'
 import { parseSnapshot } from '../../packages/core/x32/parse.ts'
 import { planAddresses } from '../../packages/core/x32/plan.ts'
 
-const PORT = Number(process.env.BRIDGE_PORT ?? 8090)
+const PORT = Number(process.env.FLOWS_PORT ?? process.env.BRIDGE_PORT ?? 8090)
+const HOST = process.env.FLOWS_HOST?.trim() || '127.0.0.1'
 const DEFAULT_HOST = process.env.X32_HOST
 const DEFAULT_X32_PORT = Number(process.env.X32_PORT ?? 10023)
 const IMPORT_LIMIT = 25 * 1024 * 1024
@@ -48,8 +49,11 @@ function env(name: string): string | undefined {
 }
 
 function readProxyConfig(): Record<string, unknown> {
-  const configPath = process.env.MIXER_MAESTRO_CONFIG ?? process.env.XREMOTE_CONFIG
-  if (!configPath || !existsSync(configPath)) return {}
+  const configPath =
+    process.env.MIXER_MAESTRO_CONFIG ??
+    process.env.XREMOTE_CONFIG ??
+    'mixer-maestro.config.json'
+  if (!existsSync(configPath)) return {}
   try {
     const parsed: unknown = JSON.parse(readFileSync(configPath, 'utf8'))
     return parsed && typeof parsed === 'object'
@@ -808,6 +812,7 @@ function sendJson(body: unknown, status = 200): Response {
 }
 
 const server = Bun.serve({
+  hostname: HOST,
   port: PORT,
   development: process.env.NODE_ENV === 'development',
   routes: {
@@ -922,7 +927,7 @@ const server = Bun.serve({
   },
 })
 
-console.log(`Mixer Maestro — Flows listening on http://localhost:${server.port}`)
+console.log(`Mixer Maestro — Flows listening on http://${HOST}:${server.port}`)
 console.log(`  WebSocket: ws://localhost:${server.port}/ws`)
 console.log(
   `  Console:   ${

@@ -1,6 +1,7 @@
 import {
   createHash,
   createHmac,
+  randomBytes,
   timingSafeEqual,
 } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
@@ -34,7 +35,7 @@ export type LoginResult =
 
 export class Auth {
   private readonly users: UserConfig[]
-  private readonly tokens: { user: UserConfig; digest: Buffer }[]
+  private tokens: { user: UserConfig; digest: Buffer }[]
   private readonly secret: Buffer
   private readonly ttlMs: number
   private readonly failures = new Map<string, FailureRecord>()
@@ -47,6 +48,87 @@ export class Auth {
     }))
     this.secret = Buffer.from(secret, 'utf8')
     this.ttlMs = ttlHours * 60 * 60 * 1000
+  }
+
+  listUsers(): AuthUser[] {
+    return this.users
+      .map((user) => ({ name: user.name, role: user.role }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  usersForConfig(): UserConfig[] {
+    return this.users.map((user) => ({ ...user }))
+  }
+
+  replaceUsers(users: UserConfig[]): void {
+    this.users.splice(0, this.users.length, ...users.map((user) => ({ ...user })))
+    this.refreshTokens()
+  }
+
+  adminCount(): number {
+    return this.users.filter((user) => user.role === 'admin').length
+  }
+
+  findUser(name: string): AuthUser | null {
+    const user = this.users.find((candidate) => candidate.name === name)
+    return user ? { name: user.name, role: user.role } : null
+  }
+
+  createUser(name: string, role: Role): { user: AuthUser; token: string } {
+    if (this.users.some((user) => user.name === name)) {
+      throw new Error(`user ${name} already exists`)
+    }
+    const token = this.freshToken()
+    const user: UserConfig = { name, role, token }
+    this.users.push(user)
+    this.refreshTokens()
+    return { user: { name, role }, token }
+  }
+
+  updateUser(
+    name: string,
+    changes: { role?: Role; rotateToken?: boolean; token?: string },
+  ): { user: AuthUser; token?: string } | null {
+    const user = this.users.find((candidate) => candidate.name === name)
+    if (!user) return null
+    if (changes.role) user.role = changes.role
+    let token: string | undefined
+    if (changes.token) {
+      const value = changes.token.trim()
+      if (value.length < 8) throw new Error('token must be at least 8 characters')
+      user.token = value
+      token = value
+    } else if (changes.rotateToken) {
+      token = this.freshToken()
+      user.token = token
+    }
+    this.refreshTokens()
+    return {
+      user: { name: user.name, role: user.role },
+      ...(token ? { token } : {}),
+    }
+  }
+
+  deleteUser(name: string): boolean {
+    const index = this.users.findIndex((user) => user.name === name)
+    if (index < 0) return false
+    this.users.splice(index, 1)
+    this.refreshTokens()
+    return true
+  }
+
+  private freshToken(): string {
+    for (;;) {
+      const token = randomBytes(18).toString('base64url')
+      if (!this.users.some((user) => user.token === token)) return token
+    }
+  }
+
+  private refreshTokens(): void {
+    this.tokens = this.users.map((user) => ({
+      user,
+      digest: createHash('sha256').update(user.token).digest(),
+    }))
   }
 
   login(token: string, ip: string): LoginResult {

@@ -143,11 +143,15 @@ function Shell({
     }
   }, [])
 
+  const embedded =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('embed') === '1'
   const ready = status?.state === 'ready'
   const canMix = (role === 'operator' || role === 'admin') && ready
   const flowsHref = import.meta.env.DEV
     ? '/'
-    : `http://${window.location.hostname}:8090/`
+    : '/flows/'
+  const mainHref = import.meta.env.DEV ? '/main.html' : '/'
 
   const reloadParam = useCallback(
     async (address: string) => {
@@ -262,7 +266,7 @@ function Shell({
   }
 
   return (
-    <div className="xapp">
+    <div className={`xapp${embedded ? ' is-embedded' : ''}`}>
       <aside className="rail">
         <div className="rail-brand">
           <span className="brand-mark" aria-hidden="true">
@@ -320,6 +324,9 @@ function Shell({
         </nav>
 
         <div className="rail-foot">
+          <a className="rail-link" href={mainHref} title="Mixer Maestro main menu">
+            ← Main menu
+          </a>
           <a
             className="rail-link"
             href={flowsHref}

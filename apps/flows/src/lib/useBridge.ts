@@ -6,6 +6,7 @@ import type {
   ServerMessage,
 } from '../../../../packages/core/types.ts'
 import { clearMeterFrame, setMeterFrame } from './meterStore.ts'
+import { FLOWS_BASE } from './base.ts'
 import { clearActivity, setActivity } from './activityStore.ts'
 
 interface Progress {
@@ -40,7 +41,7 @@ export function useBridge() {
 
     const open = () => {
       const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws'
-      const socket = new WebSocket(`${protocol}://${window.location.host}/ws`)
+      const socket = new WebSocket(`${protocol}://${window.location.host}${FLOWS_BASE}/ws`)
       socketRef.current = socket
 
       socket.onopen = () => {

@@ -2026,3 +2026,8 @@ input[type='range']:disabled {
     grid-template-columns: 36px 1fr auto;
   }
 }
+
+/* Embedded mode: parent shell owns navigation and chrome. */
+.xapp.is-embedded .rail { display: none; }
+.xapp.is-embedded .workspace { padding: 12px 14px 20px; }
+.xapp.is-embedded .topbar { margin-bottom: 4px; }

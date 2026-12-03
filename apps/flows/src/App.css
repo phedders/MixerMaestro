@@ -2069,3 +2069,7 @@ button:focus-visible {
     text-align: right;
   }
 }
+
+/* Embedded mode. */
+.app.is-embedded .topbar { display: none; }
+.app.is-embedded { padding-top: 8px; }

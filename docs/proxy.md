@@ -41,7 +41,7 @@ bun run build:all
 
 - Mixer: <http://localhost:8091/>
 - Proxy API: <http://localhost:8091/proxy/api/health>
-- Flows: <http://localhost:8090/>
+- Flows: <http://localhost:8091/flows/>
 - Sign in with the admin token from the config file.
 
 For UI development, run `bun run dev` in one terminal and
@@ -201,7 +201,9 @@ Environment variables: `MIXER_MAESTRO_CONFIG`, `MIXER_MAESTRO_WEB_HOST`,
 `MIXER_MAESTRO_WEB_PORT`, `MIXER_MAESTRO_OSC_HOST`, `MIXER_MAESTRO_OSC_PORT`,
 `MIXER_MAESTRO_DESK`, `MIXER_MAESTRO_DEMO=1`, `MIXER_MAESTRO_ADMIN_TOKEN`,
 `MIXER_MAESTRO_SESSION_SECRET`, `MIXER_MAESTRO_DEFAULT_ROLE`,
-`MIXER_MAESTRO_LOG_LEVEL`. The older `XREMOTE_*` names are still accepted.
+`MIXER_MAESTRO_LOG_LEVEL`, and `MIXER_MAESTRO_FRAME_ANCESTORS` (CSP
+`frame-ancestors` for embedding). The older `XREMOTE_*` names are still
+accepted.
 
 If no user is configured, a random admin token is printed once at startup and
 **not written to disk**. Set `users` or `MIXER_MAESTRO_ADMIN_TOKEN` for repeatable
@@ -233,9 +235,9 @@ access.
   show network. UDP OSC has no encryption; use a dedicated VLAN/firewall.
   `mixer-maestro.config.json` holds bearer tokens, so keep it readable only by the
   proxy user (`chmod 600`) and never commit a real config.
-- **One binary, two ports**: Proxy serves the Mixer at `/` on `webPort`
-  (default 8091); Flows runs on 8090. In development, Vite serves both pages on
-  5173.
+- **One binary, one public port**: Proxy serves the main menu, Flows, Mixer,
+  Proxy and Surfaces on `webPort` (default 8091). Flows runs internally on
+  loopback. In development, Vite serves the pages on 5173.
 
 ## Development
 

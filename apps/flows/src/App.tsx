@@ -23,6 +23,7 @@ import {
 import { EDGE_KINDS, SECTIONS } from './lib/layout.ts'
 import { useActiveNodeIds } from './lib/activityStore.ts'
 import { useBridge } from './lib/useBridge.ts'
+import { flowsUrl } from './lib/base.ts'
 
 function downloadText(text: string, filename: string, type: string) {
   const blob = new Blob([text], { type })
@@ -81,9 +82,10 @@ function App() {
     return window.localStorage.getItem('x32-host') ?? '192.168.1.100'
   })
   const [connectionVia, setConnectionVia] = useState<ConnectionVia>(() =>
-    window.localStorage.getItem('x32-via') === 'proxy' ? 'proxy' : 'direct',
+    window.localStorage.getItem('x32-via') === 'direct' ? 'direct' : 'proxy',
   )
   const [proxyStatus, setProxyStatus] = useState<ProxyStatus | null>(null)
+  const autoProxyTried = useRef(false)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const pendingFile = useRef<File | null>(null)
   const [sceneChoices, setSceneChoices] = useState<string[] | null>(null)
@@ -107,7 +109,7 @@ function App() {
 
     const check = async () => {
       try {
-        const response = await fetch('/api/proxy', { cache: 'no-store' })
+        const response = await fetch(flowsUrl('/api/proxy'), { cache: 'no-store' })
         const data = (await response.json()) as ProxyStatus
         if (!cancelled) setProxyStatus(data)
       } catch {
@@ -127,6 +129,15 @@ function App() {
       window.clearInterval(timer)
     }
   }, [])
+
+  useEffect(() => {
+    if (autoProxyTried.current) return
+    if (connectionVia !== 'proxy') return
+    if (!proxyStatus?.reachable || proxyStatus.state !== 'ready') return
+    if (status.state !== 'idle' && status.state !== 'error') return
+    autoProxyTried.current = true
+    send({ type: 'connect', mode: 'live', via: 'proxy' })
+  }, [connectionVia, proxyStatus, send, status.state])
 
   useEffect(() => {
     send({
@@ -275,7 +286,7 @@ function App() {
     setScanResult(null)
 
     try {
-      const response = await fetch('/api/scan')
+      const response = await fetch(flowsUrl('/api/scan'))
       const data = (await response.json()) as ScanResult & { error?: string }
       if (!response.ok || data.error) {
         throw new Error(data.error ?? `Scan failed (${response.status})`)
@@ -333,10 +344,13 @@ function App() {
             proxyStatus.mode === 'demo' ? ' · demo desk' : ''
           }`
         : proxyStatus.state === 'connecting'
-          ? 'Switch is connecting to the desk…'
+          ? 'Proxy is connecting to the desk…'
           : proxyStatus.state === 'error'
-            ? `Switch error${proxyStatus.message ? `: ${proxyStatus.message}` : ''}`
-            : 'Switch is offline'
+            ? `Proxy error${proxyStatus.message ? `: ${proxyStatus.message}` : ''}`
+            : 'Proxy is offline'
+  const embedded =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('embed') === '1'
   const selectedVia: ConnectionVia =
     status.mode === 'live' && status.state !== 'idle' && status.via
       ? status.via
@@ -355,7 +369,7 @@ function App() {
       const params = new URLSearchParams({ name: file.name })
       if (scene) params.set('scene', scene)
 
-      const response = await fetch(`/api/import?${params}`, {
+      const response = await fetch(flowsUrl(`/api/import?${params}`), {
         method: 'POST',
         body: file,
       })
@@ -421,7 +435,7 @@ function App() {
       : null
 
   return (
-    <div className="app">
+    <div className={`app${embedded ? ' is-embedded' : ''}`}>
       <header className="topbar">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
@@ -558,7 +572,7 @@ function App() {
               title={switchSummary}
             >
               <i className={`switch-dot ${switchState}`} aria-hidden="true" />
-              Switch
+              Proxy
             </button>
           </div>
 

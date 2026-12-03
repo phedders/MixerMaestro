@@ -2,10 +2,13 @@
 
 Mixer Maestro runs Flows and Proxy in one compiled Bun executable:
 
-| Port | App |
+| Path | App |
 | --- | --- |
-| 8090 | Flows bridge + signal-flow UI |
-| 8091 | Proxy API + Mixer UI |
+| `/` | Main menu, settings and users |
+| `/flows` | Flows UI/API |
+| `/mixer` | Mixer UI |
+| `/proxy` | Proxy admin/status |
+| `/surfaces` | Surfaces status |
 
 ## Build
 
@@ -29,7 +32,7 @@ The combined binary is about 107 MB.
 
 Environment:
 
-- `BRIDGE_PORT` — Flows port (default `8090`).
+- `FLOWS_PORT` — internal Flows port (default `8090`, loopback only).
 - `X32_HOST` / `X32_PORT` — auto-connect Flows to a desk.
 - `MIXER_MAESTRO_CONFIG` — Proxy config (default `mixer-maestro.config.json`).
   Without one, Proxy starts in demo mode.
