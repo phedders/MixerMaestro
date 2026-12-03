@@ -9,11 +9,13 @@ import type {
   BridgeStatus,
   ClientMessage,
   ConsoleInfo,
+  ConsoleMode,
   FlowGraph,
   ServerMessage,
   Snapshot,
 } from '../shared/types.ts'
 import { demoSnapshot } from './demo.ts'
+import { isZip, parseScene, scenesInZip } from './x32/scene.ts'
 import { X32Client } from './x32/client.ts'
 import { parseSnapshot } from './x32/parse.ts'
 import { planAddresses } from './x32/plan.ts'
@@ -35,7 +37,7 @@ const MIME: Record<string, string> = {
 }
 
 interface ConnectTarget {
-  mode: 'demo' | 'live'
+  mode: ConsoleMode
   host?: string
   port?: number
 }
@@ -55,6 +57,7 @@ class Bridge {
   private lastTarget: ConnectTarget = DEFAULT_HOST
     ? { mode: 'live', host: DEFAULT_HOST, port: DEFAULT_X32_PORT }
     : { mode: 'demo' }
+  private lastFile: { name: string; text: string; sceneName: string } | null = null
   private autoStarted = false
   private progressAt = 0
 
@@ -92,8 +95,33 @@ class Bridge {
     }
 
     if (message.type === 'refresh') {
-      void this.connect(this.lastTarget)
+      if (this.lastTarget.mode === 'file' && this.lastFile) {
+        this.importScene(this.lastFile.text, this.lastFile.name)
+      } else {
+        void this.connect(this.lastTarget)
+      }
     }
+  }
+
+  importScene(text: string, fileName: string): { sceneName: string; graph: FlowGraph } {
+    const { snapshot, sceneName } = parseScene(text, fileName)
+
+    this.generation += 1
+    this.busy = false
+    this.x32?.close()
+    this.x32 = null
+    this.lastTarget = { mode: 'file' }
+    this.lastFile = { name: fileName, text, sceneName }
+
+    this.applySnapshot(snapshot, [])
+    this.setStatus({
+      state: 'ready',
+      mode: 'file',
+      message: `Imported ${sceneName} from ${fileName}`,
+    })
+
+    if (!this.graph) throw new Error('Import did not produce a graph')
+    return { sceneName, graph: this.graph }
   }
 
   private async connect(target: ConnectTarget) {
@@ -104,6 +132,11 @@ class Bridge {
     previous?.close()
 
     try {
+      if (target.mode === 'file') {
+        if (this.lastFile) this.importScene(this.lastFile.text, this.lastFile.name)
+        return
+      }
+
       if (target.mode === 'demo') {
         this.setStatus({
           state: 'connecting',
@@ -296,6 +329,15 @@ function requestListener(req: IncomingMessage, res: ServerResponse) {
     return sendJson(res, snapshot)
   }
 
+  if (url.pathname === '/api/import') {
+    if (req.method !== 'POST') {
+      res.writeHead(405)
+      return res.end()
+    }
+    void handleImport(req, res, url)
+    return
+  }
+
   if (url.pathname === '/api/graph.dot') {
     const graph = bridge.getGraph()
     if (!graph) return sendJson(res, { error: 'No snapshot yet' }, 404)
@@ -350,6 +392,86 @@ function serveStatic(pathname: string, res: ServerResponse) {
     'content-type': MIME[extension] ?? 'application/octet-stream',
   })
   return createReadStream(safePath).pipe(res)
+}
+
+async function handleImport(
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+) {
+  try {
+    const body = await readBody(req, 25 * 1024 * 1024)
+    if (body.length === 0) throw new Error('The uploaded file is empty')
+
+    const fileName = url.searchParams.get('name') ?? 'scene.scn'
+    let text: string
+    let selectedName = fileName
+
+    if (isZip(body)) {
+      const scenes = scenesInZip(body)
+      if (scenes.length === 0) {
+        throw new Error('The archive does not contain any .scn scene files')
+      }
+
+      const wanted = url.searchParams.get('scene')
+      const entry = wanted
+        ? scenes.find(
+            (scene) =>
+              scene.path === wanted ||
+              path.basename(scene.path) === wanted,
+          )
+        : scenes.length === 1
+          ? scenes[0]
+          : undefined
+
+      if (!entry) {
+        return sendJson(res, {
+          ok: true,
+          needsScene: true,
+          name: fileName,
+          scenes: scenes.map((scene) => scene.path),
+        })
+      }
+
+      text = entry.text
+      selectedName = entry.path
+    } else {
+      text = new TextDecoder().decode(body)
+    }
+
+    if (!text.includes('/ch/') && !/^#\d/m.test(text)) {
+      throw new Error('This does not look like an X32 scene file or backup')
+    }
+
+    const { sceneName, graph } = bridge.importScene(text, selectedName)
+    return sendJson(res, {
+      ok: true,
+      scene: sceneName,
+      file: selectedName,
+      nodes: graph.nodes.length,
+      edges: graph.edges.length,
+    })
+  } catch (error) {
+    return sendJson(
+      res,
+      { error: error instanceof Error ? error.message : String(error) },
+      400,
+    )
+  }
+}
+
+async function readBody(req: IncomingMessage, limit: number): Promise<Uint8Array> {
+  const chunks: Buffer[] = []
+  let size = 0
+
+  for await (const chunk of req) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+    size += buffer.length
+    if (size > limit) throw new Error('File is larger than the 25 MB limit')
+    chunks.push(buffer)
+  }
+
+  return new Uint8Array(Buffer.concat(chunks))
 }
 
 function sendJson(res: ServerResponse, body: unknown, status = 200) {

@@ -15,7 +15,7 @@ export type EdgeKind =
   | 'insert'
   | 'output'
 
-export type ConsoleMode = 'demo' | 'live'
+export type ConsoleMode = 'demo' | 'live' | 'file'
 
 export interface ConsoleInfo {
   name: string

@@ -41,6 +41,12 @@ function App() {
   const [host, setHost] = useState(() => {
     return window.localStorage.getItem('x32-host') ?? '192.168.1.100'
   })
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const pendingFile = useRef<File | null>(null)
+  const [sceneChoices, setSceneChoices] = useState<string[] | null>(null)
+  const [selectedScene, setSelectedScene] = useState('')
+  const [importing, setImporting] = useState(false)
+  const [importError, setImportError] = useState<string | null>(null)
 
   const activeFocusId =
     graph && focusId && graph.nodes.some((node) => node.id === focusId)
@@ -96,7 +102,58 @@ function App() {
     const value = host.trim()
     if (!value) return
     window.localStorage.setItem('x32-host', value)
+    setImportError(null)
+    cancelImport()
     send({ type: 'connect', mode: 'live', host: value })
+  }
+
+  async function importFile(file: File, scene?: string) {
+    setImporting(true)
+    setImportError(null)
+
+    try {
+      const params = new URLSearchParams({ name: file.name })
+      if (scene) params.set('scene', scene)
+
+      const response = await fetch(`/api/import?${params}`, {
+        method: 'POST',
+        body: file,
+      })
+      const data = (await response.json()) as {
+        ok?: boolean
+        needsScene?: boolean
+        scenes?: string[]
+        error?: string
+        scene?: string
+      }
+
+      if (!response.ok || data.error) {
+        throw new Error(data.error ?? `Import failed (${response.status})`)
+      }
+
+      if (data.needsScene && data.scenes) {
+        pendingFile.current = file
+        setSceneChoices(data.scenes)
+        setSelectedScene(data.scenes[0] ?? '')
+        return
+      }
+
+      pendingFile.current = null
+      setSceneChoices(null)
+      setFocusId(null)
+      setSelectedId(null)
+    } catch (error) {
+      setImportError(
+        error instanceof Error ? error.message : 'Could not import that file',
+      )
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  function cancelImport() {
+    pendingFile.current = null
+    setSceneChoices(null)
   }
 
   function exportDot() {
@@ -218,17 +275,74 @@ function App() {
             className="ghost-button"
             onClick={() => {
               setFocusId(null)
+              setImportError(null)
+              cancelImport()
               send({ type: 'connect', mode: 'demo' })
             }}
           >
             Demo
           </button>
+          <button
+            type="button"
+            className="ghost-button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={importing}
+          >
+            {importing ? 'Reading…' : 'Open scene'}
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".scn,.zip"
+            className="file-input"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              if (file) void importFile(file)
+            }}
+          />
         </form>
       </section>
 
-      {error ? (
+      {sceneChoices ? (
+        <section className="scene-picker">
+          <div>
+            <strong>{sceneChoices.length} scenes in this backup</strong>
+            <span>Choose the scene to open. Nothing is written to a console.</span>
+          </div>
+          <select
+            className="scene-select"
+            value={selectedScene}
+            onChange={(event) => setSelectedScene(event.target.value)}
+            aria-label="Scene to import"
+          >
+            {sceneChoices.map((scene) => (
+              <option value={scene} key={scene}>
+                {scene}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="primary-button"
+            disabled={importing || !selectedScene}
+            onClick={() => {
+              if (pendingFile.current) {
+                void importFile(pendingFile.current, selectedScene)
+              }
+            }}
+          >
+            Load scene
+          </button>
+          <button type="button" className="ghost-button" onClick={cancelImport}>
+            Cancel
+          </button>
+        </section>
+      ) : null}
+
+      {error || importError ? (
         <div className="error-banner" role="alert">
-          <strong>Bridge:</strong> {error}
+          <strong>Bridge:</strong> {importError ?? error}
         </div>
       ) : null}
 
@@ -253,7 +367,10 @@ function App() {
           />
         ) : null}
 
-        <section className="canvas-panel" aria-label="Signal flow canvas">
+        <section
+          className={`canvas-panel ${graph ? '' : 'is-empty'}`}
+          aria-label="Signal flow canvas"
+        >
           <div className="canvas-toolbar">
             {graph ? (
               <>
@@ -326,8 +443,13 @@ function App() {
 
       <footer className="footer">
         <span>
-          Read-only snapshot · {graph ? 'OSC over UDP 10023' : 'no console'} ·
-          levels below -∞ are filtered out
+          Read-only snapshot ·{' '}
+          {graph?.source === 'file'
+            ? 'scene file'
+            : graph
+              ? 'OSC over UDP 10023'
+              : 'no console'}{' '}
+          · levels below -∞ are filtered out
         </span>
         {graph ? (
           <span className="mono">

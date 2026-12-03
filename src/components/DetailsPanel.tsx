@@ -40,17 +40,25 @@ export function DetailsPanel({
         <h2 className="console-name">{graph.console.name}</h2>
         <p className="console-model">
           {graph.console.model}
-          {graph.console.firmware ? ` · fw ${graph.console.firmware}` : ''}
+          {graph.console.firmware
+            ? graph.source === 'file'
+              ? ` · scene v${graph.console.firmware}`
+              : ` · fw ${graph.console.firmware}`
+            : ''}
         </p>
 
         <dl className="meta-grid">
           <div>
-            <dt>Host</dt>
-            <dd>{graph.console.host ?? 'demo'}</dd>
+            <dt>Source</dt>
+            <dd>
+              {graph.source === 'file'
+                ? 'local file'
+                : (graph.console.host ?? 'demo')}
+            </dd>
           </div>
           <div>
             <dt>UDP</dt>
-            <dd>{graph.console.port}</dd>
+            <dd>{graph.source === 'file' ? '—' : graph.console.port}</dd>
           </div>
           <div>
             <dt>Mono</dt>

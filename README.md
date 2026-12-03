@@ -1,16 +1,17 @@
 # x32-flows
 
 A read-only signal-flow explorer for the **Behringer X32** / **Midas M32**.
-It downloads the console state over OSC, turns the patch into a routing graph,
-drops every route that sits at -∞, and draws an interactive diagram you can pan,
-zoom, filter and export.
+It reads the patch from a live console over OSC **or from a saved `.scn` scene /
+desk backup**, turns it into a routing graph, drops every route that sits at -∞,
+and draws an interactive diagram you can pan, zoom, filter and export.
 
 ![x32-flows demo signal flow](docs/screenshot.png)
 
 ## Status
 
-V1 is a read-only snapshot tool: it never writes parameters to the desk.
-Live level metering and other console families (Wing, X-Air) are on the roadmap.
+V1 is a read-only snapshot tool: it never writes parameters to the desk and
+never writes a scene back to disk. Live level metering and other console
+families (Wing, X-Air) are on the roadmap.
 
 ## Quick start
 
@@ -23,7 +24,7 @@ npm run dev
 - Bridge: <http://localhost:8090> (`/health`, `/api/graph`, `/api/snapshot`)
 
 With no console configured the bridge loads a built-in **demo desk** so the UI
-works offline.
+works offline. **Open scene** reads a saved console file instead.
 
 ## Connecting a real console
 
@@ -49,13 +50,49 @@ The bridge keeps the session alive with `/xremote` every 1.5 s, so a real
 console can also push changes while it is connected. Press **Refresh** to take a
 new full snapshot.
 
+## Opening a scene file or desk backup
+
+No console is required for this path.
+
+1. Press **Open scene**.
+2. Choose a `.scn` file, or a `.zip` containing scene files from a desk/show
+   backup.
+3. If the archive contains more than one scene, pick one from the list and press
+   **Load scene**.
+
+The imported file is parsed into the same snapshot shape as a live download:
+channel names, sources, faders, mutes, bus/matrix/main sends, inserts, FX rack,
+DCA membership and output routing. Scene values are stored in dB (`-oo` is
+silence), so they are converted through the same `level` curve and the graph
+drops every -∞ route exactly as it does for a live desk. Pressing **Refresh**
+re-reads the last imported file.
+
+The same path is available over HTTP:
+
+```bash
+curl --data-binary @show.scn \
+  'http://localhost:8090/api/import?name=show.scn'
+
+# a backup with several scenes lists them first
+curl --data-binary @backup.zip \
+  'http://localhost:8090/api/import?name=backup.zip'
+
+# then choose one
+curl --data-binary @backup.zip \
+  'http://localhost:8090/api/import?name=backup.zip&scene=show%2FScene%201.scn'
+```
+
+`.snp` snippets are partial recalls and are not supported yet; they need a base
+snapshot to merge onto.
+
 ## What gets downloaded
 
 The X32 has no "dump everything" command, so the bridge queries **1,917 OSC
 parameters** individually (16 at a time):
 
 - **Console / global config** — `/xinfo`, mono mode, routing mode, input block
-  routing (`/config/routing/IN/*`).
+  routing (`/config/routing/IN/*`). In file mode these come from the scene's
+  `/config` lines.
 - **Channels 1-32** — name, colour, source, fader, mute, main-st / main-mono
   sends and levels, insert on/selection/position, all 16 bus sends, DCA bitmask.
 - **Buses 1-16** — name, colour, fader, mute, main sends, insert, six matrix
@@ -89,6 +126,8 @@ The browser cannot open a UDP socket, so `server/` is a small bridge:
   `/xremote` keep-alive.
 - `server/x32/plan.ts` — the flat parameter list described above.
 - `server/x32/parse.ts` — raw OSC values → a typed `Snapshot`.
+- `server/x32/scene.ts` — `.scn` / zip backup reader. It translates positional
+  scene lines into the same raw parameter map used by the live parser.
 - `server/demo.ts` — the offline demo desk.
 - `shared/graph.ts` — `Snapshot` → `FlowGraph`, including -∞ filtering, output
   routing, inserts and DCA membership.
@@ -96,7 +135,9 @@ The browser cannot open a UDP socket, so `server/` is a small bridge:
   (input → channel → bus → FX/main → matrix → output).
 
 WebSocket protocol: `connect`, `refresh`, `status`, `progress`, `snapshot`,
-`error` (see `shared/types.ts`).
+`error` (see `shared/types.ts`). File import uses `POST /api/import`.
+
+The UI shows the current source as **demo**, **live** or **file**.
 
 ## Graph model
 
@@ -143,6 +184,7 @@ Assumptions worth knowing:
   curl 'http://localhost:8090/api/graph.dot?values=0' > x32-flows-no-values.dot
   curl http://localhost:8090/api/graph > x32-flows.json
   curl http://localhost:8090/api/snapshot > console-snapshot.json
+  curl --data-binary @show.scn 'http://localhost:8090/api/import?name=show.scn'
   ```
 
 ```bash
@@ -158,7 +200,7 @@ DOT uses a light palette for print; the in-app SVG uses the dark UI theme.
 | `npm run dev` | Bridge + Vite with hot reload |
 | `npm run build` | Type-check all projects and build `dist/` |
 | `npm start` | Bridge only; serves `dist/` if present |
-| `npm test` | OSC, level, download and graph tests |
+| `npm test` | OSC, level, scene, download and graph tests (30 tests) |
 | `npm run lint` | Oxlint |
 | `npm run dev:web` / `npm run dev:bridge` | Run one side only |
 
@@ -171,6 +213,9 @@ DOT uses a light palette for print; the in-app SVG uses the dark UI theme.
 - **Write support** — faders, mutes and sends, with optimistic updates.
 - **Documentation bundles** — one command that emits DOT, SVG, a README section
   and the raw snapshot for a show file.
+- **Snippets and show indexes** — merge `.snp` onto a base scene and read `.shw`
+  scene/snippet lists.
+- **Backup formats** — folded USB backups / tar archives, not just zip.
 - **Effective gain** — include DCA and post-fader tap math per route.
 - **FX send routing** — model FX used as sends, not only as inserts.
 

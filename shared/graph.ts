@@ -154,7 +154,7 @@ export function buildGraph(snapshot: Snapshot, warnings: string[] = []): FlowGra
     }
 
     if (channel.mainSt) {
-      addEdge(`ch:${channel.id}`, MAIN_ST, 'main', channel.mainLevel)
+      addEdge(`ch:${channel.id}`, MAIN_ST, 'main', channel.fader)
     }
     if (channel.mainMono) {
       addEdge(`ch:${channel.id}`, MAIN_M, 'main', channel.mainLevel)
@@ -170,7 +170,7 @@ export function buildGraph(snapshot: Snapshot, warnings: string[] = []): FlowGra
     addNode(busNode(bus))
 
     if (bus.mainSt) {
-      addEdge(`bus:${bus.id}`, MAIN_ST, 'main', bus.mainLevel)
+      addEdge(`bus:${bus.id}`, MAIN_ST, 'main', bus.fader)
     }
     if (bus.mainMono) {
       addEdge(`bus:${bus.id}`, MAIN_M, 'main', bus.mainLevel)

@@ -52,6 +52,7 @@ test('silent sends are filtered out before layout', () => {
   ]
   kick.mainSt = true
   kick.mainLevel = 0
+  kick.fader = 0
 
   const graph = buildGraph(snapshot)
   assert.ok(

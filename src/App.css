@@ -593,6 +593,12 @@ button:focus-visible {
 
 /* ---------- canvas ---------- */
 
+.canvas-panel.is-empty {
+  grid-column: 1 / -1;
+  height: auto;
+  min-height: 60svh;
+}
+
 .canvas-panel {
   display: flex;
   flex-direction: column;
@@ -778,6 +784,54 @@ button:focus-visible {
   color: var(--accent);
   border-color: var(--accent-border);
   background: var(--accent-dim);
+}
+
+.source-pill.file {
+  color: var(--cyan);
+  border-color: rgba(87, 199, 212, 0.35);
+  background: rgba(87, 199, 212, 0.09);
+}
+
+.file-input {
+  display: none;
+}
+
+.scene-picker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: 11px;
+  border: 1px solid rgba(87, 199, 212, 0.3);
+  background: rgba(87, 199, 212, 0.06);
+}
+
+.scene-picker > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.scene-picker strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.scene-picker span {
+  display: block;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.scene-select {
+  max-width: 300px;
+  min-width: 160px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--text);
+  font-size: 11.5px;
 }
 
 .console-name {

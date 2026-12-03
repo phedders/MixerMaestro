@@ -203,7 +203,7 @@ function inputBlock(raw: Raw, path: string): string {
 export function parseSnapshot(
   raw: Raw,
   consoleInfo: ConsoleInfo,
-  source: 'live' | 'demo',
+  source: 'live' | 'demo' | 'file',
   fetchedAt: number,
 ): Snapshot {
   const monoMode = first(raw, '/config/mono/mode')
