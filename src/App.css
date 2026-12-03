@@ -607,6 +607,30 @@ button:focus-visible {
   line-height: 1.45;
 }
 
+.main-view {
+  display: block;
+  padding: 2px 4px 10px;
+}
+
+.main-view select {
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.24);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.main-view small {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-dim);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
 .meter-legend {
   display: flex;
   align-items: center;

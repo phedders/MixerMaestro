@@ -15,6 +15,7 @@ import type {
   ConsoleInfo,
   ConsoleMode,
   FlowGraph,
+  MainViewMode,
   ServerMessage,
   Snapshot,
 } from '../shared/types.ts'
@@ -81,6 +82,8 @@ class Bridge {
   private meterLastSent = 0
   private meterFlush: NodeJS.Timeout | null = null
   private metering = false
+  private graphWarnings: string[] = []
+  private mainView: MainViewMode = 'auto'
 
   addClient(ws: WebSocket) {
     this.clients.add(ws)
@@ -128,6 +131,11 @@ class Bridge {
 
     if (message.type === 'disconnect') {
       this.disconnect()
+      return
+    }
+
+    if (message.type === 'mainView') {
+      this.setMainView(message.mode)
       return
     }
 
@@ -422,9 +430,23 @@ class Bridge {
     this.relevant.clear()
   }
 
+  setMainView(mode: MainViewMode) {
+    if (mode !== 'auto' && mode !== 'lcr' && mode !== 'lrm') return
+    this.mainView = mode
+    if (!this.snapshot) return
+
+    this.graph = buildGraph(this.snapshot, this.graphWarnings, {
+      mainView: mode,
+    })
+    this.broadcast({ type: 'snapshot', graph: this.graph })
+  }
+
   private applySnapshot(snapshot: Snapshot, warnings: string[]) {
     this.snapshot = snapshot
-    this.graph = buildGraph(snapshot, warnings)
+    this.graphWarnings = warnings
+    this.graph = buildGraph(snapshot, warnings, {
+      mainView: this.mainView,
+    })
     this.broadcast({ type: 'snapshot', graph: this.graph })
   }
 
@@ -482,6 +504,7 @@ wss.on('connection', (ws) => {
       message.type === 'connect' ||
       message.type === 'refresh' ||
       message.type === 'disconnect' ||
+      message.type === 'mainView' ||
       message.type === 'metering'
     ) {
       bridge.handleMessage(ws, message)

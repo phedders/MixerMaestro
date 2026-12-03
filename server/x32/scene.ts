@@ -250,6 +250,7 @@ function applyStrip(raw: Raw, family: 'ch' | 'bus' | 'mtx', parts: string[], arg
         raw.set(`${base}/mix/on`, [bool(args[0]) ? 1 : 0])
         raw.set(`${base}/mix/fader`, [level(args[1])])
         raw.set(`${base}/mix/st`, [bool(args[2]) ? 1 : 0])
+        raw.set(`${base}/mix/pan`, [Number(args[3]) || 0])
         raw.set(`${base}/mix/mono`, [bool(args[4]) ? 1 : 0])
         raw.set(`${base}/mix/mlevel`, [level(args[5])])
         return
@@ -282,6 +283,8 @@ function applyStrip(raw: Raw, family: 'ch' | 'bus' | 'mtx', parts: string[], arg
         raw.set(`${base}/mix/mono`, [bool(args[0]) ? 1 : 0])
       } else if (rest[1] === 'mlevel') {
         raw.set(`${base}/mix/mlevel`, [level(args[0])])
+      } else if (rest[1] === 'pan') {
+        raw.set(`${base}/mix/pan`, [Number(args[0]) || 0])
       }
       return
     }
@@ -326,6 +329,7 @@ function applyMain(raw: Raw, parts: string[], args: string[]) {
       if (rest.length === 1) {
         raw.set(`${base}/mix/on`, [bool(args[0]) ? 1 : 0])
         raw.set(`${base}/mix/fader`, [level(args[1])])
+        raw.set(`${base}/mix/pan`, [Number(args[2]) || 0])
       } else if (/^\d+$/.test(rest[1]) && rest.length === 2) {
         const target = pad2(number(rest[1]))
         raw.set(`${base}/mix/${target}/on`, [bool(args[0]) ? 1 : 0])

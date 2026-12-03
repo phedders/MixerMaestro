@@ -72,6 +72,8 @@ export interface ChannelState {
   mainSt: boolean
   mainMono: boolean
   mainLevel: number
+  /** Pan within the main stereo field, -100 (left) to +100 (right). */
+  pan: number
   sends: SendState[]
   insert: InsertState
   /** 8-bit bitmap of DCA 1..8 membership. */
@@ -87,6 +89,8 @@ export interface BusState {
   mainSt: boolean
   mainMono: boolean
   mainLevel: number
+  /** Pan within the main stereo field, -100 (left) to +100 (right). */
+  pan: number
   matrixSends: SendState[]
   insert: InsertState
   dcaMask: number
@@ -185,10 +189,21 @@ export interface FlowEdge {
   db: number | null
 }
 
+export type MainViewMode = 'auto' | 'lcr' | 'lrm'
+
+export interface MainView {
+  mode: MainViewMode
+  /** Effective representation used by this graph. */
+  lcr: boolean
+  /** Mono mode reported by the console. */
+  deskMode: string
+}
+
 export interface FlowGraph {
   generatedAt: number
   source: ConsoleMode
   console: ConsoleInfo
+  mainView: MainView
   nodes: FlowNode[]
   edges: FlowEdge[]
   dcas: DcaSummary[]
@@ -215,6 +230,9 @@ export interface MeterFrame {
   channels: number[]
   buses: number[]
   matrices: number[]
+  mainL: number
+  mainR: number
+  /** Max of main L/R, for the combined stereo node. */
   mainSt: number
   mainM: number
   outputs: number[]
@@ -226,6 +244,7 @@ export type ClientMessage =
   | { type: 'connect'; mode: 'demo' }
   | { type: 'refresh' }
   | { type: 'disconnect' }
+  | { type: 'mainView'; mode: MainViewMode }
   | { type: 'metering'; enabled: boolean }
 
 export type ServerMessage =

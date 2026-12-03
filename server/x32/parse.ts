@@ -75,6 +75,10 @@ function insert(raw: Raw, base: string): InsertState {
   }
 }
 
+function clampPan(value: number): number {
+  return Math.max(-100, Math.min(100, value))
+}
+
 function sends(raw: Raw, base: string, count: number): SendState[] {
   return Array.from({ length: count }, (_, index) => {
     const target = index + 1
@@ -270,6 +274,7 @@ function channel(raw: Raw, id: number, routing: InputRouting): ChannelState {
     mainSt: bool(raw, `${base}/mix/st`, false),
     mainMono: bool(raw, `${base}/mix/mono`, false),
     mainLevel: num(raw, `${base}/mix/mlevel`, 0),
+    pan: clampPan(num(raw, `${base}/mix/pan`, 0)),
     sends: sends(raw, base, 16),
     insert: insert(raw, base),
     dcaMask: num(raw, `${base}/grp/dca`, 0),
@@ -287,6 +292,7 @@ function bus(raw: Raw, id: number): BusState {
     mainSt: bool(raw, `${base}/mix/st`, false),
     mainMono: bool(raw, `${base}/mix/mono`, false),
     mainLevel: num(raw, `${base}/mix/mlevel`, 0),
+    pan: clampPan(num(raw, `${base}/mix/pan`, 0)),
     matrixSends: sends(raw, base, 6),
     insert: insert(raw, base),
     dcaMask: num(raw, `${base}/grp/dca`, 0),

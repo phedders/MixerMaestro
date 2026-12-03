@@ -1,6 +1,8 @@
 import type {
   EdgeKind,
   FlowGraph,
+  MainView,
+  MainViewMode,
   Section,
 } from '../../shared/types.ts'
 import {
@@ -30,6 +32,8 @@ interface FilterPanelProps {
   showMeters: boolean
   isLive: boolean
   onToggleMeters: () => void
+  mainView: MainView
+  onMainView: (mode: MainViewMode) => void
   showMuted: boolean
   onToggleMuted: () => void
   dcaLayer: boolean
@@ -52,6 +56,8 @@ export function FilterPanel({
   showMeters,
   isLive,
   onToggleMeters,
+  mainView,
+  onMainView,
   showMuted,
   onToggleMuted,
   dcaLayer,
@@ -129,6 +135,24 @@ export function FilterPanel({
 
       <section className="filter-group">
         <h3 className="filter-title">Layers</h3>
+        <label className="main-view">
+          <span className="field-label">Main output</span>
+          <select
+            value={mainView.mode}
+            onChange={(event) =>
+              onMainView(event.target.value as MainViewMode)
+            }
+          >
+            <option value="auto">Auto — desk {mainView.deskMode}</option>
+            <option value="lcr">L / C / R</option>
+            <option value="lrm">L/R + Mono</option>
+          </select>
+          <small>
+            {mainView.lcr
+              ? 'LCR pan: left → centre → right'
+              : 'Stereo L/R plus independent M/C'}
+          </small>
+        </label>
         <label className="switch-row">
           <input
             type="checkbox"

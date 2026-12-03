@@ -117,6 +117,15 @@ test('buses, mains, matrices, DCAs and outputs are parsed', () => {
   assert.equal(snapshot.fx[0].type, 'VREV')
 })
 
+test('scene pan values are read', () => {
+  const panned = fixture.replace(
+    '/ch/01/mix ON +2.1 ON +0 OFF -oo',
+    '/ch/01/mix ON +2.1 ON -100 OFF -oo',
+  )
+  const { snapshot } = parseScene(panned)
+  assert.equal(snapshot.channels[0].pan, -100)
+})
+
 test('scene import builds a graph and marks silent routes', () => {
   const { snapshot } = parseScene(fixture)
   const graph = buildGraph(snapshot)

@@ -135,6 +135,9 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
     )
     levels.set('main:st', meterFrame.mainSt)
     levels.set('main:m', meterFrame.mainM)
+    levels.set('main:l', meterFrame.mainL)
+    levels.set('main:r', meterFrame.mainR)
+    levels.set('main:c', meterFrame.mainM)
     meterFrame.outputs.forEach((value, index) =>
       levels.set(`out:${index + 1}`, value),
     )

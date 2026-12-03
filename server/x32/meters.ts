@@ -7,6 +7,8 @@ export function createMeterState(): MeterState {
     channels: Array.from({ length: 32 }, () => 0),
     buses: Array.from({ length: 16 }, () => 0),
     matrices: Array.from({ length: 6 }, () => 0),
+    mainL: 0,
+    mainR: 0,
     mainSt: 0,
     mainM: 0,
     outputs: Array.from({ length: 16 }, () => 0),
@@ -64,10 +66,9 @@ export function applyMeterPacket(
     for (let index = 0; index < 6; index += 1) {
       setMeter(state.matrices, index, values[16 + index] ?? 0)
     }
-    state.mainSt = Math.max(
-      0,
-      Math.min(8, Math.max(values[22] ?? 0, values[23] ?? 0)),
-    )
+    state.mainL = Math.max(0, Math.min(8, values[22] ?? 0))
+    state.mainR = Math.max(0, Math.min(8, values[23] ?? 0))
+    state.mainSt = Math.max(state.mainL, state.mainR)
     state.mainM = Math.max(0, Math.min(8, values[24] ?? 0))
     return true
   }
@@ -119,6 +120,8 @@ export function meterSnapshot(state: MeterState, at = Date.now()): MeterFrame {
     channels: [...state.channels],
     buses: [...state.buses],
     matrices: [...state.matrices],
+    mainL: state.mainL,
+    mainR: state.mainR,
     mainSt: state.mainSt,
     mainM: state.mainM,
     outputs: [...state.outputs],

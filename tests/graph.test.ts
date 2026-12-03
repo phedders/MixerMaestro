@@ -167,3 +167,46 @@ test('unused channels and buses do not become orphan nodes', () => {
   assert.ok(!ids.has('ch:9'))
   assert.ok(!ids.has('bus:4'))
 })
+
+test('main view can be switched to LCR and follows the desk by default', () => {
+  const snapshot = demoSnapshot()
+  snapshot.channels[0].mainSt = true
+  snapshot.channels[0].pan = -100
+
+  const lcr = buildGraph(snapshot, [], { mainView: 'lcr' })
+  assert.equal(lcr.mainView.lcr, true)
+  assert.equal(lcr.mainView.mode, 'lcr')
+  assert.ok(lcr.nodes.some((node) => node.id === 'main:l'))
+  assert.ok(lcr.nodes.some((node) => node.id === 'main:c'))
+  assert.ok(lcr.nodes.some((node) => node.id === 'main:r'))
+  assert.ok(!lcr.nodes.some((node) => node.id === 'main:st'))
+
+  const hardLeft = lcr.edges.filter(
+    (edge) => edge.from === 'ch:1' && edge.kind === 'main',
+  )
+  const byTarget = new Map(hardLeft.map((edge) => [edge.to, edge]))
+  assert.ok(Math.abs((byTarget.get('main:l')?.db ?? -99) - -3) < 1e-6)
+  assert.equal(byTarget.get('main:c')?.db, null)
+  assert.equal(byTarget.get('main:r')?.db, null)
+
+  const lrm = buildGraph(snapshot, [], { mainView: 'lrm' })
+  assert.equal(lrm.mainView.lcr, false)
+  assert.ok(lrm.nodes.some((node) => node.id === 'main:st'))
+  assert.ok(!lrm.nodes.some((node) => node.id === 'main:l'))
+
+  snapshot.console.monoMode = 'LCR'
+  const auto = buildGraph(snapshot)
+  assert.equal(auto.mainView.lcr, true)
+  assert.equal(auto.mainView.deskMode, 'LCR')
+})
+
+test('LCR output routing maps Main L/R/C to separate nodes', () => {
+  const graph = buildGraph(demoSnapshot(), [], { mainView: 'lcr' })
+  assert.ok(
+    graph.edges.some((edge) => edge.from === 'main:l' && edge.to === 'out:1'),
+  )
+  assert.ok(
+    graph.edges.some((edge) => edge.from === 'main:r' && edge.to === 'out:2'),
+  )
+  assert.ok(!graph.edges.some((edge) => edge.from === 'main:st'))
+})

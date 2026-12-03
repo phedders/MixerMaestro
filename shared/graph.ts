@@ -6,6 +6,8 @@ import type {
   FlowGraph,
   FlowNode,
   InsertState,
+  MainState,
+  MainViewMode,
   Snapshot,
 } from './types.ts'
 
@@ -13,6 +15,14 @@ const UNITY = dbToLevel(0)
 
 const MAIN_ST = 'main:st'
 const MAIN_M = 'main:m'
+const MAIN_L = 'main:l'
+const MAIN_C = 'main:c'
+const MAIN_R = 'main:r'
+
+export interface GraphOptions {
+  /** `auto` follows the desk's /config/mono/mode setting. */
+  mainView?: MainViewMode
+}
 
 function pad2(value: number): string {
   return String(value).padStart(2, '0')
@@ -98,7 +108,18 @@ const NAMED_INPUT_BANKS = new Set(['local', 'aes50a', 'aes50b', 'card', 'usb', '
  * whether to show them. `withoutSilentRoutes` produces the default view.
  * Muted strips are kept (mute is reversible) but flagged.
  */
-export function buildGraph(snapshot: Snapshot, warnings: string[] = []): FlowGraph {
+export function buildGraph(
+  snapshot: Snapshot,
+  warnings: string[] = [],
+  options: GraphOptions = {},
+): FlowGraph {
+  const deskMode = snapshot.console.monoMode ?? 'LR+M'
+  const mainViewMode = options.mainView ?? 'auto'
+  const lcr =
+    mainViewMode === 'lcr' ||
+    (mainViewMode === 'auto' &&
+      deskMode.trim().toUpperCase() === 'LCR')
+
   const nodes = new Map<string, FlowNode>()
   const edges: FlowEdge[] = []
   const usedFx = new Set<number>()
@@ -132,6 +153,45 @@ export function buildGraph(snapshot: Snapshot, warnings: string[] = []): FlowGra
     })
   }
 
+  const panWeights = (pan: number) => {
+    const value = Math.max(-100, Math.min(100, pan))
+    if (value < 0) {
+      return { l: -value / 100, c: 1 + value / 100, r: 0 }
+    }
+    return { l: 0, c: 1 - value / 100, r: value / 100 }
+  }
+
+  function addMainEdges(
+    from: string,
+    strip: {
+      mainSt: boolean
+      mainMono: boolean
+      mainLevel: number
+      fader: number
+      pan: number
+    },
+  ) {
+    if (lcr) {
+      if (strip.mainSt) {
+        const weights = panWeights(strip.pan)
+        addEdge(from, MAIN_L, 'main', strip.fader * weights.l)
+        addEdge(from, MAIN_C, 'main', strip.fader * weights.c)
+        addEdge(from, MAIN_R, 'main', strip.fader * weights.r)
+      }
+      if (strip.mainMono) {
+        addEdge(from, MAIN_C, 'main', strip.mainLevel)
+      }
+      return
+    }
+
+    if (strip.mainSt) {
+      addEdge(from, MAIN_ST, 'main', strip.fader)
+    }
+    if (strip.mainMono) {
+      addEdge(from, MAIN_M, 'main', strip.mainLevel)
+    }
+  }
+
   for (const channel of snapshot.channels) {
     addNode(channelNode(channel))
 
@@ -161,12 +221,7 @@ export function buildGraph(snapshot: Snapshot, warnings: string[] = []): FlowGra
       addEdge(`ch:${channel.id}`, `bus:${send.target}`, 'send', send.level)
     }
 
-    if (channel.mainSt) {
-      addEdge(`ch:${channel.id}`, MAIN_ST, 'main', channel.fader)
-    }
-    if (channel.mainMono) {
-      addEdge(`ch:${channel.id}`, MAIN_M, 'main', channel.mainLevel)
-    }
+    addMainEdges(`ch:${channel.id}`, channel)
 
     if (channel.insert.on && channel.insert.slot) {
       recordInsert(channel.insert.slot, `Ch ${pad2(channel.id)}`)
@@ -177,12 +232,7 @@ export function buildGraph(snapshot: Snapshot, warnings: string[] = []): FlowGra
   for (const bus of snapshot.buses) {
     addNode(busNode(bus))
 
-    if (bus.mainSt) {
-      addEdge(`bus:${bus.id}`, MAIN_ST, 'main', bus.fader)
-    }
-    if (bus.mainMono) {
-      addEdge(`bus:${bus.id}`, MAIN_M, 'main', bus.mainLevel)
-    }
+    addMainEdges(`bus:${bus.id}`, bus)
 
     for (const send of bus.matrixSends) {
       if (!send.on) continue
@@ -214,12 +264,19 @@ export function buildGraph(snapshot: Snapshot, warnings: string[] = []): FlowGra
     }
   }
 
-  for (const main of snapshot.mains) {
-    const id = main.id === 'st' ? MAIN_ST : MAIN_M
+  const stMain = snapshot.mains.find((main) => main.id === 'st')
+  const monoMain = snapshot.mains.find((main) => main.id === 'm')
+
+  function addMainNode(
+    id: string,
+    label: string,
+    sublabel: string,
+    main: MainState,
+  ) {
     addNode({
       id,
-      label: main.name,
-      sublabel: main.id === 'st' ? 'Main stereo' : 'Main mono / center',
+      label,
+      sublabel,
       section: 'main',
       db: levelToDb(main.fader),
       muted: !main.on,
@@ -227,15 +284,53 @@ export function buildGraph(snapshot: Snapshot, warnings: string[] = []): FlowGra
       dcas: [],
       address: `/main/${main.id}/mix/fader`,
     })
+  }
 
-    for (const send of main.matrixSends) {
-      if (!send.on) continue
-      addEdge(id, `mtx:${send.target}`, 'matrix', send.level)
-    }
-
-    if (main.insert.on && main.insert.slot) {
-      recordInsert(main.insert.slot, main.id === 'st' ? 'Main L/R' : 'Main M/C')
+  function addMainInserts(ids: string[], label: string, main: MainState) {
+    if (!main.insert.on || !main.insert.slot) return
+    recordInsert(main.insert.slot, label)
+    for (const id of ids) {
       addEdge(id, `fx:${main.insert.slot}`, 'insert', UNITY)
+    }
+  }
+
+  if (lcr) {
+    if (stMain) {
+      addMainNode(MAIN_L, 'Main L', 'Left — LCR', stMain)
+      addMainNode(MAIN_R, 'Main R', 'Right — LCR', stMain)
+      for (const send of stMain.matrixSends) {
+        if (!send.on) continue
+        addEdge(MAIN_L, `mtx:${send.target}`, 'matrix', send.level)
+        addEdge(MAIN_R, `mtx:${send.target}`, 'matrix', send.level)
+      }
+      addMainInserts([MAIN_L, MAIN_R], 'Main L/R', stMain)
+    }
+    if (monoMain) {
+      addMainNode(MAIN_C, 'Main C', 'Center — LCR', monoMain)
+      for (const send of monoMain.matrixSends) {
+        if (!send.on) continue
+        addEdge(MAIN_C, `mtx:${send.target}`, 'matrix', send.level)
+      }
+      addMainInserts([MAIN_C], 'Main C', monoMain)
+    }
+  } else {
+    for (const main of snapshot.mains) {
+      const id = main.id === 'st' ? MAIN_ST : MAIN_M
+      addMainNode(
+        id,
+        main.name,
+        main.id === 'st' ? 'Main stereo' : 'Main mono / center',
+        main,
+      )
+      for (const send of main.matrixSends) {
+        if (!send.on) continue
+        addEdge(id, `mtx:${send.target}`, 'matrix', send.level)
+      }
+      addMainInserts(
+        [id],
+        main.id === 'st' ? 'Main L/R' : 'Main M/C',
+        main,
+      )
     }
   }
 
@@ -250,7 +345,7 @@ export function buildGraph(snapshot: Snapshot, warnings: string[] = []): FlowGra
   }
 
   for (const output of snapshot.outputs) {
-    const target = outputSourceTarget(output.sourceIndex)
+    const target = outputSourceTarget(output.sourceIndex, lcr)
     if (!target) continue
 
     if (!nodes.has(target.id)) {
@@ -263,7 +358,9 @@ export function buildGraph(snapshot: Snapshot, warnings: string[] = []): FlowGra
     addEdge(target.id, `out:${output.id}`, 'output', UNITY)
   }
 
-  const used = new Set<string>([MAIN_ST, MAIN_M])
+  const used = new Set<string>(
+    lcr ? [MAIN_L, MAIN_C, MAIN_R] : [MAIN_ST, MAIN_M],
+  )
   for (const edge of edges) {
     used.add(edge.from)
     used.add(edge.to)
@@ -296,6 +393,7 @@ export function buildGraph(snapshot: Snapshot, warnings: string[] = []): FlowGra
     generatedAt: snapshot.fetchedAt,
     source: snapshot.source,
     console: snapshot.console,
+    mainView: { mode: mainViewMode, lcr, deskMode },
     nodes: [...nodes.values()].filter((node) => used.has(node.id)),
     edges,
     dcas: activeDcas,
@@ -312,9 +410,17 @@ export function buildGraph(snapshot: Snapshot, warnings: string[] = []): FlowGra
 
 function outputSourceTarget(
   sourceIndex: number,
+  lcr: boolean,
 ): { id: string; section: 'bus' | 'matrix' | 'main' | 'channel' | 'fx' } | null {
-  if (sourceIndex === 1 || sourceIndex === 2) return { id: MAIN_ST, section: 'main' }
-  if (sourceIndex === 3) return { id: MAIN_M, section: 'main' }
+  if (sourceIndex === 1) {
+    return { id: lcr ? MAIN_L : MAIN_ST, section: 'main' }
+  }
+  if (sourceIndex === 2) {
+    return { id: lcr ? MAIN_R : MAIN_ST, section: 'main' }
+  }
+  if (sourceIndex === 3) {
+    return { id: lcr ? MAIN_C : MAIN_M, section: 'main' }
+  }
   if (sourceIndex >= 4 && sourceIndex <= 19) {
     return { id: `bus:${sourceIndex - 3}`, section: 'bus' }
   }

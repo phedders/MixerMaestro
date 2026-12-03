@@ -169,7 +169,7 @@ snapshot to merge onto.
 
 ## What gets downloaded
 
-The X32 has no "dump everything" command, so the bridge queries **1,917 OSC
+The X32 has no "dump everything" command, so the bridge queries **1,967 OSC
 parameters** individually (16 at a time):
 
 - **Console / global config** — `/xinfo`, mono mode, routing mode, input block
@@ -177,10 +177,11 @@ parameters** individually (16 at a time):
   fed from AES50 A 5, AES50 B 12, Card 3 or USB 1 is labelled with that physical
   source instead of a generic input slot. In file mode these come from the
   scene's `/config` lines.
-- **Channels 1-32** — name, colour, source, fader, mute, main-st / main-mono
-  sends and levels, insert on/selection/position, all 16 bus sends, DCA bitmask.
-- **Buses 1-16** — name, colour, fader, mute, main sends, insert, six matrix
-  sends, DCA bitmask.
+- **Channels 1-32** — name, colour, source, fader, pan, mute, main-st /
+  main-mono sends and levels, insert on/selection/position, all 16 bus sends,
+  DCA bitmask.
+- **Buses 1-16** — name, colour, fader, pan, mute, main sends, insert, six
+  matrix sends, DCA bitmask.
 - **Matrices 1-6** — name, colour, fader, mute, insert.
 - **Main L/R and M/C** — fader, mute, insert, matrix sends.
 - **FX slots 1-8** — effect type, plus every insert that points at a slot.
@@ -223,6 +224,30 @@ WebSocket protocol: `connect`, `refresh`, `status`, `progress`, `snapshot`,
 `error` (see `shared/types.ts`). File import uses `POST /api/import`.
 
 The UI shows the current source as **demo**, **live** or **file**.
+
+## L/C/R main view
+
+The desk reports its panning mode through `/config/mono/mode`. The **Main
+output** selector under Layers is set to **Auto** by default and follows that
+setting: `LR+M` gives Main L/R + Mono, while `LCR` gives separate Main L, Main C
+and Main R nodes. You can override it to L/C/R or L/R + Mono at any time; the
+override is a view preference and stays until you change it.
+
+![L/C/R main view](docs/lcr-view.png)
+
+In LCR view:
+
+- Channel and bus pan (`-100…100`) distributes the main send: hard left feeds L,
+  centre feeds C, hard right feeds R.
+- Explicit `mix/mono` sends also feed C.
+- Outputs routed to Main L, Main R or M/C connect to the matching L/C/R node.
+- Main meters are mapped to L, R and C separately.
+- Silent L/R legs produced by a centre pan are ordinary silent routes, so the
+  **Show silent routes** layer reveals them.
+
+The L→C→R distribution is a linear approximation of the console's LCR pan law;
+the X32 does not expose a centre-divergence value over OSC. The `/config/mono/link`
+setting is not folded into levels yet.
 
 ## Graph model
 
@@ -339,7 +364,7 @@ decides what to show.
 | `npm run dev` | Bridge + Vite with hot reload |
 | `npm run build` | Type-check all projects and build `dist/` |
 | `npm start` | Bridge only; serves `dist/` if present |
-| `npm test` | OSC, meters, discovery, scene, I/O naming, routing filters and graph tests (50 tests) |
+| `npm test` | OSC, meters, discovery, scene, I/O naming, LCR routing and graph tests (53 tests) |
 | `npm run lint` | Oxlint |
 | `npm run dev:web` / `npm run dev:bridge` | Run one side only |
 

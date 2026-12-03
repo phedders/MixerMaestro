@@ -48,6 +48,8 @@ test('meter banks map onto channels, buses, mains, outputs and fx', () => {
   assert.equal(state.buses[0], 0)
   assert.equal(state.buses[4], 0.04)
   assert.equal(state.matrices[1], 0.17)
+  assert.equal(state.mainL, 0.7)
+  assert.equal(state.mainR, 0.9)
   assert.equal(state.mainSt, 0.9)
   assert.equal(state.mainM, 0.4)
 

@@ -610,6 +610,8 @@ function App() {
               showMeters={showMeters}
               isLive={status.mode === 'live' && status.state === 'ready'}
               onToggleMeters={() => setShowMeters((value) => !value)}
+              mainView={namedGraph.mainView}
+              onMainView={(mode) => send({ type: 'mainView', mode })}
               dcaLayer={dcaLayer}
               onToggleDcaLayer={() => {
                 setDcaLayer((value) => !value)

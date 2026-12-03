@@ -45,6 +45,7 @@ function channel(
     mainLevelDb?: number
     dcaMask?: number
     insert?: InsertState
+    pan?: number
   } = {},
 ): ChannelState {
   return {
@@ -61,6 +62,7 @@ function channel(
     mainSt: options.mainSt ?? false,
     mainMono: options.mainMono ?? false,
     mainLevel: level(options.mainLevelDb ?? 0),
+    pan: options.pan ?? 0,
     sends: sends(busLevels),
     insert: options.insert ?? insert(null, null),
     dcaMask: options.dcaMask ?? 0,
@@ -68,11 +70,11 @@ function channel(
 }
 
 const DEMO_CHANNELS: ChannelState[] = [
-  channel(1, 'Kick', '#f2b544', -3, { 1: -6 }, { dcaMask: 0b00000001 }),
+  channel(1, 'Kick', '#f2b544', -3, { 1: -6 }, { dcaMask: 0b00000001, pan: 0 }),
   channel(2, 'Snare', '#f28b44', -4, { 1: -8 }, { dcaMask: 0b00000001 }),
   channel(3, 'Bass', '#8fd14f', -5, { 2: -8 }, { dcaMask: 0b00000010 }),
-  channel(4, 'Gtr L', '#57c7d4', -8, { 2: -10 }, { dcaMask: 0b00000010 }),
-  channel(5, 'Gtr R', '#57c7d4', -9, { 2: -10 }, { dcaMask: 0b00000010 }),
+  channel(4, 'Gtr L', '#57c7d4', -8, { 2: -10 }, { dcaMask: 0b00000010, pan: -100 }),
+  channel(5, 'Gtr R', '#57c7d4', -9, { 2: -10 }, { dcaMask: 0b00000010, pan: 100 }),
   channel(6, 'Keys', '#b08cf0', -10, { 2: -12 }, { dcaMask: 0b00000010 }),
   channel(7, 'Vox 1', '#f06c9b', -6, { 3: -4 }, { dcaMask: 0b00000100 }),
   channel(8, 'Vox 2', '#f06c9b', -6, { 3: -5 }, { dcaMask: 0b00000100 }),
@@ -84,7 +86,12 @@ function bus(
   color: string,
   faderDb: number,
   matrixLevels: Record<number, number>,
-  options: { mainMono?: boolean; dcaMask?: number; insert?: InsertState } = {},
+  options: {
+    mainMono?: boolean
+    dcaMask?: number
+    insert?: InsertState
+    pan?: number
+  } = {},
 ): BusState {
   return {
     id,
@@ -95,6 +102,7 @@ function bus(
     mainSt: true,
     mainMono: options.mainMono ?? false,
     mainLevel: level(0),
+    pan: options.pan ?? 0,
     matrixSends: sends(matrixLevels, true),
     insert: options.insert ?? insert(null, null),
     dcaMask: options.dcaMask ?? 0,
@@ -105,8 +113,9 @@ const DEMO_BUSES: BusState[] = [
   bus(1, 'Drums', '#f2b544', -2, { 1: -6 }, {
     dcaMask: 0b00000001,
     insert: insert('FX 2 L', 2),
+    pan: -60,
   }),
-  bus(2, 'Inst', '#57c7d4', -3, { 1: -6 }, { dcaMask: 0b00000010 }),
+  bus(2, 'Inst', '#57c7d4', -3, { 1: -6 }, { dcaMask: 0b00000010, pan: 60 }),
   bus(3, 'Vox', '#f06c9b', -1, { 1: -6, 2: -10 }, {
     mainMono: true,
     dcaMask: 0b00000100,
@@ -204,16 +213,16 @@ export function demoSnapshot(): Snapshot {
     },
     source: 'demo',
     fetchedAt: Date.now(),
-    channels: DEMO_CHANNELS,
-    buses: DEMO_BUSES,
-    matrices: DEMO_MATRICES,
-    mains: DEMO_MAINS,
+    channels: structuredClone(DEMO_CHANNELS),
+    buses: structuredClone(DEMO_BUSES),
+    matrices: structuredClone(DEMO_MATRICES),
+    mains: structuredClone(DEMO_MAINS),
     fx: [
       { id: 1, type: 'Hall Reverb' },
       { id: 2, type: 'Bus Compressor' },
       { id: 3, type: 'Plate Reverb' },
     ],
-    outputs: DEMO_OUTPUTS,
-    dcas: DEMO_DCAS,
+    outputs: structuredClone(DEMO_OUTPUTS),
+    dcas: structuredClone(DEMO_DCAS),
   }
 }
