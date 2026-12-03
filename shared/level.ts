@@ -31,8 +31,8 @@ export function dbToLevel(db: number): number {
   return Math.min(1, 0.5 + (db + 10) / 40)
 }
 
-export function formatDb(db: number, precision = 1): string {
-  if (!Number.isFinite(db)) return '-∞'
+export function formatDb(db: number | null, precision = 1): string {
+  if (db === null || !Number.isFinite(db)) return '-∞'
   const fixed = db.toFixed(precision)
   return db > 0 ? `+${fixed}` : fixed
 }

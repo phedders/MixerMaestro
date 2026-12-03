@@ -94,8 +94,9 @@ const NAMED_INPUT_BANKS = new Set(['local', 'aes50a', 'aes50b', 'card', 'usb', '
 /**
  * Build the display graph from a console snapshot.
  *
- * Every edge whose level is -∞ is dropped before layout, so silent sends never
- * reach the diagram. Muted strips are kept (mute is reversible) but flagged.
+ * Silent routes (level 0 / -∞) are kept on the graph so the UI can choose
+ * whether to show them. `withoutSilentRoutes` produces the default view.
+ * Muted strips are kept (mute is reversible) but flagged.
  */
 export function buildGraph(snapshot: Snapshot, warnings: string[] = []): FlowGraph {
   const nodes = new Map<string, FlowNode>()
@@ -121,14 +122,13 @@ export function buildGraph(snapshot: Snapshot, warnings: string[] = []): FlowGra
     level: number,
   ) {
     const db = levelToDb(level)
-    if (!Number.isFinite(db)) return
     edges.push({
       id: `${kind}:${from}->${to}:${edges.length}`,
       from,
       to,
       kind,
       level,
-      db,
+      db: Number.isFinite(db) ? db : null,
     })
   }
 
@@ -366,4 +366,28 @@ function fallbackNode(id: string, snapshot: Snapshot): FlowNode | null {
     return fxNode(numeric, slot?.type ?? '')
   }
   return null
+}
+
+/** Remove routes at -∞ and any node that is left without a route. */
+export function withoutSilentRoutes(graph: FlowGraph): FlowGraph {
+  const edges = graph.edges.filter((edge) => edge.db !== null)
+  const connected = new Set<string>()
+  for (const edge of edges) {
+    connected.add(edge.from)
+    connected.add(edge.to)
+  }
+
+  return {
+    ...graph,
+    edges,
+    nodes: graph.nodes.filter(
+      (node) => connected.has(node.id) || node.section === 'main',
+    ),
+    dcas: graph.dcas
+      .map((dca) => ({
+        ...dca,
+        members: dca.members.filter((id) => connected.has(id)),
+      }))
+      .filter((dca) => dca.members.length > 0),
+  }
 }

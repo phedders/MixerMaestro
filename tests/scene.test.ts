@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { strToU8, zipSync } from 'fflate'
-import { buildGraph } from '../shared/graph.ts'
+import { buildGraph, withoutSilentRoutes } from '../shared/graph.ts'
 import { dbToLevel } from '../shared/level.ts'
 import { isZip, parseScene, scenesInZip } from '../server/x32/scene.ts'
 
@@ -117,7 +117,7 @@ test('buses, mains, matrices, DCAs and outputs are parsed', () => {
   assert.equal(snapshot.fx[0].type, 'VREV')
 })
 
-test('scene import builds a graph and drops silent routes', () => {
+test('scene import builds a graph and marks silent routes', () => {
   const { snapshot } = parseScene(fixture)
   const graph = buildGraph(snapshot)
 
@@ -149,9 +149,17 @@ test('scene import builds a graph and drops silent routes', () => {
   assert.ok(
     graph.edges.some((edge) => edge.from === 'bus:1' && edge.to === 'out:1'),
   )
-  assert.ok(
-    !graph.edges.some((edge) => edge.from === 'ch:1' && edge.to === 'bus:2'),
+  const silent = graph.edges.find(
+    (edge) => edge.from === 'ch:1' && edge.to === 'bus:2',
   )
+  assert.ok(silent)
+  assert.equal(silent.db, null)
+
+  const visible = withoutSilentRoutes(graph)
+  assert.ok(
+    !visible.edges.some((edge) => edge.from === 'ch:1' && edge.to === 'bus:2'),
+  )
+
   assert.equal(
     graph.dcas.reduce((total, dca) => total + dca.members.length, 0),
     3,

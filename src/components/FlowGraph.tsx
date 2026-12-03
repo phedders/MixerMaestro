@@ -305,6 +305,7 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
               !memberOfActive.has(edge.from) &&
               !memberOfActive.has(edge.to)
 
+            const silent = edge.db === null
             const label =
               showValues && edge.kind !== 'source'
                 ? edge.kind === 'insert'
@@ -321,14 +322,18 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
             return (
               <g
                 key={edge.id}
-                opacity={dimmed ? 0.16 : edge.kind === 'insert' ? 0.85 : 0.95}
+                opacity={
+                  dimmed ? 0.16 : silent ? 0.45 : edge.kind === 'insert' ? 0.85 : 0.95
+                }
               >
                 <path
                   d={path}
                   fill="none"
                   stroke={EDGE_COLORS[edge.kind]}
                   strokeWidth={0.9 + edge.level * 2.1}
-                  strokeDasharray={edge.kind === 'insert' ? '6 4' : undefined}
+                  strokeDasharray={
+                    edge.kind === 'insert' ? '6 4' : silent ? '2 3' : undefined
+                  }
                   markerEnd={`url(#arrow-${edge.kind})`}
                 />
                 {label ? (

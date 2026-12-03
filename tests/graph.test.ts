@@ -1,7 +1,28 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import type { EdgeKind, Section } from '../shared/types.ts'
 import { buildGraph } from '../shared/graph.ts'
 import { demoSnapshot } from '../server/demo.ts'
+import { filterGraph } from '../src/lib/filters.ts'
+
+const SECTIONS: Section[] = [
+  'input',
+  'channel',
+  'bus',
+  'matrix',
+  'main',
+  'fx',
+  'output',
+]
+
+const EDGE_KINDS: EdgeKind[] = [
+  'source',
+  'send',
+  'main',
+  'matrix',
+  'insert',
+  'output',
+]
 
 test('demo graph contains the expected signal path', () => {
   const graph = buildGraph(demoSnapshot())
@@ -38,11 +59,11 @@ test('every displayed edge has a finite level', () => {
   const graph = buildGraph(demoSnapshot())
   assert.ok(graph.edges.length > 0)
   for (const edge of graph.edges) {
-    assert.ok(Number.isFinite(edge.db), `${edge.id} has ${edge.db} dB`)
+    assert.ok(edge.db !== null, `${edge.id} is silent`)
   }
 })
 
-test('silent sends are filtered out before layout', () => {
+test('silent sends are kept in the snapshot graph but hidden by default', () => {
   const snapshot = demoSnapshot()
   const kick = snapshot.channels[0]
   kick.sends = [
@@ -58,11 +79,43 @@ test('silent sends are filtered out before layout', () => {
   assert.ok(
     graph.edges.some((edge) => edge.from === 'ch:1' && edge.to === 'bus:1'),
   )
+
+  const silentSend = graph.edges.find(
+    (edge) => edge.from === 'ch:1' && edge.to === 'bus:2',
+  )
+  assert.ok(silentSend)
+  assert.equal(silentSend.db, null)
   assert.ok(
-    !graph.edges.some((edge) => edge.from === 'ch:1' && edge.to === 'bus:2'),
+    !graph.edges.some((edge) => edge.from === 'ch:1' && edge.to === 'bus:3'),
+    'off sends are still not routes',
+  )
+
+  const hidden = filterGraph(graph, {
+    sections: SECTIONS,
+    kinds: EDGE_KINDS,
+    focusId: null,
+    chainId: null,
+    showSilent: false,
+  })
+  assert.ok(
+    !hidden.edges.some((edge) => edge.from === 'ch:1' && edge.to === 'bus:2'),
   )
   assert.ok(
-    !graph.edges.some((edge) => edge.from === 'ch:1' && edge.to === 'main:st'),
+    !hidden.edges.some((edge) => edge.from === 'ch:1' && edge.to === 'main:st'),
+  )
+
+  const shown = filterGraph(graph, {
+    sections: SECTIONS,
+    kinds: EDGE_KINDS,
+    focusId: null,
+    chainId: null,
+    showSilent: true,
+  })
+  assert.ok(
+    shown.edges.some((edge) => edge.from === 'ch:1' && edge.to === 'bus:2'),
+  )
+  assert.ok(
+    shown.edges.some((edge) => edge.from === 'ch:1' && edge.to === 'main:st'),
   )
 })
 

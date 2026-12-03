@@ -2,8 +2,9 @@
 
 A read-only signal-flow explorer for the **Behringer X32** / **Midas M32**.
 It reads the patch from a live console over OSC **or from a saved `.scn` scene /
-desk backup**, turns it into a routing graph, drops every route that sits at -∞,
-and draws an interactive diagram you can pan, zoom, filter and export. A separate
+desk backup**, turns it into a routing graph, and draws an interactive diagram
+you can pan, zoom, filter and export. Routes at -∞ are hidden by default, with a
+toggle to show them. A separate
 **I/O names** sheet lets you label the physical sockets the desk cannot name.
 
 ![x32-flows demo signal flow](docs/screenshot.png)
@@ -195,8 +196,11 @@ The UI shows the current source as **demo**, **live** or **file**.
   and physical outputs.
 - **Edges** are typed: input feeds, bus sends, main sends, matrix sends, inserts
   and output routes.
-- **-∞ is dropped.** A send at 0.0, a main send at 0.0 or an off send never
-  becomes an edge. Muted strips stay visible because mute is reversible.
+- **-∞ is optional.** Routed connections whose level is 0.0 (-∞) stay in the
+  snapshot but are hidden by default. Turn on **Show silent routes** to draw them
+  with a dashed line and an `-∞ dB` label. Sends that are switched off are not
+  routes and never become edges. Muted strips stay visible because mute is
+  reversible.
 - **Insert** edges are dashed and point at the FX slot; the effect's return path
   is not drawn a second time.
 - **DCA layer** overlays each strip's DCA memberships as coloured dots and can
@@ -218,6 +222,8 @@ Assumptions worth knowing:
 
 - Toggle whole sections and flow types off to reduce noise.
 - **Show values** switches dB labels on edges and nodes.
+- **Show silent routes** includes levels at -∞ (off by default). The footer and
+  the pipe counts always reflect the current choice.
 - **DCA affects** enables the DCA overlay and legend.
 - Double-click a node (or press **Zoom in**) to focus on it and its direct
   neighbours.
@@ -239,6 +245,7 @@ Assumptions worth knowing:
   ```bash
   curl http://localhost:8090/api/graph.dot > x32-flows.dot
   curl 'http://localhost:8090/api/graph.dot?values=0' > x32-flows-no-values.dot
+  curl 'http://localhost:8090/api/graph.dot?silent=1' > x32-flows-silent.dot
   curl http://localhost:8090/api/graph > x32-flows.json
   curl http://localhost:8090/api/snapshot > console-snapshot.json
   curl --data-binary @show.scn 'http://localhost:8090/api/import?name=show.scn'
@@ -249,6 +256,8 @@ dot -Tsvg x32-flows.dot -o x32-flows.svg
 ```
 
 DOT uses a light palette for print; the in-app SVG uses the dark UI theme.
+`/api/graph.dot` hides -∞ routes by default; add `silent=1` to include them.
+The JSON graph endpoint keeps every edge and the UI decides what to show.
 
 ## Scripts
 

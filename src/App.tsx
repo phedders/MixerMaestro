@@ -58,6 +58,7 @@ function App() {
   const [focusId, setFocusId] = useState<string | null>(null)
   const [chainId, setChainId] = useState<string | null>(null)
   const [showValues, setShowValues] = useState(true)
+  const [showSilent, setShowSilent] = useState(false)
   const [dcaLayer, setDcaLayer] = useState(false)
   const [zen, setZen] = useState(false)
   const [activeDcaId, setActiveDcaId] = useState<number | null>(null)
@@ -103,8 +104,9 @@ function App() {
       kinds,
       focusId: activeFocusId,
       chainId: activeChainId,
+      showSilent,
     })
-  }, [namedGraph, sections, kinds, activeFocusId, activeChainId])
+  }, [namedGraph, sections, kinds, activeFocusId, activeChainId, showSilent])
 
   const activeSelectedId =
     namedGraph &&
@@ -144,6 +146,7 @@ function App() {
     setFocusId(null)
     setChainId(null)
     setShowValues(true)
+    setShowSilent(false)
     setDcaLayer(false)
     setActiveDcaId(null)
   }
@@ -437,6 +440,8 @@ function App() {
               onToggleKind={toggleKind}
               showValues={showValues}
               onToggleValues={() => setShowValues((value) => !value)}
+              showSilent={showSilent}
+              onToggleSilent={() => setShowSilent((value) => !value)}
               dcaLayer={dcaLayer}
               onToggleDcaLayer={() => {
                 setDcaLayer((value) => !value)
@@ -570,7 +575,10 @@ function App() {
             : namedGraph
               ? 'OSC over UDP 10023'
               : 'no console'}{' '}
-          · levels below -∞ are filtered out
+          ·{' '}
+          {showSilent
+            ? 'silent routes at -∞ shown'
+            : 'silent routes at -∞ hidden'}
         </span>
         {namedGraph ? (
           <span className="mono">

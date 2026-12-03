@@ -181,7 +181,8 @@ export interface FlowEdge {
   to: string
   kind: EdgeKind
   level: number
-  db: number
+  /** null means -∞ (a routed but silent connection). */
+  db: number | null
 }
 
 export interface FlowGraph {

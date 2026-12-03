@@ -3,6 +3,7 @@ import type {
   FlowGraph,
   Section,
 } from '../../shared/types.ts'
+import { withoutSilentRoutes } from '../../shared/graph.ts'
 import { formatDb, levelToDb } from '../../shared/level.ts'
 import {
   EDGE_KINDS,
@@ -21,6 +22,8 @@ interface FilterPanelProps {
   onToggleKind: (kind: EdgeKind) => void
   showValues: boolean
   onToggleValues: () => void
+  showSilent: boolean
+  onToggleSilent: () => void
   dcaLayer: boolean
   onToggleDcaLayer: () => void
   activeDca: number | null
@@ -36,14 +39,17 @@ export function FilterPanel({
   onToggleKind,
   showValues,
   onToggleValues,
+  showSilent,
+  onToggleSilent,
   dcaLayer,
   onToggleDcaLayer,
   activeDca,
   onSelectDca,
   onReset,
 }: FilterPanelProps) {
-  const sectionCounts = countBySection(graph)
-  const kindCounts = countByKind(graph)
+  const countedGraph = showSilent ? graph : withoutSilentRoutes(graph)
+  const sectionCounts = countBySection(countedGraph)
+  const kindCounts = countByKind(countedGraph)
 
   return (
     <aside className="side-panel filter-panel" aria-label="Graph filters">
@@ -115,6 +121,17 @@ export function FilterPanel({
           <span>
             <strong>Show values</strong>
             <small>Levels on flows and nodes</small>
+          </span>
+        </label>
+        <label className="switch-row">
+          <input
+            type="checkbox"
+            checked={showSilent}
+            onChange={onToggleSilent}
+          />
+          <span>
+            <strong>Show silent routes</strong>
+            <small>Include levels at -∞</small>
           </span>
         </label>
         <label className="switch-row">

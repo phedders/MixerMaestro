@@ -5,6 +5,7 @@ export interface Filters {
   kinds: EdgeKind[]
   focusId: string | null
   chainId: string | null
+  showSilent: boolean
 }
 
 /**
@@ -63,6 +64,10 @@ export function filterGraph(
     }
     nodes = nodes.filter((node) => ids.has(node.id))
     edges = edges.filter((edge) => ids.has(edge.from) && ids.has(edge.to))
+  }
+
+  if (!filters.showSilent) {
+    edges = edges.filter((edge) => edge.db !== null)
   }
 
   const sections = new Set(filters.sections)
