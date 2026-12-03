@@ -6,7 +6,7 @@ import {
   encodeMcuFader,
   encodeMcuScribble,
   encodeMcuScribbleColors,
-} from '../server/surfaces/mcu.ts'
+} from '../apps/surfaces/server/mcu.ts'
 
 test('encodes and decodes motor faders including the master fader', () => {
   assert.deepEqual([...encodeMcuFader(0, 0.5)], [0xe0, 0x00, 0x40])

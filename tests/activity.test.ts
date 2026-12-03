@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildGraph } from '../shared/graph.ts'
-import { demoSnapshot } from '../server/demo.ts'
-import { updateActivity } from '../server/x32/activity.ts'
-import { createMeterState } from '../server/x32/meters.ts'
+import { buildGraph } from '../packages/core/graph.ts'
+import { demoSnapshot } from '../apps/flows/demo.ts'
+import { updateActivity } from '../packages/core/x32/activity.ts'
+import { createMeterState } from '../packages/core/x32/meters.ts'
 
 test('activity records every object that has signal', () => {
   const graph = buildGraph(demoSnapshot())

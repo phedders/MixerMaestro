@@ -12,25 +12,22 @@ const bridge = {
   },
 }
 
-const xremote = {
-  '/xremote/api': {
+const proxyApp = {
+  '/proxy': {
     target: 'http://127.0.0.1:8091',
-  },
-  '/xremote/ws': {
-    target: 'ws://127.0.0.1:8091',
     ws: true,
   },
 }
 
 export default defineConfig({
   plugins: [react()],
-  server: { proxy: { ...bridge, ...xremote } },
-  preview: { proxy: { ...bridge, ...xremote } },
+  server: { proxy: { ...bridge, ...proxyApp } },
+  preview: { proxy: { ...bridge, ...proxyApp } },
   build: {
     rollupOptions: {
       input: {
-        main: resolve(process.cwd(), 'index.html'),
-        xremote: resolve(process.cwd(), 'xremote.html'),
+        flows: resolve(process.cwd(), 'index.html'),
+        mixer: resolve(process.cwd(), 'mixer.html'),
       },
     },
   },

@@ -5,7 +5,7 @@ import {
   createMeterState,
   decodeMeterBlob,
   meterSnapshot,
-} from '../server/x32/meters.ts'
+} from '../packages/core/x32/meters.ts'
 
 function meterBlob(values: number[], style: 'count' | 'doc' | 'raw' = 'count') {
   if (style === 'raw') {

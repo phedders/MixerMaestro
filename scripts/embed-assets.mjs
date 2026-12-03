@@ -11,7 +11,7 @@ import path from 'node:path'
 
 const ROOT = process.cwd()
 const DIST = path.join(ROOT, 'dist')
-const OUT = path.join(ROOT, 'server/xremote/embedded-assets.generated.ts')
+const OUT = path.join(ROOT, 'apps/proxy/server/embedded-assets.generated.ts')
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',

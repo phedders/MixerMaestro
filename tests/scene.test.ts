@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { strToU8, zipSync } from 'fflate'
-import { buildGraph, withoutSilentRoutes } from '../shared/graph.ts'
-import { dbToLevel } from '../shared/level.ts'
-import { isZip, parseScene, scenesInZip } from '../server/x32/scene.ts'
+import { buildGraph, withoutSilentRoutes } from '../packages/core/graph.ts'
+import { dbToLevel } from '../packages/core/level.ts'
+import { isZip, parseScene, scenesInZip } from '../packages/core/x32/scene.ts'
 
 const fixture = readFileSync(new URL('./fixtures/test.scn', import.meta.url), 'utf8')
 

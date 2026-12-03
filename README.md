@@ -1,84 +1,66 @@
-# x32-flows
+# Mixer Maestro
 
-A read-only signal-flow explorer for the **Behringer X32** / **Midas M32**.
-It reads the patch from a live console over OSC **or from a saved `.scn` scene /
-desk backup**, turns it into a routing graph, and draws an interactive diagram
-you can pan, zoom, filter and export. Routes at -∞ are hidden by default, with a
-toggle to show them. A separate
-**I/O names** sheet lets you label the physical sockets the desk cannot name.
+One Bun-compiled binary, one container image and one set of OS packages for the
+Behringer X32 / Midas M32 ecosystem.
 
-![x32-flows demo signal flow](docs/screenshot.png)
+| App | Default | Responsibility |
+| --- | --- | --- |
+| **Flows** | 8090 | Read-only signal-flow explorer, scene import and I/O naming. |
+| **Proxy** | 8091 | The only app connected to the desk: OSC/UDP, parameter store, auth, roles, policy and REST/WS API. |
+| **Mixer** | 8091 | Web mixing desk: channels, buses, matrices, DCAs, sends, routing, scenes and access. |
+| **Surfaces** | — | X-TOUCH / X-TOUCH EXTENDER routing, modes, banks and MCU transport. |
 
-## Status
+Proxy is the central service. Flows, Mixer and Surfaces are clients of its
+parameter store and API; external integrations use the same Proxy API. Everything
+is built as one binary with both web UIs embedded.
 
-It is a read-only tool: it never writes parameters to the desk and never writes a
-scene back to disk. While connected it also monitors console changes and can
-colour flows with live meters. Other console families (Wing, X-Air) are on the
-roadmap.
+![Mixer surface](docs/mixer.png)
 
-### Companion app: xremote-switch
-
-The same repository now contains **xremote-switch**, a separate process and page
-that turns this project's OSC/X32 code into a shared Xremote proxy with a web
-control surface. It is the only part that can write to a desk, and it runs on its
-own port so this signal-flow view stays read-only.
+## Build and run
 
 ```bash
-cp xremote.config.example.json xremote.config.json
-npm run dev:xremote
-# open http://localhost:5173/xremote.html
+bun install
+cp mixer-maestro.example.json mixer-maestro.config.json
+# set "desk": "demo" for an offline desk, or a real host:port
+bun run build:all
+./dist-bin/mixer-maestro
 ```
 
-![xremote-switch mixer](docs/xremote-switch.png)
+- Flows: <http://localhost:8090/>
+- Mixer / Proxy API: <http://localhost:8091/>
+- Proxy health: <http://localhost:8091/proxy/api/health>
 
-See [docs/xremote-switch.md](docs/xremote-switch.md) for roles, ACLs, the web API
-and configuration. Without a config it starts against a synthetic demo desk.
+Without a config the Proxy starts in demo mode. The Proxy prints a generated
+admin token on first start; add users and tokens to the config for repeatable
+access.
 
-### Physical surfaces
+Development:
 
-`xremote-switch` also contains the transport-agnostic foundation for driving
-X-TOUCH / X-TOUCH EXTENDER units in MCU mode: linked bank groups, split layouts,
-per-button bindings, mode presets and scribble/motor feedback. RTP-MIDI and
-local ALSA/PipeWire/JACK transports are the next integration step.
+```bash
+bun run dev        # Flows + Proxy servers
+bun run dev:web    # Vite pages on http://localhost:5173
+```
 
-See [docs/x-touch-surfaces.md](docs/x-touch-surfaces.md).
+- Flows dev page: <http://localhost:5173/>
+- Mixer dev page: <http://localhost:5173/mixer.html>
 
-### Packaging
+## Apps
 
-The combined app builds as one self-contained Bun binary containing both UIs:
-x32-flows on 8090 and xremote-switch on 8091. Docker/Podman/Incus and
-Debian/RHEL packaging scaffolding is in place; Windows and macOS targets are
-planned around RTP-MIDI plus Bun FFI for USB MIDI.
+- **Flows** — the signal-flow explorer documented below.
+- **Proxy** — see [docs/proxy.md](docs/proxy.md).
+- **Surfaces** — see [docs/surfaces.md](docs/surfaces.md).
+- **Mixer** — the web control surface served at the Proxy origin.
 
-See [docs/packaging.md](docs/packaging.md). The planned **Mixer Maestro**
-super-project structure — Flows, Proxy, Surfaces and Mixer in one binary — is in
+## Packaging
+
+`bun run build:all` produces `dist-bin/mixer-maestro`. The combined app can be
+shipped as an OCI image (Docker/Podman/Incus), Debian `.deb`, Red Hat `.rpm`,
+and Windows/macOS binaries. See [docs/packaging.md](docs/packaging.md) and
 [docs/mixer-maestro.md](docs/mixer-maestro.md).
 
-## Quick start
+## Flows
 
-```bash
-npm install
-npm run dev
-```
-
-![Welcome screen](docs/start.png)
-
-- UI: <http://localhost:5173>
-- Bridge: <http://localhost:8090> (`/health`, `/api/graph`, `/api/snapshot`)
-
-The app starts **blank**. From the welcome screen you can:
-
-- **Run Demo** to load the built-in offline desk,
-- **Scan network** to find consoles on the local networks,
-- enter a desk IP and press **Connect** (Connect is the solid button until a
-  source is active; while Demo is running, the **Demo** button takes the solid
-  active style instead), or
-- **Open scene** to read a saved `.scn` / backup file.
-
-If `X32_HOST` is set, the first browser client auto-connects to that desk instead
-of waiting. Nothing is loaded or polled until you choose one of the options.
-
-## Connecting a real console
+### Connecting a real console
 
 1. Put the X32 and this machine on the same network.
 2. Make sure UDP `10023` reaches the console.
@@ -87,7 +69,7 @@ of waiting. Nothing is loaded or polled until you choose one of the options.
 4. Or skip the scan and either set the host before starting:
 
    ```bash
-   X32_HOST=192.168.1.100 npm run dev
+   X32_HOST=192.168.1.100 bun run dev
    ```
 
    or enter the IP in the app and press **Connect**. The same button becomes
@@ -137,7 +119,7 @@ new full snapshot.
 ## Naming physical I/O
 
 The console stores routing, not what is plugged into it. Switch to **I/O names**
-in the top bar to keep that information in x32-flows:
+in the top bar to keep that information in Mixer Maestro:
 
 ![I/O naming sheet](docs/io-sheet.png)
 
@@ -388,17 +370,17 @@ client disconnects or the source is no longer a live console.
 - The bridge also serves:
 
   ```bash
-  curl http://localhost:8090/api/graph.dot > x32-flows.dot
-  curl 'http://localhost:8090/api/graph.dot?values=0' > x32-flows-no-values.dot
-  curl 'http://localhost:8090/api/graph.dot?silent=1' > x32-flows-silent.dot
-  curl 'http://localhost:8090/api/graph.dot?muted=1' > x32-flows-muted.dot
-  curl http://localhost:8090/api/graph > x32-flows.json
+  curl http://localhost:8090/api/graph.dot > mixer-maestro.dot
+  curl 'http://localhost:8090/api/graph.dot?values=0' > mixer-maestro-no-values.dot
+  curl 'http://localhost:8090/api/graph.dot?silent=1' > mixer-maestro-silent.dot
+  curl 'http://localhost:8090/api/graph.dot?muted=1' > mixer-maestro-muted.dot
+  curl http://localhost:8090/api/graph > mixer-maestro.json
   curl http://localhost:8090/api/snapshot > console-snapshot.json
   curl --data-binary @show.scn 'http://localhost:8090/api/import?name=show.scn'
   ```
 
 ```bash
-dot -Tsvg x32-flows.dot -o x32-flows.svg
+dot -Tsvg mixer-maestro.dot -o mixer-maestro.svg
 ```
 
 DOT uses a light palette for print; the in-app SVG uses the dark UI theme.
@@ -410,12 +392,13 @@ decides what to show.
 
 | Command | Purpose |
 | --- | --- |
-| `npm run dev` | Bridge + Vite with hot reload |
-| `npm run build` | Type-check all projects and build `dist/` |
-| `npm start` | Bridge only; serves `dist/` if present |
-| `npm test` | OSC, meters, discovery, scene, I/O naming, LCR routing and graph tests (53 tests) |
-| `npm run lint` | Oxlint |
-| `npm run dev:web` / `npm run dev:bridge` | Run one side only |
+| `bun run dev` | Flows + Proxy with hot reload |
+| `bun run build:all` | Type-check, build UIs and compile the combined binary |
+| `bun run build` | Type-check and build the web pages |
+| `bun run start:binary` | Run `dist-bin/mixer-maestro` |
+| `bun test` | 98 tests across Flows, Proxy, Surfaces and shared core |
+| `bun run lint` | Oxlint |
+| `bun run dev:web` / `dev:flows` / `dev:proxy` | Run one side only |
 
 ## Roadmap
 

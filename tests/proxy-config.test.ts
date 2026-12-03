@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import {
+  loadConfig,
+  parseCidr,
+  parseHostPort,
+} from '../apps/proxy/server/config.ts'
+
+function withConfig(text: string): { dir: string; file: string; cleanup(): void } {
+  const dir = mkdtempSync(path.join(tmpdir(), 'xremote-config-'))
+  const file = path.join(dir, 'mixer-maestro.config.json')
+  writeFileSync(file, text)
+  return {
+    dir,
+    file,
+    cleanup: () => rmSync(dir, { recursive: true, force: true }),
+  }
+}
+
+test('parses desk addresses and CIDRs', () => {
+  assert.deepEqual(parseHostPort('192.168.1.100'), {
+    host: '192.168.1.100',
+    port: 10023,
+  })
+  assert.deepEqual(parseHostPort('mixer.local:10024'), {
+    host: 'mixer.local',
+    port: 10024,
+  })
+  assert.deepEqual(parseHostPort('[::1]:10023'), { host: '::1', port: 10023 })
+  assert.throws(() => parseHostPort('mixer:not-a-port'))
+
+  assert.deepEqual(parseCidr('192.168.1.0/24'), {
+    address: '192.168.1.0',
+    prefix: 24,
+    family: 'ipv4',
+  })
+  assert.deepEqual(parseCidr('10.0.0.5'), {
+    address: '10.0.0.5',
+    prefix: 32,
+    family: 'ipv4',
+  })
+  assert.deepEqual(parseCidr('2001:db8::/32'), {
+    address: '2001:db8::',
+    prefix: 32,
+    family: 'ipv6',
+  })
+  assert.equal(parseCidr('192.168.1.0/33'), null)
+  assert.equal(parseCidr('not-a-cidr'), null)
+})
+
+test('loads a demo configuration with users and ACL', (t) => {
+  const fixture = withConfig(
+    JSON.stringify({
+      desk: 'demo',
+      webPort: 0,
+      oscPort: 0,
+      defaultRole: 'viewer',
+      sessionSecret: 'a-sufficiently-long-test-secret',
+      users: [
+        { name: 'admin', role: 'admin', token: 'admin-token-123' },
+        { name: 'op', role: 'operator', token: 'operator-token-123' },
+      ],
+      acl: [
+        { cidr: '192.168.1.0/24', role: 'operator', label: 'studio' },
+      ],
+      clients: [],
+    }),
+  )
+  t.after(fixture.cleanup)
+
+  const loaded = loadConfig(fixture.file)
+  assert.equal(loaded.source, fixture.file)
+  assert.equal(loaded.generatedAdminToken, undefined)
+  assert.equal(loaded.config.deskMode, 'demo')
+  assert.equal(loaded.config.webPort, 0)
+  assert.equal(loaded.config.oscPort, 0)
+  assert.equal(loaded.config.users.length, 2)
+  assert.deepEqual(loaded.config.acl, [
+    { cidr: '192.168.1.0/24', role: 'operator', label: 'studio' },
+  ])
+})
+
+test('generates an admin token when no users are configured', (t) => {
+  const fixture = withConfig(
+    JSON.stringify({
+      desk: 'demo',
+      sessionSecret: 'a-sufficiently-long-test-secret',
+    }),
+  )
+  t.after(fixture.cleanup)
+
+  const loaded = loadConfig(fixture.file)
+  assert.ok(loaded.generatedAdminToken)
+  assert.ok((loaded.generatedAdminToken ?? '').length >= 16)
+  const admin = loaded.config.users.find((user) => user.role === 'admin')
+  assert.ok(admin)
+  assert.equal(admin?.token, loaded.generatedAdminToken)
+})
+
+test('rejects invalid roles, ports and duplicate users', (t) => {
+  const cases = [
+    { desk: 'demo', defaultRole: 'superuser' },
+    { desk: 'demo', oscPort: 70000 },
+    {
+      desk: 'demo',
+      users: [
+        { name: 'same', role: 'admin', token: 'token-123456' },
+        { name: 'same', role: 'viewer', token: 'token-654321' },
+      ],
+    },
+    { desk: 'demo', users: [{ name: 'short', role: 'admin', token: 'x' }] },
+    { desk: 'demo', acl: [{ cidr: 'not-a-cidr', role: 'operator' }] },
+  ]
+
+  for (const [index, body] of cases.entries()) {
+    const fixture = withConfig(JSON.stringify(body))
+    t.after(fixture.cleanup)
+    assert.throws(
+      () => loadConfig(fixture.file),
+      /./,
+      `case ${index} should be rejected`,
+    )
+  }
+})
+
+test('a live configuration needs a desk address', (t) => {
+  const fixture = withConfig(
+    JSON.stringify({
+      deskMode: 'live',
+      users: [{ name: 'admin', role: 'admin', token: 'admin-token-123' }],
+      sessionSecret: 'a-sufficiently-long-test-secret',
+    }),
+  )
+  t.after(fixture.cleanup)
+  assert.throws(() => loadConfig(fixture.file), /no desk configured/)
+})

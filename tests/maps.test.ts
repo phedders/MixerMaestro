@@ -7,7 +7,7 @@ import {
   parseChannelSource,
   parseInsertSelection,
   parseOutputSource,
-} from '../server/x32/maps.ts'
+} from '../packages/core/x32/maps.ts'
 
 test('channel source enums round trip', () => {
   const values = [1, 12, 32, 33, 39, 41, 48, 49, 64]

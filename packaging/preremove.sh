@@ -2,8 +2,8 @@
 set -e
 
 if command -v systemctl >/dev/null 2>&1; then
-  systemctl stop xremote-switch >/dev/null 2>&1 || true
-  systemctl disable xremote-switch >/dev/null 2>&1 || true
+  systemctl stop mixer-maestro >/dev/null 2>&1 || true
+  systemctl disable mixer-maestro >/dev/null 2>&1 || true
 fi
 
 exit 0

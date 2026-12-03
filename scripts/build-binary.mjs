@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Legacy xremote-only Bun binary.
+ * Proxy-only Bun binary.
  *
  * The combined artifact is built by `bun run build:all` (scripts/build-all-binary.mjs)
  * and includes both apps. This script is kept for a small proxy-only binary.
@@ -12,10 +12,10 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 
 const target = process.env.BUN_TARGET
-const entry = process.env.BUN_ENTRY ?? 'server/xremote/index.ts'
+const entry = process.env.BUN_ENTRY ?? 'apps/proxy/server/index.ts'
 const outfile =
   process.env.BUN_OUTFILE ??
-  (target ? `dist-bin/xremote-switch-${target.replace(/^bun-/, '')}` : 'dist-bin/xremote-switch')
+  (target ? `dist-bin/mixer-maestro-proxy-${target.replace(/^bun-/, '')}` : 'dist-bin/mixer-maestro-proxy')
 
 mkdirSync('dist-bin', { recursive: true })
 

@@ -1,21 +1,21 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { ParamArg, ParamEntry } from '../shared/xremote.ts'
+import type { ParamArg, ParamEntry } from '../packages/core/xremote.ts'
 import {
   EXAMPLE_MODES,
   EXAMPLE_UNITS,
   profilesForUnits,
-} from '../server/surfaces/defaults.ts'
+} from '../apps/surfaces/server/defaults.ts'
 import {
   SurfaceEngine,
   type SurfaceConsole,
-} from '../server/surfaces/engine.ts'
-import { SurfaceLayout } from '../server/surfaces/layout.ts'
-import { McuDecoder, encodeMcuFader } from '../server/surfaces/mcu.ts'
+} from '../apps/surfaces/server/engine.ts'
+import { SurfaceLayout } from '../apps/surfaces/server/layout.ts'
+import { McuDecoder, encodeMcuFader } from '../apps/surfaces/server/mcu.ts'
 import {
   createVirtualMidiPair,
   type VirtualMidiEndpoint,
-} from '../server/surfaces/transport.ts'
+} from '../apps/surfaces/server/transport.ts'
 
 const profiles = profilesForUnits(EXAMPLE_UNITS)
 

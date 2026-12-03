@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { SurfaceLayout, validateMode } from '../server/surfaces/layout.ts'
-import { SurfaceModeManager } from '../server/surfaces/manager.ts'
+import { SurfaceLayout, validateMode } from '../apps/surfaces/server/layout.ts'
+import { SurfaceModeManager } from '../apps/surfaces/server/manager.ts'
 import {
   EXAMPLE_MODES,
   EXAMPLE_SYSTEM,
   EXAMPLE_UNITS,
   profilesForUnits,
-} from '../server/surfaces/defaults.ts'
-import type { SurfaceModeConfig } from '../shared/surfaces.ts'
+} from '../apps/surfaces/server/defaults.ts'
+import type { SurfaceModeConfig } from '../packages/core/surfaces.ts'
 
 const profiles = profilesForUnits(EXAMPLE_UNITS)
 

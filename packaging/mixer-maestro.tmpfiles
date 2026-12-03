@@ -1,0 +1,2 @@
+d /var/lib/mixer-maestro 0750 mixer-maestro mixer-maestro -
+d /etc/mixer-maestro 0750 root mixer-maestro -

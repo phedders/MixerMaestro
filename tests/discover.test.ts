@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import dgram from 'node:dgram'
 import test from 'node:test'
-import { decodePacket, encodeMessage } from '../shared/osc.ts'
-import { parseIdentity } from '../server/x32/identity.ts'
+import { decodePacket, encodeMessage } from '../packages/core/osc.ts'
+import { parseIdentity } from '../packages/core/x32/identity.ts'
 import {
   broadcastAddress,
   cidrNotation,
   scanConsoles,
-} from '../server/x32/discover.ts'
+} from '../packages/core/x32/discover.ts'
 
 test('broadcast and CIDR maths', () => {
   assert.equal(broadcastAddress('192.168.1.23', '255.255.255.0'), '192.168.1.255')

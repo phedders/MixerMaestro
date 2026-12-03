@@ -5,7 +5,7 @@ import {
   decodeMessage,
   encodeBundle,
   encodeMessage,
-} from '../shared/osc.ts'
+} from '../packages/core/osc.ts'
 
 test('encodes a simple message with int32 padding', () => {
   const packet = encodeMessage({ address: '/a', args: [1] })

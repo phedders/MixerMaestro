@@ -22,5 +22,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  "include": ["apps/flows/src", "apps/mixer/src", "packages/core/*.ts"]
 }

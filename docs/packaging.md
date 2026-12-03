@@ -3,8 +3,8 @@
 Both apps ship as **one Bun-compiled single binary** with both web UIs
 embedded. The entry point is `server/all.ts`:
 
-- 8090 — x32-flows bridge + signal-flow UI
-- 8091 — xremote-switch proxy, API and control UI
+- 8090 — Flows bridge + signal-flow UI
+- 8091 — Proxy API and Mixer UI
 
 The binary is the default artifact for containers and packages.
 
@@ -13,33 +13,33 @@ The binary is the default artifact for containers and packages.
 ```bash
 bun install
 bun run build:all
-./dist-bin/x32-flows
+./dist-bin/mixer-maestro
 ```
 
 `build:all`:
 
 1. runs `tsc -b` and the Vite build,
 2. embeds every `dist/` asset as base64 in
-   `server/xremote/embedded-assets.generated.ts` for the xremote UI,
+   `apps/proxy/server/embedded-assets.generated.ts` for the Mixer UI,
 3. compiles `server/all.ts` with `bun build --compile`;
-   Bun bundles the x32-flows HTML/React entry directly.
+   Bun bundles the Flows HTML/React entry directly.
 
 The result is a self-contained executable. External files are only the JSON
 config and the optional surface/data files. Verified locally with Bun 1.4.5:
 
-- both UIs, both WebSockets, the x32-flows API and the xremote API work from
-  the compiled binary,
+- both UIs, both WebSockets, the Flows API and the Proxy API work from the
+  compiled binary,
 - embedded `/assets/...` files are served without `dist/`,
 - all 98 tests pass under `bun test`,
 - Linux x64, Windows x64 and macOS arm64 targets compile,
 - the combined image and `.deb`/`.rpm` packages build.
 
-For a deliberately xremote-only artifact:
+For a deliberately Proxy-only artifact:
 
 ```bash
 bun run build
 bun scripts/build-binary.mjs
-# dist-bin/xremote-switch
+# dist-bin/mixer-maestro-proxy
 ```
 
 Cross-target compile (combined):
@@ -56,23 +56,23 @@ Release builds must inject a version into the binary and record checksums.
 
 ## Containers (Docker / Podman / Incus)
 
-`Dockerfile.xremote` is a multi-stage build:
+`Dockerfile` is a multi-stage build:
 
 - `oven/bun` builds the frontend and the single binary,
 - `debian:bookworm-slim` is the runtime, with `libasound2` present for the
   upcoming ALSA transport.
 
 ```bash
-docker build -f Dockerfile.xremote -t xremote-switch:local .
+docker build -f Dockerfile -t mixer-maestro:local .
 docker run --rm --network host \
-  -v "$PWD/xremote.config.json:/etc/xremote-switch/config.json:ro" \
-  -e XREMOTE_CONFIG=/etc/xremote-switch/config.json \
-  xremote-switch:local
-# x32-flows  http://host:8090/
-# xremote     http://host:8091/
+  -v "$PWD/mixer-maestro.config.json:/etc/mixer-maestro/config.json:ro" \
+  -e MIXER_MAESTRO_CONFIG=/etc/mixer-maestro/config.json \
+  mixer-maestro:local
+# Flows   http://host:8090/
+# Mixer   http://host:8091/
 ```
 
-`compose.xremote.yml` is a demo-first example.
+`compose.yaml` is a demo-first example.
 
 **Networking:** host networking is strongly recommended. RTP-MIDI uses mDNS and
 per-session UDP ports (typically 5004–5100). With bridge networking you must
@@ -109,15 +109,15 @@ Installed layout:
 
 | Path | Purpose |
 | --- | --- |
-| `/usr/bin/xremote-switch` | binary |
-| `/etc/xremote-switch/config.json` | packaged demo config (conffile) |
-| `/etc/xremote-switch/config.example.json` | full example |
-| `/var/lib/xremote-switch` | writable data |
-| `/usr/lib/systemd/system/xremote-switch.service` | unit |
+| `/usr/bin/mixer-maestro` | binary |
+| `/etc/mixer-maestro/config.json` | packaged demo config (conffile) |
+| `/etc/mixer-maestro/config.example.json` | full example |
+| `/var/lib/mixer-maestro` | writable data |
+| `/usr/lib/systemd/system/mixer-maestro.service` | unit |
 | `/usr/lib/sysusers.d/...` | service user |
 | `/usr/lib/tmpfiles.d/...` | directories |
 
-The service runs as `xremote-switch`, supplementary group `audio`, with
+The service runs as `mixer-maestro`, supplementary group `audio`, with
 `ProtectSystem=strict` and journald logging. It is not enabled automatically.
 
 For RTP-only installs the ALSA dependency is unnecessary; split the package
@@ -128,10 +128,10 @@ dependencies when the USB transport is finalized.
 Planned artifacts:
 
 - **Windows:** portable zip + MSI (WiX or Inno Setup), optional Windows service
-  wrapper (WinSW), config under `%ProgramData%\xremote-switch`, firewall rules
+  wrapper (WinSW), config under `%ProgramData%\mixer-maestro`, firewall rules
   for TCP 8091 / UDP 10023 / RTP range.
 - **macOS:** `.pkg` with a LaunchDaemon, config under
-  `/usr/local/etc/xremote-switch`, logs to unified logging, signed and
+  `/usr/local/etc/mixer-maestro`, logs to unified logging, signed and
   notarized. Ship arm64 and x64 builds (or a lipo-combined universal binary).
 
 ### MIDI on non-Linux hosts
@@ -161,17 +161,17 @@ Suggested matrix:
 Every job should smoke-test the compiled binary:
 
 1. start in demo mode,
-2. `GET /xremote/health`,
+2. `GET /proxy/api/health`,
 3. login and open the WebSocket,
-4. send one UDP `/xinfo` to the demo proxy.
+4. send one UDP `/xinfo` to the demo Proxy.
 
 Then publish checksums, an SBOM, signatures (GPG for packages, cosign for OCI),
 and container images tagged by version and commit.
 
 ## Notes
 
-- `server/xremote/embedded-assets.generated.ts` is generated; regenerate it
-  whenever the UI changes (`bun run embed:xremote`).
+- `apps/proxy/server/embedded-assets.generated.ts` is generated; regenerate it
+  whenever the UI changes (`bun run embed:proxy`).
 - `dist-bin/` and `dist-pkg/` are build outputs and are ignored.
 - The generated base64 asset module adds roughly 0.6 MiB; the Bun runtime is the
   dominant part of the ~105 MiB uncompressed binary.

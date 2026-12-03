@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildGraph } from '../shared/graph.ts'
-import { demoSnapshot } from '../server/demo.ts'
+import { buildGraph } from '../packages/core/graph.ts'
+import { demoSnapshot } from '../apps/flows/demo.ts'
 import {
   applyIoConfig,
   createDefaultIoConfig,
@@ -10,7 +10,7 @@ import {
   normalizeIoConfig,
   unitsFor,
   INPUT_BANKS,
-} from '../src/lib/io.ts'
+} from '../apps/flows/src/lib/io.ts'
 
 test('default sheet covers every input and output bank', () => {
   const config = createDefaultIoConfig('Test sheet')

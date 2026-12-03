@@ -452,7 +452,7 @@ Hardware checklist:
    Control or a DAW may conflict. Show a clear error and retry guidance.
 6. **SQ parameter map quirks.** Generate from tables; do not derive formulas
    from prose.
-7. **Port collisions.** WING uses 2222/2223; xremote-switch currently listens on
+7. **Port collisions.** WING uses 2222/2223; Mixer Maestro currently listens on
    10023. No conflict, but document both.
 8. **Graph layout.** FX send/return edges cross the current fixed
    input -> channel -> bus -> main/matrix tiers. Expect a layout pass and new

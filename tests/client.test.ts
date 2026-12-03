@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import dgram from 'node:dgram'
 import test from 'node:test'
-import { decodePacket, encodeMessage } from '../shared/osc.ts'
-import { X32Client } from '../server/x32/client.ts'
+import { decodePacket, encodeMessage } from '../packages/core/osc.ts'
+import { X32Client } from '../packages/core/x32/client.ts'
 
 function startMockConsole(values: Map<string, Array<string | number>>) {
   const socket = dgram.createSocket('udp4')

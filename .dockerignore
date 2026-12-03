@@ -4,6 +4,8 @@ dist-bin
 .git
 .github
 *.log
+mixer-maestro.config.json
+mixer-maestro.config.local.json
 xremote.config.json
 xremote.config.local.json
 tmp-*.mjs

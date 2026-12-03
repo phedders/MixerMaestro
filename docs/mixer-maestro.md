@@ -16,26 +16,24 @@ packages.
 Proxy is the only app that talks to the desk. The other apps are clients of its
 store and API, whether in-process or over HTTP/WebSocket.
 
-## Target layout
+## Layout
 
 ```text
 apps/
-  proxy/       server: OSC/UDP, store, auth, policy, HTTP/WS
-  flows/       server page + React UI
-  surfaces/    MCU engine, transports, mode layout + UI
-  mixer/       React UI
+  proxy/server/    OSC/UDP, store, auth, policy, HTTP/WS
+  flows/           server + React UI
+  surfaces/server/ MCU engine, transports, mode layout (UI next)
+  mixer/           React UI
 packages/
-  core/        OSC codec, X32 maps, meters, identity, shared types
-  auth/        users, roles, sessions, login rate limiting
-  ui/          shared React components and design tokens
-  config/      JSON schema, defaults, environment handling
+  core/            OSC codec, X32 maps, meters, identity, shared types
+  core/x32/        X32 client, discovery, parse, scene, meters
+  ui/              shared design tokens/base CSS
 server/
-  all.ts       single Bun entry: start Proxy, then mount every app
+  all.ts           single Bun entry: start Proxy, then Flows
 ```
 
-The exact folder move can be done incrementally; the current `server/xremote/`
-becomes `apps/proxy`, `server/surfaces/` becomes `apps/surfaces`, and
-`server/index.ts` becomes `apps/flows`.
+Further extraction (`packages/auth`, `packages/config`, shared UI components)
+can happen without changing app boundaries.
 
 ## Shared authentication
 
@@ -54,24 +52,32 @@ becomes `apps/proxy`, `server/surfaces/` becomes `apps/surfaces`, and
 - Mixer and Surfaces should mount under Proxy (for session sharing) or their
   own ports using the Proxy base API; prefer same-origin under `/mixer` and
   `/surfaces` if possible.
-- Build: `bun run build:all` → `dist-bin/x32-flows` (combined; rename later).
-- Container: `Dockerfile.xremote` (rename later).
+- Build: `bun run build:all` → `dist-bin/mixer-maestro` (combined).
+- Container: `Dockerfile` .
 - Packages: `packaging/nfpm.yaml` (deb/rpm).
 - Both frontends embedded in the binary.
 
-## Migration order
+## Status
 
-1. Rename the project and package identities.
-2. Move shared protocol/store/auth code into `packages/core` and `packages/auth`.
-3. Introduce a Proxy service interface and make Flows a consumer (partially
-   started by the "Connect flows through xremote-switch" commit).
-4. Move the current mixer UI under the Proxy origin and same session.
-5. Move Surfaces under the new structure; add RTP/ALSA transports.
-6. Rename build outputs, container, packages and docs.
-7. Keep one release matrix: Linux/Windows/macOS binaries, OCI image, deb/rpm.
+Done:
+
+1. Project and package identities renamed to Mixer Maestro.
+2. Source split into `apps/flows`, `apps/proxy`, `apps/surfaces` and
+   `apps/mixer`, with shared code under `packages/core` and `packages/ui`.
+3. Flows consumes Proxy for console data and status.
+4. Mixer uses the Proxy API/WS and session cookie.
+5. Combined Bun binary, container, deb and rpm build and run both apps.
+6. Release artifacts are named `mixer-maestro`.
+
+Next:
+
+1. Extract auth/config into `packages/auth` and `packages/config`.
+2. Move Flows behind the Proxy session (shared login/role gate).
+3. Build the Surfaces admin UI and add RTP/ALSA transports.
+4. Add Windows/macOS USB MIDI FFI and signed MSI/PKG artifacts.
 
 ## Current state
 
-The packaging and xremote/surfaces work is committed on branch
-`mixer-maestro` (`46be590`, plus this note). The combined binary and the
-container/deb/rpm packaging already start both apps from one process.
+The split and packaging are on `main`. `bun run build:all` produces
+`dist-bin/mixer-maestro`; the same binary is used by the OCI image and the
+Debian/RPM packages, and all of them start Flows and Proxy from one process.

@@ -1,0 +1,26 @@
+services:
+  mixer-maestro:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: mixer-maestro:local
+    restart: unless-stopped
+    # Host networking is strongly recommended: RTP-MIDI discovery uses mDNS and
+    # the RTP data ports are negotiated per session.
+    network_mode: host
+    environment:
+      # Demo by default so `docker compose up` works before a config exists.
+      MIXER_MAESTRO_DEMO: "1"
+      # For a real desk, drop MIXER_MAESTRO_DEMO and use both lines below:
+      # MIXER_MAESTRO_CONFIG: /etc/mixer-maestro/config.json
+    volumes:
+      # - ./mixer-maestro.config.json:/etc/mixer-maestro/config.json:ro
+      - mixer-maestro-data:/var/lib/mixer-maestro
+    # For USB/ALSA-aware setups only:
+    # devices:
+    #   - /dev/snd
+    # group_add:
+    #   - audio
+
+volumes:
+  mixer-maestro-data:

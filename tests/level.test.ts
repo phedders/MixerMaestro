@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { dbToLevel, formatDb, levelToDb } from '../shared/level.ts'
+import { dbToLevel, formatDb, levelToDb } from '../packages/core/level.ts'
 
 test('level 0 is silence', () => {
   assert.equal(levelToDb(0), -Infinity)

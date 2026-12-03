@@ -1,0 +1,2 @@
+u mixer-maestro - "Mixer Maestro service" /var/lib/mixer-maestro
+m mixer-maestro audio

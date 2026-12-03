@@ -1,2 +1,0 @@
-d /var/lib/xremote-switch 0750 xremote-switch xremote-switch -
-d /etc/xremote-switch 0750 root xremote-switch -

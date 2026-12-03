@@ -18,5 +18,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["server", "shared"]
+  "include": ["server", "apps/proxy/server", "apps/flows/server.ts", "apps/flows/demo.ts", "apps/surfaces/server", "packages"]
 }

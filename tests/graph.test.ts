@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { EdgeKind, Section } from '../shared/types.ts'
-import { buildGraph } from '../shared/graph.ts'
-import { demoSnapshot } from '../server/demo.ts'
-import { filterGraph } from '../src/lib/filters.ts'
+import type { EdgeKind, Section } from '../packages/core/types.ts'
+import { buildGraph } from '../packages/core/graph.ts'
+import { demoSnapshot } from '../apps/flows/demo.ts'
+import { filterGraph } from '../apps/flows/src/lib/filters.ts'
 
 const SECTIONS: Section[] = [
   'input',
