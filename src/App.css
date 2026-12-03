@@ -722,6 +722,7 @@ button:focus-visible {
 
 .canvas-expand {
   padding: 3px 8px;
+  white-space: nowrap;
   border-radius: 5px;
   border: 1px solid var(--border);
   background: transparent;

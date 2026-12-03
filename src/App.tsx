@@ -735,6 +735,48 @@ function App() {
                     <button
                       type="button"
                       className="canvas-expand"
+                      aria-pressed={
+                        activeChainId !== null &&
+                        activeChainId === activeSelectedId
+                      }
+                      disabled={!activeSelectedId}
+                      title="Keep only the full input → output chain through the selected object"
+                      onClick={() => {
+                        if (!activeSelectedId) return
+                        if (activeChainId === activeSelectedId) {
+                          setChainId(null)
+                          return
+                        }
+                        setChainId(activeSelectedId)
+                        setFocusId(null)
+                      }}
+                    >
+                      Filter chain
+                    </button>
+                    <button
+                      type="button"
+                      className="canvas-expand"
+                      aria-pressed={
+                        activeFocusId !== null &&
+                        activeFocusId === activeSelectedId
+                      }
+                      disabled={!activeSelectedId}
+                      title="Zoom to the selected object and its direct neighbours"
+                      onClick={() => {
+                        if (!activeSelectedId) return
+                        if (activeFocusId === activeSelectedId) {
+                          setFocusId(null)
+                          return
+                        }
+                        setFocusId(activeSelectedId)
+                        setChainId(null)
+                      }}
+                    >
+                      Zoom
+                    </button>
+                    <button
+                      type="button"
+                      className="canvas-expand"
                       aria-pressed={zen}
                       onClick={() => setZen((value) => !value)}
                     >
