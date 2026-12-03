@@ -257,6 +257,8 @@ function Dashboard({
     permissions: permissionsForRole(initialSession.role),
   }
   const admin = session.role === 'admin'
+  const embedded =
+    new URLSearchParams(window.location.search).get('embed') === '1'
 
   const loadOverview = useCallback(async () => {
     try {
@@ -283,7 +285,7 @@ function Dashboard({
   }, [admin, tab])
 
   return (
-    <div className="main-shell">
+    <div className={`main-shell${embedded ? ' is-embedded' : ''}`}>
       <header className="main-topbar">
         <Brand />
         <nav className="main-nav" aria-label="Main">

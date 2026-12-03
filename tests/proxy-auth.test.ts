@@ -40,9 +40,12 @@ test('rejects bad tokens and tampered sessions', () => {
 
   const session = instance.issue(ok.user)
   const [body, signature] = session.split('.')
-  const tampered = `${body.slice(0, -1)}A.${signature}`
-  assert.equal(instance.verify(tampered), null)
-  assert.equal(instance.verify(`${body}.${signature.slice(0, -1)}A`), null)
+  const flip = (value: string): string => {
+    const index = Math.floor(value.length / 2)
+    return `${value.slice(0, index)}${value[index] === 'A' ? 'B' : 'A'}${value.slice(index + 1)}`
+  }
+  assert.equal(instance.verify(`${flip(body)}.${signature}`), null)
+  assert.equal(instance.verify(`${body}.${flip(signature)}`), null)
 })
 
 test('sessions expire', async () => {

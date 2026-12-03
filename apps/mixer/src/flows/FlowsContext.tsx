@@ -27,6 +27,8 @@ const FlowsContext = createContext<FlowsContextValue | null>(null)
 export function FlowsProvider({ children }: { children: ReactNode }) {
   const [target, setTarget] = useState<FlowsTarget | null>(null)
   const [mode, setMode] = useState<'focus' | 'chain'>('focus')
+  const [expanded, setExpanded] = useState(false)
+  const [iframeMaximized, setIframeMaximized] = useState(false)
 
   const open = useCallback((nodeId: string, label?: string) => {
     setTarget({ nodeId, label: label || nodeId })
@@ -34,13 +36,32 @@ export function FlowsProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return
+      const data = event.data as
+        | { type?: string; maximized?: boolean }
+        | null
+      if (data?.type !== 'mixer-maestro:flows-chrome') return
+      setIframeMaximized(data.maximized === true)
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [])
+
+  useEffect(() => {
     if (!target) return
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setTarget(null)
+      if (event.key !== 'Escape') return
+      if (iframeMaximized || expanded) {
+        setIframeMaximized(false)
+        setExpanded(false)
+        return
+      }
+      setTarget(null)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [target])
+  }, [target, iframeMaximized, expanded])
 
   const value = useMemo(() => ({ open }), [open])
   const base = import.meta.env.DEV ? '/' : '/flows/'
@@ -56,7 +77,9 @@ export function FlowsProvider({ children }: { children: ReactNode }) {
       {children}
       {target ? (
         <div
-          className="flows-modal"
+          className={`flows-modal${
+            expanded || iframeMaximized ? ' is-maximized' : ''
+          }`}
           role="dialog"
           aria-modal="true"
           aria-label={`${target.label} in Flows`}
@@ -64,7 +87,11 @@ export function FlowsProvider({ children }: { children: ReactNode }) {
             if (event.target === event.currentTarget) setTarget(null)
           }}
         >
-          <div className="flows-modal-panel">
+          <div
+            className={`flows-modal-panel${
+              expanded || iframeMaximized ? ' is-maximized' : ''
+            }${iframeMaximized ? ' is-iframe-maximized' : ''}`}
+          >
             <div className="flows-modal-head">
               <div>
                 <p className="eyebrow">Signal flow</p>
@@ -89,6 +116,18 @@ export function FlowsProvider({ children }: { children: ReactNode }) {
                     Full chain
                   </button>
                 </div>
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => setExpanded((value) => !value)}
+                  title={
+                    expanded
+                      ? 'Restore the flow window'
+                      : 'Fill the browser window with Flows'
+                  }
+                >
+                  {expanded ? 'Restore' : 'Maximise'}
+                </button>
                 <a className="ghost" href={fullUrl} target="_blank" rel="noreferrer">
                   Open full ↗
                 </a>
@@ -107,6 +146,7 @@ export function FlowsProvider({ children }: { children: ReactNode }) {
               className="flows-modal-frame"
               src={embedUrl}
               title={`Flows around ${target.label}`}
+              allow="fullscreen"
             />
           </div>
         </div>

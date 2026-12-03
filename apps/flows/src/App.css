@@ -2073,3 +2073,102 @@ button:focus-visible {
 /* Embedded mode. */
 .app.is-embedded .topbar { display: none; }
 .app.is-embedded { padding-top: 8px; }
+
+/* ---------- full-height layout and immersive canvas ---------- */
+
+/* Keep the graph at the viewport size instead of guessing header heights. */
+.app {
+  height: 100svh;
+  min-height: 0;
+  padding: 14px 18px 12px;
+  gap: 10px;
+}
+
+.topbar {
+  gap: 12px;
+}
+
+.brand-mark {
+  width: 32px;
+  height: 32px;
+  padding: 6px;
+}
+
+.brand h1 {
+  font-size: 17px;
+}
+
+.brand p {
+  font-size: 11px;
+}
+
+.console-bar {
+  padding: 8px 12px;
+  gap: 12px;
+}
+
+.workspace {
+  flex: 1;
+  min-height: 0;
+}
+
+.side-panel {
+  max-height: 100%;
+}
+
+.canvas-panel {
+  height: 100%;
+  min-height: 0;
+}
+
+.canvas-panel.is-empty {
+  height: 100%;
+  min-height: 0;
+}
+
+.workspace.is-zen .canvas-panel {
+  height: 100%;
+}
+
+/* Embedded views rely on the parent header instead of repeating app chrome. */
+.app.is-embedded {
+  height: 100svh;
+  min-height: 0;
+  padding: 8px;
+  gap: 8px;
+}
+
+.app.is-embedded .topbar,
+.app.is-embedded .console-bar,
+.app.is-embedded .footer {
+  display: none;
+}
+
+/* Maximise hides every layer except the canvas and its toolbar. */
+.app.is-maximized {
+  padding: 6px;
+  gap: 0;
+}
+
+.app.is-maximized .topbar,
+.app.is-maximized .console-bar,
+.app.is-maximized .footer,
+.app.is-maximized .side-panel,
+.app.is-maximized .details-panel {
+  display: none !important;
+}
+
+.app.is-maximized .workspace {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
+.app.is-maximized .canvas-panel {
+  height: 100%;
+  min-height: 0;
+  border-radius: 8px;
+}
+
+.app.is-maximized .canvas-toolbar {
+  border-radius: 8px 8px 0 0;
+}

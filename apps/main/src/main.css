@@ -6,6 +6,14 @@
   flex-direction: column;
 }
 
+.main-shell.is-embedded .main-topbar {
+  display: none;
+}
+
+.main-shell.is-embedded .main-content {
+  padding-top: 18px;
+}
+
 .main-topbar {
   display: flex;
   align-items: center;

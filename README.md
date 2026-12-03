@@ -55,7 +55,8 @@ bun run dev:web    # Vite pages on http://localhost:5173
 
 ## Apps
 
-- **Flows** — the signal-flow explorer documented below.
+- **Flows** — the signal-flow explorer documented below, with contextual
+  Mixer popovers and a full-window **Maximise** canvas mode.
 - **Proxy** — see [docs/proxy.md](docs/proxy.md).
 - **Surfaces** — see [docs/surfaces.md](docs/surfaces.md).
 - **Mixer** — the web control surface at `/mixer`.

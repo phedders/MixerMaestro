@@ -67,6 +67,7 @@ function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectionCleared, setSelectionCleared] = useState(false)
   const initialParams = new URLSearchParams(window.location.search)
+  const embedded = initialParams.get('embed') === '1'
   const [focusId, setFocusId] = useState<string | null>(() =>
     initialParams.get('focus'),
   )
@@ -80,7 +81,8 @@ function App() {
   const [activeFlows, setActiveFlows] = useState(false)
   const [activeWindow, setActiveWindow] = useState(10)
   const [dcaLayer, setDcaLayer] = useState(false)
-  const [zen, setZen] = useState(false)
+  const [zen, setZen] = useState(embedded)
+  const [maximized, setMaximized] = useState(false)
   const [activeDcaId, setActiveDcaId] = useState<number | null>(null)
   const [ioConfig, setIoConfig] = useState<IoConfig>(loadIoConfig)
   const [host, setHost] = useState(() => {
@@ -108,6 +110,23 @@ function App() {
   useEffect(() => {
     window.localStorage.setItem('x32-via', connectionVia)
   }, [connectionVia])
+
+  useEffect(() => {
+    if (!maximized) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMaximized(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [maximized])
+
+  useEffect(() => {
+    if (!embedded) return
+    window.parent.postMessage(
+      { type: 'mixer-maestro:flows-chrome', maximized },
+      window.location.origin,
+    )
+  }, [embedded, maximized])
 
   useEffect(() => {
     let cancelled = false
@@ -353,9 +372,6 @@ function App() {
           : proxyStatus.state === 'error'
             ? `Proxy error${proxyStatus.message ? `: ${proxyStatus.message}` : ''}`
             : 'Proxy is offline'
-  const embedded =
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('embed') === '1'
   const selectedVia: ConnectionVia =
     status.mode === 'live' && status.state !== 'idle' && status.via
       ? status.via
@@ -440,7 +456,11 @@ function App() {
       : null
 
   return (
-    <div className={`app${embedded ? ' is-embedded' : ''}`}>
+    <div
+      className={`app${embedded ? ' is-embedded' : ''}${
+        maximized ? ' is-maximized' : ''
+      }`}
+    >
       <header className="topbar">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
@@ -958,6 +978,19 @@ function App() {
                       onClick={() => setZen((value) => !value)}
                     >
                       {zen ? 'Collapse' : 'Expand'}
+                    </button>
+                    <button
+                      type="button"
+                      className="canvas-expand"
+                      aria-pressed={maximized}
+                      title={
+                        maximized
+                          ? 'Restore the Flows header and side panels'
+                          : 'Fill the window with the flow canvas'
+                      }
+                      onClick={() => setMaximized((value) => !value)}
+                    >
+                      {maximized ? 'Restore' : 'Maximise'}
                     </button>
                   </div>
                 </>

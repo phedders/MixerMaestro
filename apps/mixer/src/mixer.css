@@ -2029,8 +2029,22 @@ input[type='range']:disabled {
 
 /* Embedded mode: parent shell owns navigation and chrome. */
 .xapp.is-embedded .rail { display: none; }
-.xapp.is-embedded .workspace { padding: 12px 14px 20px; }
-.xapp.is-embedded .topbar { margin-bottom: 4px; }
+.xapp.is-embedded .workspace { padding: 8px 10px 12px; gap: 9px; }
+.xapp.is-embedded .topbar {
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 0;
+}
+.xapp.is-embedded .topbar-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.xapp.is-embedded .topbar-title .eyebrow { display: none; }
+.xapp.is-embedded .topbar-title h1 { font-size: 16px; margin: 0; }
+.xapp.is-embedded .topbar-sub { font-size: 10.5px; }
+.xapp.is-embedded .topbar-meta { gap: 6px; }
 
 /* Flows shortcuts and embedded flow viewer */
 .flows-link {
@@ -2166,4 +2180,26 @@ input[type='range']:disabled {
     align-items: flex-start;
     flex-wrap: wrap;
   }
+}
+
+/* Flow window can grow to the whole viewport, and Flows can hide its own
+   header from inside the frame for a true canvas-only view. */
+.flows-modal.is-maximized {
+  padding: 0;
+  background: rgba(4, 7, 9, 0.94);
+}
+
+.flows-modal-panel.is-maximized {
+  width: 100vw;
+  height: 100svh;
+  border-radius: 0;
+  border: 0;
+}
+
+.flows-modal-panel.is-iframe-maximized .flows-modal-head {
+  display: none;
+}
+
+.flows-modal-panel.is-iframe-maximized .flows-modal-frame {
+  height: 100%;
 }

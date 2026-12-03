@@ -48,10 +48,20 @@ view filtered around that object:
 
 - `focus` — the object and its direct neighbours;
 - `chain` — the full upstream/downstream path;
-- `embed=1` — hides the Flows chrome inside the dialog.
+- `embed=1` — drops the Flows topbar, console bar and footer, and starts with
+  the filter panel collapsed. The parent header owns the context.
+- **Maximise** — sits next to **Expand** in the canvas toolbar. It hides the
+  Flows header, console bar, footer and side panels; in the Mixer popover it
+  also asks the parent to hide the dialog header, giving a true full-window
+  canvas. **Restore** brings the chrome back.
 
 The same pattern should be used by Surfaces/Main wherever an object has a
 stable Flows node id (`ch:1`, `bus:2`, `mtx:1`, `main:st`, `fx:3`, `out:1`).
+
+Embedded apps drop their own navigation/header (`embed=1`): Main, Proxy and
+Surfaces hide their top bars, Mixer hides the rail and compacts its status
+strip, and Flows hides its topbar/console/footer. A host shell should provide
+the single outer header rather than stacking two.
 
 ## Shared authentication
 
