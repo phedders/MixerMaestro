@@ -3,6 +3,7 @@ import test from 'node:test'
 import { buildGraph } from '../shared/graph.ts'
 import { demoSnapshot } from '../server/demo.ts'
 import { chainNodeIds, filterGraph, linkedNodeIds } from '../src/lib/filters.ts'
+import { withoutMutedRoutes } from '../shared/graph.ts'
 import type { EdgeKind, Section } from '../shared/types.ts'
 
 const SECTIONS: Section[] = [
@@ -91,6 +92,49 @@ test('filterGraph keeps only the chain and still respects section filters', () =
 
   assert.ok(noInputs.nodes.every((node) => node.section !== 'input'))
   assert.ok(noInputs.nodes.some((node) => node.id === 'ch:1'))
+})
+
+test('muted routes can be hidden without losing the muted strip', () => {
+  const snapshot = demoSnapshot()
+  snapshot.channels[0].on = false
+  const mutedGraph = buildGraph(snapshot)
+
+  const noMuted = filterGraph(mutedGraph, {
+    sections: SECTIONS,
+    kinds: EDGE_KINDS,
+    focusId: null,
+    chainId: null,
+    showSilent: true,
+    showMuted: false,
+  })
+
+  assert.ok(
+    !noMuted.edges.some(
+      (edge) => edge.from === 'ch:1' && edge.to === 'bus:1',
+    ),
+  )
+  assert.ok(noMuted.nodes.some((node) => node.id === 'ch:1'))
+
+  const withMuted = filterGraph(mutedGraph, {
+    sections: SECTIONS,
+    kinds: EDGE_KINDS,
+    focusId: null,
+    chainId: null,
+    showSilent: true,
+    showMuted: true,
+  })
+  assert.ok(
+    withMuted.edges.some(
+      (edge) => edge.from === 'ch:1' && edge.to === 'bus:1',
+    ),
+  )
+
+  const pruned = withoutMutedRoutes(mutedGraph)
+  assert.ok(
+    !pruned.edges.some(
+      (edge) => edge.from === 'ch:1' && edge.to === 'bus:1',
+    ),
+  )
 })
 
 test('focus and chain remain separate modes', () => {

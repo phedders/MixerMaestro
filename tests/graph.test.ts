@@ -96,6 +96,7 @@ test('silent sends are kept in the snapshot graph but hidden by default', () => 
     focusId: null,
     chainId: null,
     showSilent: false,
+    showMuted: true,
   })
   assert.ok(
     !hidden.edges.some((edge) => edge.from === 'ch:1' && edge.to === 'bus:2'),
@@ -110,6 +111,7 @@ test('silent sends are kept in the snapshot graph but hidden by default', () => 
     focusId: null,
     chainId: null,
     showSilent: true,
+    showMuted: true,
   })
   assert.ok(
     shown.edges.some((edge) => edge.from === 'ch:1' && edge.to === 'bus:2'),

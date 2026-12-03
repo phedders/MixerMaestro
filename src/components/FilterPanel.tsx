@@ -3,7 +3,10 @@ import type {
   FlowGraph,
   Section,
 } from '../../shared/types.ts'
-import { withoutSilentRoutes } from '../../shared/graph.ts'
+import {
+  withoutMutedRoutes,
+  withoutSilentRoutes,
+} from '../../shared/graph.ts'
 import { formatDb, levelToDb } from '../../shared/level.ts'
 import {
   EDGE_KINDS,
@@ -24,6 +27,8 @@ interface FilterPanelProps {
   onToggleValues: () => void
   showSilent: boolean
   onToggleSilent: () => void
+  showMuted: boolean
+  onToggleMuted: () => void
   dcaLayer: boolean
   onToggleDcaLayer: () => void
   activeDca: number | null
@@ -41,13 +46,19 @@ export function FilterPanel({
   onToggleValues,
   showSilent,
   onToggleSilent,
+  showMuted,
+  onToggleMuted,
   dcaLayer,
   onToggleDcaLayer,
   activeDca,
   onSelectDca,
   onReset,
 }: FilterPanelProps) {
-  const countedGraph = showSilent ? graph : withoutSilentRoutes(graph)
+  const countedGraph = (() => {
+    let counted = showSilent ? graph : withoutSilentRoutes(graph)
+    if (!showMuted) counted = withoutMutedRoutes(counted)
+    return counted
+  })()
   const sectionCounts = countBySection(countedGraph)
   const kindCounts = countByKind(countedGraph)
 
@@ -132,6 +143,17 @@ export function FilterPanel({
           <span>
             <strong>Show silent routes</strong>
             <small>Include levels at -∞</small>
+          </span>
+        </label>
+        <label className="switch-row">
+          <input
+            type="checkbox"
+            checked={showMuted}
+            onChange={onToggleMuted}
+          />
+          <span>
+            <strong>Show muted routes</strong>
+            <small>Include routes from muted strips</small>
           </span>
         </label>
         <label className="switch-row">

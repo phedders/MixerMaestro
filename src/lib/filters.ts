@@ -6,6 +6,7 @@ export interface Filters {
   focusId: string | null
   chainId: string | null
   showSilent: boolean
+  showMuted: boolean
 }
 
 /** The selected node plus every node directly connected by one edge. */
@@ -78,6 +79,13 @@ export function filterGraph(
 
   if (!filters.showSilent) {
     edges = edges.filter((edge) => edge.db !== null)
+  }
+
+  if (!filters.showMuted) {
+    const muted = new Set(
+      nodes.filter((node) => node.muted).map((node) => node.id),
+    )
+    edges = edges.filter((edge) => !muted.has(edge.from))
   }
 
   const sections = new Set(filters.sections)

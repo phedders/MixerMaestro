@@ -3,7 +3,11 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocket, WebSocketServer } from 'ws'
-import { buildGraph, withoutSilentRoutes } from '../shared/graph.ts'
+import {
+  buildGraph,
+  withoutMutedRoutes,
+  withoutSilentRoutes,
+} from '../shared/graph.ts'
 import { graphToDot } from '../shared/dot.ts'
 import type {
   BridgeStatus,
@@ -341,10 +345,13 @@ function requestListener(req: IncomingMessage, res: ServerResponse) {
   if (url.pathname === '/api/graph.dot') {
     const graph = bridge.getGraph()
     if (!graph) return sendJson(res, { error: 'No snapshot yet' }, 404)
-    const visible =
+    let visible =
       url.searchParams.get('silent') === '1'
         ? graph
         : withoutSilentRoutes(graph)
+    if (url.searchParams.get('muted') !== '1') {
+      visible = withoutMutedRoutes(visible)
+    }
     res.writeHead(200, {
       'content-type': MIME['.dot'],
       'content-disposition': 'attachment; filename="x32-flows.dot"',

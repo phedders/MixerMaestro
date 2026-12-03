@@ -59,6 +59,7 @@ function App() {
   const [chainId, setChainId] = useState<string | null>(null)
   const [showValues, setShowValues] = useState(true)
   const [showSilent, setShowSilent] = useState(false)
+  const [showMuted, setShowMuted] = useState(false)
   const [dcaLayer, setDcaLayer] = useState(false)
   const [zen, setZen] = useState(false)
   const [activeDcaId, setActiveDcaId] = useState<number | null>(null)
@@ -105,8 +106,17 @@ function App() {
       focusId: activeFocusId,
       chainId: activeChainId,
       showSilent,
+      showMuted,
     })
-  }, [namedGraph, sections, kinds, activeFocusId, activeChainId, showSilent])
+  }, [
+    namedGraph,
+    sections,
+    kinds,
+    activeFocusId,
+    activeChainId,
+    showSilent,
+    showMuted,
+  ])
 
   const activeSelectedId =
     namedGraph &&
@@ -147,6 +157,7 @@ function App() {
     setChainId(null)
     setShowValues(true)
     setShowSilent(false)
+    setShowMuted(false)
     setDcaLayer(false)
     setActiveDcaId(null)
   }
@@ -442,6 +453,8 @@ function App() {
               onToggleValues={() => setShowValues((value) => !value)}
               showSilent={showSilent}
               onToggleSilent={() => setShowSilent((value) => !value)}
+              showMuted={showMuted}
+              onToggleMuted={() => setShowMuted((value) => !value)}
               dcaLayer={dcaLayer}
               onToggleDcaLayer={() => {
                 setDcaLayer((value) => !value)
@@ -579,7 +592,8 @@ function App() {
           ·{' '}
           {showSilent
             ? 'silent routes at -∞ shown'
-            : 'silent routes at -∞ hidden'}
+            : 'silent routes at -∞ hidden'}{' '}
+          · {showMuted ? 'muted routes shown' : 'muted routes hidden'}
         </span>
         {namedGraph ? (
           <span className="mono">

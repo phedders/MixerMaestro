@@ -199,8 +199,11 @@ The UI shows the current source as **demo**, **live** or **file**.
 - **-∞ is optional.** Routed connections whose level is 0.0 (-∞) stay in the
   snapshot but are hidden by default. Turn on **Show silent routes** to draw them
   with a dashed line and an `-∞ dB` label. Sends that are switched off are not
-  routes and never become edges. Muted strips stay visible because mute is
-  reversible.
+  routes and never become edges.
+- **Muted routes are optional.** Routes *leaving* a muted strip are hidden by
+  default. Turn on **Show muted routes** to include them. Incoming feeds stay
+  visible either way, so a muted channel or bus is still on the diagram with its
+  MUTED badge; only its downstream paths are cut.
 - **Insert** edges are dashed and point at the FX slot; the effect's return path
   is not drawn a second time.
 - **DCA layer** overlays each strip's DCA memberships as coloured dots and can
@@ -226,8 +229,9 @@ Assumptions worth knowing:
   not dim anything until you pick a node yourself.
 - Toggle whole sections and flow types off to reduce noise.
 - **Show values** switches dB labels on edges and nodes.
-- **Show silent routes** includes levels at -∞ (off by default). The footer and
-  the pipe counts always reflect the current choice.
+- **Show silent routes** includes levels at -∞ (off by default).
+- **Show muted routes** includes routes leaving muted strips (off by default).
+  The footer and the pipe counts always reflect both choices.
 - **DCA affects** enables the DCA overlay and legend.
 - Double-click a node (or press **Zoom in**) to focus on it and its direct
   neighbours.
@@ -250,6 +254,7 @@ Assumptions worth knowing:
   curl http://localhost:8090/api/graph.dot > x32-flows.dot
   curl 'http://localhost:8090/api/graph.dot?values=0' > x32-flows-no-values.dot
   curl 'http://localhost:8090/api/graph.dot?silent=1' > x32-flows-silent.dot
+  curl 'http://localhost:8090/api/graph.dot?muted=1' > x32-flows-muted.dot
   curl http://localhost:8090/api/graph > x32-flows.json
   curl http://localhost:8090/api/snapshot > console-snapshot.json
   curl --data-binary @show.scn 'http://localhost:8090/api/import?name=show.scn'
@@ -260,8 +265,9 @@ dot -Tsvg x32-flows.dot -o x32-flows.svg
 ```
 
 DOT uses a light palette for print; the in-app SVG uses the dark UI theme.
-`/api/graph.dot` hides -∞ routes by default; add `silent=1` to include them.
-The JSON graph endpoint keeps every edge and the UI decides what to show.
+`/api/graph.dot` hides -∞ and muted routes by default; add `silent=1` and/or
+`muted=1` to include them. The JSON graph endpoint keeps every edge and the UI
+decides what to show.
 
 ## Scripts
 
@@ -270,7 +276,7 @@ The JSON graph endpoint keeps every edge and the UI decides what to show.
 | `npm run dev` | Bridge + Vite with hot reload |
 | `npm run build` | Type-check all projects and build `dist/` |
 | `npm start` | Bridge only; serves `dist/` if present |
-| `npm test` | OSC, level, scene, I/O naming, linking, chain filtering and graph tests (43 tests) |
+| `npm test` | OSC, level, scene, I/O naming, linking, routing filters and graph tests (44 tests) |
 | `npm run lint` | Oxlint |
 | `npm run dev:web` / `npm run dev:bridge` | Run one side only |
 

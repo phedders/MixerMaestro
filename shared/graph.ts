@@ -391,3 +391,30 @@ export function withoutSilentRoutes(graph: FlowGraph): FlowGraph {
       .filter((dca) => dca.members.length > 0),
   }
 }
+
+/** Remove routes leaving a muted strip and prune nodes left without a route. */
+export function withoutMutedRoutes(graph: FlowGraph): FlowGraph {
+  const muted = new Set(
+    graph.nodes.filter((node) => node.muted).map((node) => node.id),
+  )
+  const edges = graph.edges.filter((edge) => !muted.has(edge.from))
+  const connected = new Set<string>()
+  for (const edge of edges) {
+    connected.add(edge.from)
+    connected.add(edge.to)
+  }
+
+  return {
+    ...graph,
+    edges,
+    nodes: graph.nodes.filter(
+      (node) => connected.has(node.id) || node.section === 'main',
+    ),
+    dcas: graph.dcas
+      .map((dca) => ({
+        ...dca,
+        members: dca.members.filter((id) => connected.has(id)),
+      }))
+      .filter((dca) => dca.members.length > 0),
+  }
+}
