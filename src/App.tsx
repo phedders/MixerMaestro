@@ -459,7 +459,10 @@ function App() {
                     <button
                       type="button"
                       className="link-button"
-                      onClick={() => setFocusId(null)}
+                      onClick={() => {
+                        setFocusId(null)
+                        setChainId(null)
+                      }}
                     >
                       All systems
                     </button>
