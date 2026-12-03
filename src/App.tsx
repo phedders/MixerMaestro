@@ -249,6 +249,11 @@ function App() {
   }
 
   const connected = status.mode === 'live' && status.state === 'ready'
+  const demoActive =
+    status.mode === 'demo' &&
+    (status.state === 'ready' ||
+      status.state === 'connecting' ||
+      status.state === 'downloading')
 
   async function importFile(file: File, scene?: string) {
     setImporting(true)
@@ -446,13 +451,17 @@ function App() {
               Disconnect
             </button>
           ) : (
-            <button type="submit" className="primary-button">
+            <button
+              type="submit"
+              className={demoActive ? 'ghost-button' : 'primary-button'}
+            >
               Connect
             </button>
           )}
           <button
             type="button"
-            className="ghost-button"
+            className={demoActive ? 'primary-button' : 'ghost-button'}
+            aria-pressed={demoActive}
             onClick={loadDemo}
           >
             Demo

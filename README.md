@@ -32,7 +32,9 @@ The app starts **blank**. From the welcome screen you can:
 
 - **Run Demo** to load the built-in offline desk,
 - **Scan network** to find consoles on the local networks,
-- enter a desk IP and press **Connect**, or
+- enter a desk IP and press **Connect** (Connect is the solid button until a
+  source is active; while Demo is running, the **Demo** button takes the solid
+  active style instead), or
 - **Open scene** to read a saved `.scn` / backup file.
 
 If `X32_HOST` is set, the first browser client auto-connects to that desk instead

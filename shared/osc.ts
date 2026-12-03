@@ -13,6 +13,12 @@ export type OscArgument = string | number | Uint8Array
 export interface OscMessage {
   address: string
   args: OscArgument[]
+  /**
+   * OSC type tags (without the leading comma). Decoded messages include this
+   * so callers can tell an int32 1 from a float32 1.0, which matters when a
+   * message is stored and replayed to another client.
+   */
+  types?: string
 }
 
 const encoder = new TextEncoder()
@@ -45,17 +51,49 @@ function writeCString(
   return offset + align4(bytes.length + 1)
 }
 
+function resolveTypes(message: OscMessage): string {
+  if (message.types === undefined) {
+    return message.args.map(encodeTag).join('')
+  }
+  if (message.types.length !== message.args.length) {
+    throw new Error(
+      `OSC type string has ${message.types.length} tags for ${message.args.length} arguments`,
+    )
+  }
+  for (const type of message.types) {
+    if (type !== 'i' && type !== 'f' && type !== 's' && type !== 'b') {
+      throw new Error(`Unsupported OSC type tag: ${type}`)
+    }
+  }
+  return message.types
+}
+
 export function encodeMessage(message: OscMessage): Uint8Array {
   if (!message.address.startsWith('/')) {
     throw new Error(`OSC address must start with "/": ${message.address}`)
   }
 
-  const tags = message.args.map(encodeTag).join('')
+  const tags = resolveTypes(message)
   let size = stringSize(message.address) + stringSize(`,${tags}`)
-  for (const arg of message.args) {
-    if (typeof arg === 'string') size += stringSize(arg)
-    else if (arg instanceof Uint8Array) size += 4 + align4(arg.length)
-    else size += 4
+  for (let index = 0; index < message.args.length; index += 1) {
+    const arg = message.args[index]
+    const type = tags[index]
+    if (type === 's') {
+      if (typeof arg !== 'string') {
+        throw new Error(`OSC argument ${index} is tagged as a string`)
+      }
+      size += stringSize(arg)
+    } else if (type === 'b') {
+      if (!(arg instanceof Uint8Array)) {
+        throw new Error(`OSC argument ${index} is tagged as a blob`)
+      }
+      size += 4 + align4(arg.length)
+    } else {
+      if (typeof arg !== 'number' || !Number.isFinite(arg)) {
+        throw new Error(`OSC argument ${index} is tagged as a number`)
+      }
+      size += 4
+    }
   }
 
   const buffer = new Uint8Array(size)
@@ -64,21 +102,30 @@ export function encodeMessage(message: OscMessage): Uint8Array {
   let offset = writeCString(buffer, 0, message.address, view)
   offset = writeCString(buffer, offset, `,${tags}`, view)
 
-  for (const arg of message.args) {
-    if (typeof arg === 'string') {
-      offset = writeCString(buffer, offset, arg, view)
-    } else if (arg instanceof Uint8Array) {
-      view.setInt32(offset, arg.length, false)
-      buffer.set(arg, offset + 4)
-      offset += 4 + align4(arg.length)
-    } else if (Number.isInteger(arg)) {
-      if (arg < -2147483648 || arg > 2147483647) {
-        throw new Error(`int32 argument out of range: ${arg}`)
+  for (let index = 0; index < message.args.length; index += 1) {
+    const arg = message.args[index]
+    const type = tags[index]
+
+    if (type === 's') {
+      offset = writeCString(buffer, offset, arg as string, view)
+    } else if (type === 'b') {
+      const blob = arg as Uint8Array
+      view.setInt32(offset, blob.length, false)
+      buffer.set(blob, offset + 4)
+      offset += 4 + align4(blob.length)
+    } else if (type === 'i') {
+      const value = arg as number
+      if (
+        !Number.isInteger(value) ||
+        value < -2147483648 ||
+        value > 2147483647
+      ) {
+        throw new Error(`int32 argument out of range: ${value}`)
       }
-      view.setInt32(offset, arg, false)
+      view.setInt32(offset, value, false)
       offset += 4
     } else {
-      view.setFloat32(offset, arg, false)
+      view.setFloat32(offset, arg as number, false)
       offset += 4
     }
   }
@@ -110,9 +157,10 @@ export function decodeMessage(data: Uint8Array): OscMessage {
   }
 
   const args: OscArgument[] = []
+  const types = tag.value.slice(1)
   let offset = tag.next
 
-  for (const type of tag.value.slice(1)) {
+  for (const type of types) {
     if (type === 'i') {
       args.push(view.getInt32(offset, false))
       offset += 4
@@ -132,7 +180,7 @@ export function decodeMessage(data: Uint8Array): OscMessage {
     }
   }
 
-  return { address: address.value, args }
+  return { address: address.value, args, types }
 }
 
 function isBundle(data: Uint8Array): boolean {
