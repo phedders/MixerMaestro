@@ -56,6 +56,7 @@ function App() {
   const [kinds, setKinds] = useState<EdgeKind[]>(EDGE_KINDS)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [focusId, setFocusId] = useState<string | null>(null)
+  const [chainId, setChainId] = useState<string | null>(null)
   const [showValues, setShowValues] = useState(true)
   const [dcaLayer, setDcaLayer] = useState(false)
   const [zen, setZen] = useState(false)
@@ -84,6 +85,10 @@ function App() {
     namedGraph && focusId && namedGraph.nodes.some((node) => node.id === focusId)
       ? focusId
       : null
+  const activeChainId =
+    namedGraph && chainId && namedGraph.nodes.some((node) => node.id === chainId)
+      ? chainId
+      : null
   const activeDca =
     namedGraph &&
     activeDcaId &&
@@ -97,8 +102,9 @@ function App() {
       sections,
       kinds,
       focusId: activeFocusId,
+      chainId: activeChainId,
     })
-  }, [namedGraph, sections, kinds, activeFocusId])
+  }, [namedGraph, sections, kinds, activeFocusId, activeChainId])
 
   const activeSelectedId =
     namedGraph &&
@@ -113,6 +119,8 @@ function App() {
     namedGraph?.nodes.find((node) => node.id === activeSelectedId) ?? null
   const focusNode =
     namedGraph?.nodes.find((node) => node.id === activeFocusId) ?? null
+  const chainNode =
+    namedGraph?.nodes.find((node) => node.id === activeChainId) ?? null
 
   function toggleSection(section: Section) {
     setSections((current) =>
@@ -134,6 +142,7 @@ function App() {
     setSections(SECTIONS)
     setKinds(EDGE_KINDS)
     setFocusId(null)
+    setChainId(null)
     setShowValues(true)
     setDcaLayer(false)
     setActiveDcaId(null)
@@ -182,6 +191,7 @@ function App() {
       pendingFile.current = null
       setSceneChoices(null)
       setFocusId(null)
+      setChainId(null)
       setSelectedId(null)
     } catch (error) {
       setImportError(
@@ -453,7 +463,21 @@ function App() {
                     >
                       All systems
                     </button>
-                    {focusNode ? (
+                    {chainNode ? (
+                      <>
+                        <span className="crumbs-sep">›</span>
+                        <span className="chain-crumb">
+                          Chain: {chainNode.label}
+                        </span>
+                        <button
+                          type="button"
+                          className="canvas-expand"
+                          onClick={() => setChainId(null)}
+                        >
+                          Clear
+                        </button>
+                      </>
+                    ) : focusNode ? (
                       <>
                         <span className="crumbs-sep">›</span>
                         <span>{focusNode.label}</span>
@@ -489,6 +513,7 @@ function App() {
                 onSelect={setSelectedId}
                 onFocus={(id) => {
                   setFocusId(id)
+                  setChainId(null)
                   setSelectedId(id)
                 }}
                 showValues={showValues}
@@ -513,10 +538,21 @@ function App() {
               graph={namedGraph}
               node={selectedNode}
               focusId={activeFocusId}
+              chainId={activeChainId}
               onSelect={setSelectedId}
               onFocus={(id) => {
                 setFocusId(id)
-                if (id) setSelectedId(id)
+                if (id) {
+                  setChainId(null)
+                  setSelectedId(id)
+                }
+              }}
+              onChain={(id) => {
+                setChainId(id)
+                if (id) {
+                  setFocusId(null)
+                  setSelectedId(id)
+                }
               }}
             />
           ) : null}

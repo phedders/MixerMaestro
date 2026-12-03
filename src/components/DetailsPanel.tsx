@@ -6,8 +6,10 @@ interface DetailsPanelProps {
   graph: FlowGraph
   node: FlowNode | null
   focusId: string | null
+  chainId: string | null
   onSelect: (id: string) => void
   onFocus: (id: string | null) => void
+  onChain: (id: string | null) => void
 }
 
 function edgeName(edge: FlowEdge): string {
@@ -19,8 +21,10 @@ export function DetailsPanel({
   graph,
   node,
   focusId,
+  chainId,
   onSelect,
   onFocus,
+  onChain,
 }: DetailsPanelProps) {
   const incoming = node
     ? graph.edges.filter((edge) => edge.to === node.id)
@@ -167,6 +171,24 @@ export function DetailsPanel({
               </div>
             ) : null}
 
+            <div className="inspector-actions">
+              <button
+                type="button"
+                className="ghost-button"
+                title="Show only the input → output chain through this object"
+                onClick={() => onChain(chainId === node.id ? null : node.id)}
+              >
+                {chainId === node.id ? 'Clear chain filter' : 'Filter chain'}
+              </button>
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => onFocus(focusId === node.id ? null : node.id)}
+              >
+                {focusId === node.id ? 'Leave system focus' : 'Zoom in'}
+              </button>
+            </div>
+
             {node.address ? (
               <div className="address-row">
                 <span className="field-label">OSC</span>
@@ -226,13 +248,23 @@ export function DetailsPanel({
               )}
             </div>
 
-            <button
-              type="button"
-              className="primary-button full"
-              onClick={() => onFocus(focusId === node.id ? null : node.id)}
-            >
-              {focusId === node.id ? 'Leave system focus' : 'Zoom into system'}
-            </button>
+            <div className="inspector-actions">
+              <button
+                type="button"
+                className="ghost-button"
+                title="Show only the input → output chain through this object"
+                onClick={() => onChain(chainId === node.id ? null : node.id)}
+              >
+                {chainId === node.id ? 'Clear chain filter' : 'Filter chain'}
+              </button>
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => onFocus(focusId === node.id ? null : node.id)}
+              >
+                {focusId === node.id ? 'Leave system focus' : 'Zoom in'}
+              </button>
+            </div>
           </>
         ) : (
           <p className="muted-note">

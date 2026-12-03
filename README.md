@@ -219,8 +219,13 @@ Assumptions worth knowing:
 - Toggle whole sections and flow types off to reduce noise.
 - **Show values** switches dB labels on edges and nodes.
 - **DCA affects** enables the DCA overlay and legend.
-- Double-click a node (or press **Zoom into system**) to focus on it and its
-  direct neighbours; the breadcrumb returns to **All systems**.
+- Double-click a node (or press **Zoom in**) to focus on it and its direct
+  neighbours.
+- Press **Filter chain** on a selected node to keep only the full signal chain
+  through it: everything upstream that feeds it (back to the inputs) and
+  everything downstream that it affects (through buses, matrices and main to the
+  outputs). The breadcrumb shows the active chain and a **Clear** button restores
+  the whole diagram. Chain and neighbourhood focus are separate modes.
 - Mouse wheel zooms, drag pans, **Fit** re-frames the current graph.
 - **Expand** hides the side panels and gives the diagram the full window width,
   which matters for a complete 32-channel show.
@@ -252,7 +257,7 @@ DOT uses a light palette for print; the in-app SVG uses the dark UI theme.
 | `npm run dev` | Bridge + Vite with hot reload |
 | `npm run build` | Type-check all projects and build `dist/` |
 | `npm start` | Bridge only; serves `dist/` if present |
-| `npm test` | OSC, level, scene, I/O naming, download and graph tests (37 tests) |
+| `npm test` | OSC, level, scene, I/O naming, chain filtering and graph tests (42 tests) |
 | `npm run lint` | Oxlint |
 | `npm run dev:web` / `npm run dev:bridge` | Run one side only |
 

@@ -185,6 +185,18 @@
   filter: brightness(1.07);
 }
 
+.inspector-actions {
+  display: flex;
+  gap: 7px;
+  margin-top: 14px;
+}
+
+.inspector-actions button {
+  flex: 1;
+  padding: 7px 8px;
+  font-size: 11px;
+}
+
 .primary-button.full {
   width: 100%;
   padding: 8px;

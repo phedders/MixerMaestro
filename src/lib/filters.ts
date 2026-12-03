@@ -4,6 +4,41 @@ export interface Filters {
   sections: Section[]
   kinds: EdgeKind[]
   focusId: string | null
+  chainId: string | null
+}
+
+/**
+ * All strips on any path through `root`: everything upstream that feeds it
+ * plus everything downstream that it affects.
+ */
+export function chainNodeIds(edges: FlowEdge[], root: string): Set<string> {
+  const forward = new Map<string, string[]>()
+  const backward = new Map<string, string[]>()
+
+  for (const edge of edges) {
+    forward.set(edge.from, [...(forward.get(edge.from) ?? []), edge.to])
+    backward.set(edge.to, [...(backward.get(edge.to) ?? []), edge.from])
+  }
+
+  const walk = (adjacency: Map<string, string[]>): Set<string> => {
+    const seen = new Set<string>([root])
+    const stack = [root]
+    while (stack.length > 0) {
+      const current = stack.pop()
+      if (!current) continue
+      for (const next of adjacency.get(current) ?? []) {
+        if (!seen.has(next)) {
+          seen.add(next)
+          stack.push(next)
+        }
+      }
+    }
+    return seen
+  }
+
+  const downstream = walk(forward)
+  const upstream = walk(backward)
+  return new Set([...downstream, ...upstream])
 }
 
 export function filterGraph(
@@ -13,7 +48,13 @@ export function filterGraph(
   let nodes = graph.nodes
   let edges = graph.edges
 
-  if (filters.focusId) {
+  if (filters.chainId) {
+    const chain = chainNodeIds(edges, filters.chainId)
+    nodes = nodes.filter((node) => chain.has(node.id))
+    edges = edges.filter(
+      (edge) => chain.has(edge.from) && chain.has(edge.to),
+    )
+  } else if (filters.focusId) {
     const focus = filters.focusId
     const ids = new Set([focus])
     for (const edge of edges) {
@@ -40,7 +81,10 @@ export function filterGraph(
   }
 
   nodes = nodes.filter(
-    (node) => connected.has(node.id) || node.id === filters.focusId,
+    (node) =>
+      connected.has(node.id) ||
+      node.id === filters.focusId ||
+      node.id === filters.chainId,
   )
 
   return { nodes, edges }
