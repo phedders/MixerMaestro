@@ -31,8 +31,10 @@ config and the optional surface/data files. Verified locally with Bun 1.4.5:
   compiled binary,
 - embedded `/assets/...` files are served without `dist/`,
 - all 98 tests pass under `bun test`,
-- Linux x64, Windows x64 and macOS arm64 targets compile,
-- the combined image and `.deb`/`.rpm` packages build.
+- Linux x64/arm64, Windows x64 and macOS x64/arm64 targets compile,
+- the combined image builds with Docker and Podman and serves both apps,
+- the combined `.deb` and `.rpm` install and run both apps,
+- portable tar.gz/zip archives build for Linux, Windows and macOS.
 
 For a deliberately Proxy-only artifact:
 
@@ -72,7 +74,8 @@ docker run --rm --network host \
 # Mixer   http://host:8091/
 ```
 
-`compose.yaml` is a demo-first example.
+`compose.yaml` is a demo-first example. Podman works with the same Dockerfile;
+use `podman build --format docker` if you want the healthcheck metadata preserved.
 
 **Networking:** host networking is strongly recommended. RTP-MIDI uses mDNS and
 per-session UDP ports (typically 5004–5100). With bridge networking you must
