@@ -37,15 +37,24 @@ function App() {
   const [focusId, setFocusId] = useState<string | null>(null)
   const [showValues, setShowValues] = useState(true)
   const [dcaLayer, setDcaLayer] = useState(false)
-  const [activeDca, setActiveDca] = useState<number | null>(null)
+  const [activeDcaId, setActiveDcaId] = useState<number | null>(null)
   const [host, setHost] = useState(() => {
     return window.localStorage.getItem('x32-host') ?? '192.168.1.100'
   })
 
+  const activeFocusId =
+    graph && focusId && graph.nodes.some((node) => node.id === focusId)
+      ? focusId
+      : null
+  const activeDca =
+    graph && activeDcaId && graph.dcas.some((dca) => dca.id === activeDcaId)
+      ? activeDcaId
+      : null
+
   const visible = useMemo(() => {
     if (!graph) return { nodes: [], edges: [] }
-    return filterGraph(graph, { sections, kinds, focusId })
-  }, [graph, sections, kinds, focusId])
+    return filterGraph(graph, { sections, kinds, focusId: activeFocusId })
+  }, [graph, sections, kinds, activeFocusId])
 
   const activeSelectedId =
     graph && selectedId && graph.nodes.some((node) => node.id === selectedId)
@@ -56,7 +65,7 @@ function App() {
 
   const selectedNode =
     graph?.nodes.find((node) => node.id === activeSelectedId) ?? null
-  const focusNode = graph?.nodes.find((node) => node.id === focusId) ?? null
+  const focusNode = graph?.nodes.find((node) => node.id === activeFocusId) ?? null
 
   function toggleSection(section: Section) {
     setSections((current) =>
@@ -80,7 +89,7 @@ function App() {
     setFocusId(null)
     setShowValues(true)
     setDcaLayer(false)
-    setActiveDca(null)
+    setActiveDcaId(null)
   }
 
   function connectLive() {
@@ -236,10 +245,10 @@ function App() {
             dcaLayer={dcaLayer}
             onToggleDcaLayer={() => {
               setDcaLayer((value) => !value)
-              setActiveDca(null)
+              setActiveDcaId(null)
             }}
             activeDca={activeDca}
-            onSelectDca={setActiveDca}
+            onSelectDca={setActiveDcaId}
             onReset={resetFilters}
           />
         ) : null}
@@ -305,7 +314,7 @@ function App() {
           <DetailsPanel
             graph={graph}
             node={selectedNode}
-            focusId={focusId}
+            focusId={activeFocusId}
             onSelect={setSelectedId}
             onFocus={(id) => {
               setFocusId(id)
