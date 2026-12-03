@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 import { graphToDot } from '../shared/dot.ts'
-import type { EdgeKind, Section } from '../shared/types.ts'
+import type {
+  DiscoveredConsole,
+  EdgeKind,
+  ScanResult,
+  Section,
+} from '../shared/types.ts'
 import { DetailsPanel } from './components/DetailsPanel.tsx'
 import { FilterPanel } from './components/FilterPanel.tsx'
 import { FlowGraphView, type FlowGraphHandle } from './components/FlowGraph.tsx'
@@ -73,6 +78,9 @@ function App() {
   const [selectedScene, setSelectedScene] = useState('')
   const [importing, setImporting] = useState(false)
   const [importError, setImportError] = useState<string | null>(null)
+  const [scanning, setScanning] = useState(false)
+  const [scanResult, setScanResult] = useState<ScanResult | null>(null)
+  const [scanError, setScanError] = useState<string | null>(null)
 
   useEffect(() => {
     window.localStorage.setItem('x32-io-names', JSON.stringify(ioConfig))
@@ -162,13 +170,41 @@ function App() {
     setActiveDcaId(null)
   }
 
-  function connectLive() {
-    const value = host.trim()
+  function connectLive(target?: string) {
+    const value = (target ?? host).trim()
     if (!value) return
+    setHost(value)
     window.localStorage.setItem('x32-host', value)
     setImportError(null)
+    setScanError(null)
     cancelImport()
     send({ type: 'connect', mode: 'live', host: value })
+  }
+
+  async function scanNetwork() {
+    setScanning(true)
+    setScanError(null)
+    setScanResult(null)
+
+    try {
+      const response = await fetch('/api/scan')
+      const data = (await response.json()) as ScanResult & { error?: string }
+      if (!response.ok || data.error) {
+        throw new Error(data.error ?? `Scan failed (${response.status})`)
+      }
+      setScanResult(data)
+    } catch (error) {
+      setScanError(
+        error instanceof Error ? error.message : 'Could not scan the network',
+      )
+    } finally {
+      setScanning(false)
+    }
+  }
+
+  function connectDiscovered(console: DiscoveredConsole) {
+    setScanResult(null)
+    connectLive(console.host)
   }
 
   async function importFile(file: File, scene?: string) {
@@ -378,6 +414,15 @@ function App() {
           >
             {importing ? 'Reading…' : 'Open scene'}
           </button>
+          <button
+            type="button"
+            className="ghost-button"
+            onClick={() => void scanNetwork()}
+            disabled={scanning}
+            title="Broadcast /xinfo on every local network"
+          >
+            {scanning ? 'Scanning…' : 'Scan'}
+          </button>
           <input
             ref={fileInputRef}
             type="file"
@@ -391,6 +436,68 @@ function App() {
           />
         </form>
       </section>
+
+      {scanResult || scanError ? (
+        <section className="scan-panel" aria-label="Network scan results">
+          <div className="scan-head">
+            <div>
+              <strong>
+                {scanError
+                  ? 'Network scan failed'
+                  : `${scanResult?.consoles.length ?? 0} console${
+                      scanResult?.consoles.length === 1 ? '' : 's'
+                    } found`}
+              </strong>
+              <span>
+                {scanError
+                  ? scanError
+                  : `Scanned ${
+                      scanResult && scanResult.networks.length > 0
+                        ? scanResult.networks.join(', ')
+                        : 'the local broadcast domain'
+                    }`}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="ghost-button"
+              onClick={() => {
+                setScanResult(null)
+                setScanError(null)
+              }}
+            >
+              Dismiss
+            </button>
+          </div>
+
+          {scanResult && scanResult.consoles.length > 0 ? (
+            <ul className="scan-list">
+              {scanResult.consoles.map((console) => (
+                <li key={`${console.host}-${console.name}`}>
+                  <button
+                    type="button"
+                    className="scan-row"
+                    onClick={() => connectDiscovered(console)}
+                  >
+                    <span className="scan-name">{console.name}</span>
+                    <span className="scan-model">
+                      {console.model}
+                      {console.firmware ? ` · fw ${console.firmware}` : ''}
+                    </span>
+                    <code className="scan-host">{console.host}</code>
+                    <span className="scan-action">Connect</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : !scanError ? (
+            <p className="scan-empty">
+              No consoles answered. Check that the desk is on the same network
+              and reachable on UDP 10023.
+            </p>
+          ) : null}
+        </section>
+      ) : null}
 
       {sceneChoices ? (
         <section className="scene-picker">

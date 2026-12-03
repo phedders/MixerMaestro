@@ -1646,3 +1646,119 @@ button:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- network scan ---------- */
+
+.scan-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 11px 14px;
+  border-radius: 11px;
+  border: 1px solid rgba(155, 219, 77, 0.28);
+  background: rgba(155, 219, 77, 0.05);
+}
+
+.scan-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.scan-head strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.scan-head span {
+  display: block;
+  color: var(--text-dim);
+  font-size: 10.5px;
+  margin-top: 1px;
+}
+
+.scan-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.scan-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(120px, 1.2fr) minmax(90px, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.22);
+  text-align: left;
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+.scan-row:hover {
+  border-color: var(--accent-border);
+  background: var(--accent-dim);
+}
+
+.scan-name {
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scan-model {
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scan-host {
+  color: var(--text);
+  font-size: 10.5px;
+}
+
+.scan-action {
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.scan-empty {
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+@media (max-width: 700px) {
+  .scan-row {
+    grid-template-columns: 1fr auto;
+    gap: 4px 10px;
+  }
+
+  .scan-model {
+    grid-column: 1;
+  }
+
+  .scan-host {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: right;
+  }
+
+  .scan-action {
+    grid-column: 2;
+    text-align: right;
+  }
+}

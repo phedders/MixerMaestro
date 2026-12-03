@@ -19,6 +19,7 @@ import type {
   Snapshot,
 } from '../shared/types.ts'
 import { demoSnapshot } from './demo.ts'
+import { scanConsoles } from './x32/discover.ts'
 import { isZip, parseScene, scenesInZip } from './x32/scene.ts'
 import { X32Client } from './x32/client.ts'
 import { parseSnapshot } from './x32/parse.ts'
@@ -331,6 +332,22 @@ function requestListener(req: IncomingMessage, res: ServerResponse) {
     const snapshot = bridge.getSnapshot()
     if (!snapshot) return sendJson(res, { error: 'No snapshot yet' }, 404)
     return sendJson(res, snapshot)
+  }
+
+  if (url.pathname === '/api/scan') {
+    void scanConsoles()
+      .then((result) => sendJson(res, result))
+      .catch((error) =>
+        sendJson(
+          res,
+          {
+            error:
+              error instanceof Error ? error.message : 'Network scan failed',
+          },
+          500,
+        ),
+      )
+    return
   }
 
   if (url.pathname === '/api/import') {

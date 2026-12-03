@@ -220,3 +220,15 @@ export type ServerMessage =
   | { type: 'progress'; done: number; total: number }
   | { type: 'snapshot'; graph: FlowGraph }
   | { type: 'error'; message: string }
+
+export interface DiscoveredConsole {
+  host: string
+  name: string
+  model: string
+  firmware: string
+}
+
+export interface ScanResult {
+  consoles: DiscoveredConsole[]
+  networks: string[]
+}

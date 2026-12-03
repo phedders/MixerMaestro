@@ -32,13 +32,43 @@ works offline. **Open scene** reads a saved console file instead.
 
 1. Put the X32 and this machine on the same network.
 2. Make sure UDP `10023` reaches the console.
-3. Either set the host before starting:
+3. Press **Scan** to broadcast `/xinfo` across every local IPv4 network and list
+   the consoles that answer. Click a result to connect.
+4. Or skip the scan and either set the host before starting:
 
    ```bash
    X32_HOST=192.168.1.100 npm run dev
    ```
 
    or enter the IP in the app and press **Connect**.
+
+### Scanning for consoles
+
+**Scan** enumerates every non-loopback IPv4 interface on the bridge machine,
+sends `/xinfo` to each interface broadcast address (plus `255.255.255.255`) on
+UDP `10023`, and collects replies for about 2.5 seconds. The result lists console
+name, model, firmware and IP; clicking one fills the target and connects. Virtual
+interfaces (Docker, VPN, etc.) are included — the panel shows exactly which
+subnets were scanned.
+
+The same scan is available over HTTP:
+
+```bash
+curl http://localhost:8090/api/scan
+```
+
+```json
+{
+  "consoles": [
+    { "host": "10.88.8.160", "name": "X32RACK-02-EA-B8", "model": "X32RACK", "firmware": "4.13" }
+  ],
+  "networks": ["10.88.8.0/24"]
+}
+```
+
+Discovery uses broadcast, so a console must be on a reachable broadcast domain
+or route; a desk behind a router that drops directed broadcasts will not answer.
+Scanning never changes console state.
 
 Environment variables:
 
@@ -276,7 +306,7 @@ decides what to show.
 | `npm run dev` | Bridge + Vite with hot reload |
 | `npm run build` | Type-check all projects and build `dist/` |
 | `npm start` | Bridge only; serves `dist/` if present |
-| `npm test` | OSC, level, scene, I/O naming, linking, routing filters and graph tests (44 tests) |
+| `npm test` | OSC, discovery, level, scene, I/O naming, linking, routing filters and graph tests (47 tests) |
 | `npm run lint` | Oxlint |
 | `npm run dev:web` / `npm run dev:bridge` | Run one side only |
 
