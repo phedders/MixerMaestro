@@ -11,6 +11,7 @@ import type { PointerEvent as ReactPointerEvent, Ref } from 'react'
 import type { FlowEdge, FlowGraph, FlowNode } from '../../shared/types.ts'
 import { formatDb } from '../../shared/level.ts'
 import { linkedNodeIds } from '../lib/filters.ts'
+import { useMeterFrame } from '../lib/meterStore.ts'
 import {
   EDGE_KINDS,
   SECTION_COLORS,
@@ -52,8 +53,22 @@ interface FlowGraphProps {
   onClearSelection: () => void
   onFocus: (id: string) => void
   showValues: boolean
+  showMeters: boolean
   dcaLayer: boolean
   activeDca: number | null
+}
+
+function levelHeat(level: number): number {
+  if (!Number.isFinite(level) || level <= 0.0001) return 0
+  const db = 20 * Math.log10(level)
+  return Math.max(0, Math.min(1, (db + 54) / 54))
+}
+
+function meterColor(level: number): string {
+  const heat = levelHeat(level)
+  if (heat >= 0.82) return '#f06c9b'
+  if (heat >= 0.58) return '#f2b544'
+  return '#6fd44a'
 }
 
 function truncate(text: string, maxWidth: number, charWidth: number): string {
@@ -81,6 +96,7 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
     onClearSelection,
     onFocus,
     showValues,
+    showMeters,
     dcaLayer,
     activeDca,
   }: FlowGraphProps,
@@ -101,6 +117,41 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
   } | null>(null)
 
   const layout = useMemo(() => layoutGraph(nodes, edges), [nodes, edges])
+
+  const meterFrame = useMeterFrame(showMeters)
+
+  const meterLevels = useMemo(() => {
+    if (!showMeters || !meterFrame) return null
+
+    const levels = new Map<string, number>()
+    meterFrame.channels.forEach((value, index) =>
+      levels.set(`ch:${index + 1}`, value),
+    )
+    meterFrame.buses.forEach((value, index) =>
+      levels.set(`bus:${index + 1}`, value),
+    )
+    meterFrame.matrices.forEach((value, index) =>
+      levels.set(`mtx:${index + 1}`, value),
+    )
+    levels.set('main:st', meterFrame.mainSt)
+    levels.set('main:m', meterFrame.mainM)
+    meterFrame.outputs.forEach((value, index) =>
+      levels.set(`out:${index + 1}`, value),
+    )
+    meterFrame.fx.forEach((value, index) =>
+      levels.set(`fx:${index + 1}`, value),
+    )
+
+    // Inputs have no own meter; show the hottest channel they feed.
+    for (const edge of edges) {
+      if (edge.kind !== 'source') continue
+      const channelLevel = levels.get(edge.to) ?? 0
+      const inputLevel = levels.get(edge.from) ?? 0
+      if (channelLevel > inputLevel) levels.set(edge.from, channelLevel)
+    }
+
+    return levels
+  }, [showMeters, meterFrame, edges])
 
   const dcaById = useMemo(
     () => new Map(graph.dcas.map((dca) => [dca.id, dca])),
@@ -351,6 +402,15 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
               (linked !== null && !linkedEdge)
 
             const silent = edge.db === null
+            const meterSource = meterLevels?.get(edge.from) ?? 0
+            const meterTarget = meterLevels?.get(edge.to) ?? 0
+            const meterLevel =
+              edge.kind === 'insert' || edge.kind === 'output'
+                ? meterTarget
+                : meterSource
+            const heat = meterLevels && !silent ? levelHeat(meterLevel) : 0
+            const meterPaint =
+              heat > 0.02 ? meterColor(meterLevel) : null
             const label =
               showValues && edge.kind !== 'source'
                 ? edge.kind === 'insert'
@@ -381,9 +441,12 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
                 <path
                   d={path}
                   fill="none"
-                  stroke={EDGE_COLORS[edge.kind]}
+                  stroke={meterPaint ?? EDGE_COLORS[edge.kind]}
                   strokeWidth={
-                    0.9 + edge.level * 2.1 + (linkedEdge ? 0.7 : 0)
+                    0.9 +
+                    edge.level * 2.1 +
+                    (linkedEdge ? 0.7 : 0) +
+                    heat * 2.2
                   }
                   strokeDasharray={
                     edge.kind === 'insert' ? '6 4' : silent ? '2 3' : undefined
@@ -525,6 +588,25 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
                     MUTED
                   </text>
                 ) : null}
+
+                {showMeters && meterLevels
+                  ? (() => {
+                      const nodeLevel = meterLevels.get(node.id) ?? 0
+                      const heat = levelHeat(nodeLevel)
+                      if (heat <= 0.02) return null
+                      return (
+                        <rect
+                          x={6}
+                          y={node.height - 4}
+                          width={(node.width - 12) * heat}
+                          height={2}
+                          rx={1}
+                          fill={meterColor(nodeLevel)}
+                          opacity={dimmed ? 0.2 : 1}
+                        />
+                      )
+                    })()
+                  : null}
 
                 {node.badges.length > 0 ? (
                   <text

@@ -27,6 +27,9 @@ interface FilterPanelProps {
   onToggleValues: () => void
   showSilent: boolean
   onToggleSilent: () => void
+  showMeters: boolean
+  isLive: boolean
+  onToggleMeters: () => void
   showMuted: boolean
   onToggleMuted: () => void
   dcaLayer: boolean
@@ -46,6 +49,9 @@ export function FilterPanel({
   onToggleValues,
   showSilent,
   onToggleSilent,
+  showMeters,
+  isLive,
+  onToggleMeters,
   showMuted,
   onToggleMuted,
   dcaLayer,
@@ -134,6 +140,25 @@ export function FilterPanel({
             <small>Levels on flows and nodes</small>
           </span>
         </label>
+        <label className="switch-row">
+          <input
+            type="checkbox"
+            checked={showMeters}
+            onChange={onToggleMeters}
+            disabled={!isLive}
+          />
+          <span>
+            <strong>Live meters</strong>
+            <small>{isLive ? 'Colour flows by level' : 'Live console only'}</small>
+          </span>
+        </label>
+        {showMeters && isLive ? (
+          <div className="meter-legend" aria-hidden="true">
+            <span>-54</span>
+            <i />
+            <span>0 dB</span>
+          </div>
+        ) : null}
         <label className="switch-row">
           <input
             type="checkbox"

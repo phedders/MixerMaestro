@@ -11,9 +11,10 @@ toggle to show them. A separate
 
 ## Status
 
-V1 is a read-only snapshot tool: it never writes parameters to the desk and
-never writes a scene back to disk. Live level metering and other console
-families (Wing, X-Air) are on the roadmap.
+It is a read-only tool: it never writes parameters to the desk and never writes a
+scene back to disk. While connected it also monitors console changes and can
+colour flows with live meters. Other console families (Wing, X-Air) are on the
+roadmap.
 
 ## Quick start
 
@@ -207,6 +208,7 @@ The browser cannot open a UDP socket, so `server/` is a small bridge:
   `/xremote` keep-alive.
 - `server/x32/plan.ts` — the flat parameter list described above.
 - `server/x32/parse.ts` — raw OSC values → a typed `Snapshot`.
+- `server/x32/meters.ts` — meter blob decoder and bus/channel/output/fx mapping.
 - `server/x32/scene.ts` — `.scn` / zip backup reader. It translates positional
   scene lines into the same raw parameter map used by the live parser.
 - `server/demo.ts` — the offline demo desk.
@@ -251,6 +253,32 @@ Assumptions worth knowing:
   still appears in the **FX rack** list on the console panel.
 - Matrix inputs are the bus/main → matrix sends that the desk exposes.
 
+## Live metering and change monitoring
+
+When connected to a real desk the bridge keeps `/xremote` alive, so it receives
+console parameter pushes as well as meter data.
+
+**Change monitoring** — faders, mutes, names, colours, sends, inserts, DCA
+membership, routing and the output patch update the snapshot and graph
+automatically. Changes are debounced to about five graph rebuilds per second so
+fader moves stay smooth; selection, focus and the I/O sheet are preserved.
+
+**Live meters** — turn on **Live meters** under Layers. The bridge subscribes to
+the console's meter banks and forwards an aggregated frame at up to ~22 Hz:
+
+| Bank | Contents |
+| --- | --- |
+| `/meters/2` | 16 bus masters, 6 matrices, main L/R, mono |
+| `/meters/4` | 32 input channels, 16 local outputs |
+| `/meters/9` | FX slot send/return meters |
+
+Meter values are linear full-scale (0…1, with headroom up to 8). The UI converts
+them to a -54…0 dB heat scale: green below roughly -23 dB, amber approaching
+-11 dB, red near clipping. Flows take the colour of their source strip; insert
+and output routes use the FX/output meter. Nodes also get a small level bar.
+Meter traffic only flows to clients that enable the layer, and stops when the
+client disconnects or the source is no longer a live console.
+
 ## Filters and focus
 
 - Selecting a node highlights it and every directly linked node and edge, and
@@ -261,6 +289,7 @@ Assumptions worth knowing:
   Dragging the canvas or clicking an edge keeps the current selection.
 - Toggle whole sections and flow types off to reduce noise.
 - **Show values** switches dB labels on edges and nodes.
+- **Live meters** colours flows by live signal level (live console only).
 - **Show silent routes** includes levels at -∞ (off by default).
 - **Show muted routes** includes routes leaving muted strips (off by default).
   The footer and the pipe counts always reflect both choices.
@@ -308,7 +337,7 @@ decides what to show.
 | `npm run dev` | Bridge + Vite with hot reload |
 | `npm run build` | Type-check all projects and build `dist/` |
 | `npm start` | Bridge only; serves `dist/` if present |
-| `npm test` | OSC, discovery, level, scene, I/O naming, linking, routing filters and graph tests (47 tests) |
+| `npm test` | OSC, meters, discovery, scene, I/O naming, routing filters and graph tests (50 tests) |
 | `npm run lint` | Oxlint |
 | `npm run dev:web` / `npm run dev:bridge` | Run one side only |
 
@@ -317,8 +346,9 @@ decides what to show.
 - **Wing / other desks** — introduce a console profile (address plan + parser)
   behind the existing `Snapshot` contract. M32 already works; Wing needs its own
   profile.
-- **Live meters** — subscribe to `/meters` and colour flows by signal level.
 - **Write support** — faders, mutes and sends, with optimistic updates.
+- **Meter refinements** — peak hold, per-edge send levels (`/meters/7`) and
+  selectable ballistics.
 - **Documentation bundles** — one command that emits DOT, SVG, a README section
   and the raw snapshot for a show file.
 - **Snippets and show indexes** — merge `.snp` onto a base scene and read `.shw`

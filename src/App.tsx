@@ -49,7 +49,7 @@ function loadIoConfig(): IoConfig {
 }
 
 function App() {
-  const { status, graph, progress, error, send } = useBridge()
+  const { status, graph, progress, error, send, connectionId } = useBridge()
   const graphRef = useRef<FlowGraphHandle>(null)
 
   const [view, setView] = useState<'flow' | 'io'>(() =>
@@ -66,6 +66,7 @@ function App() {
   const [showValues, setShowValues] = useState(true)
   const [showSilent, setShowSilent] = useState(false)
   const [showMuted, setShowMuted] = useState(false)
+  const [showMeters, setShowMeters] = useState(false)
   const [dcaLayer, setDcaLayer] = useState(false)
   const [zen, setZen] = useState(false)
   const [activeDcaId, setActiveDcaId] = useState<number | null>(null)
@@ -86,6 +87,16 @@ function App() {
   useEffect(() => {
     window.localStorage.setItem('x32-io-names', JSON.stringify(ioConfig))
   }, [ioConfig])
+
+  useEffect(() => {
+    send({
+      type: 'metering',
+      enabled:
+        showMeters &&
+        status.mode === 'live' &&
+        status.state === 'ready',
+    })
+  }, [showMeters, status.mode, status.state, connectionId, send])
 
   const namedGraph = useMemo(
     () => (graph ? applyIoConfig(graph, ioConfig) : null),
@@ -178,6 +189,7 @@ function App() {
     setShowValues(true)
     setShowSilent(false)
     setShowMuted(false)
+    setShowMeters(false)
     setDcaLayer(false)
     setActiveDcaId(null)
   }
@@ -329,7 +341,9 @@ function App() {
         <div className="topbar-actions">
           <span className={`status-pill ${status.state}`}>
             <i className="dot" aria-hidden="true" />
-            {STATE_LABELS[status.state] ?? status.state}
+            {status.state === 'ready' && status.mode === 'live'
+              ? 'Live'
+              : (STATE_LABELS[status.state] ?? status.state)}
           </span>
           {view === 'flow' ? (
             <>
@@ -575,6 +589,9 @@ function App() {
               onToggleSilent={() => setShowSilent((value) => !value)}
               showMuted={showMuted}
               onToggleMuted={() => setShowMuted((value) => !value)}
+              showMeters={showMeters}
+              isLive={status.mode === 'live' && status.state === 'ready'}
+              onToggleMeters={() => setShowMeters((value) => !value)}
               dcaLayer={dcaLayer}
               onToggleDcaLayer={() => {
                 setDcaLayer((value) => !value)
@@ -660,6 +677,7 @@ function App() {
                   selectNode(id)
                 }}
                 showValues={showValues}
+                showMeters={showMeters}
                 dcaLayer={dcaLayer}
                 activeDca={activeDca}
               />

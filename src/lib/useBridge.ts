@@ -5,6 +5,7 @@ import type {
   FlowGraph,
   ServerMessage,
 } from '../../shared/types.ts'
+import { clearMeterFrame, setMeterFrame } from './meterStore.ts'
 
 interface Progress {
   done: number
@@ -20,6 +21,7 @@ export function useBridge() {
   const [graph, setGraph] = useState<FlowGraph | null>(null)
   const [progress, setProgress] = useState<Progress | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [connectionId, setConnectionId] = useState(0)
   const socketRef = useRef<WebSocket | null>(null)
 
   const send = useCallback((message: ClientMessage) => {
@@ -43,6 +45,7 @@ export function useBridge() {
       socket.onopen = () => {
         if (socketRef.current !== socket) return
         setError(null)
+        setConnectionId((value) => value + 1)
       }
 
       socket.onmessage = (event) => {
@@ -58,11 +61,20 @@ export function useBridge() {
           setStatus(message.status)
           if (message.status.state === 'ready') setProgress(null)
           if (message.status.state !== 'error') setError(null)
+          if (
+            message.status.mode !== 'live' ||
+            message.status.state !== 'ready'
+          ) {
+            clearMeterFrame()
+          }
+        } else if (message.type === 'meter') {
+          setMeterFrame(message.frame)
         } else if (message.type === 'progress') {
           setProgress({ done: message.done, total: message.total })
         } else if (message.type === 'snapshot') {
           setGraph(message.graph)
           setProgress(null)
+          if (message.graph.source !== 'live') clearMeterFrame()
         } else if (message.type === 'error') {
           setError(message.message)
         }
@@ -74,6 +86,7 @@ export function useBridge() {
 
       socket.onclose = () => {
         if (socketRef.current === socket) socketRef.current = null
+        clearMeterFrame()
         if (!closed) retry = window.setTimeout(open, 1500)
       }
     }
@@ -87,5 +100,5 @@ export function useBridge() {
     }
   }, [])
 
-  return { status, graph, progress, error, send }
+  return { status, graph, progress, error, send, connectionId }
 }

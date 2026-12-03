@@ -2,14 +2,20 @@ import dgram from 'node:dgram'
 import { decodePacket, encodeMessage } from '../../shared/osc.ts'
 import type { OscArgument } from '../../shared/osc.ts'
 import { parseIdentity, type ConsoleIdentity } from './identity.ts'
+import { decodeMeterBlob } from './meters.ts'
 
 const QUERY_TIMEOUT_MS = 900
 const CONCURRENCY = 16
 
 export class X32Client {
+  /** Called for every non-meter OSC message (queries and console pushes). */
+  onParam?: (address: string, args: OscArgument[]) => void
+
   private readonly host: string
   private readonly port: number
   private socket: dgram.Socket | null = null
+  private meterTimer: NodeJS.Timeout | null = null
+  private onMeterPacket?: (address: string, values: number[]) => void
   private pending = new Map<
     string,
     { resolve: (args: OscArgument[]) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }
@@ -34,6 +40,19 @@ export class X32Client {
         return
       }
       for (const message of messages) {
+        if (
+          message.address.startsWith('/meters/') &&
+          message.args[0] instanceof Uint8Array
+        ) {
+          this.onMeterPacket?.(
+            message.address,
+            decodeMeterBlob(message.args[0]),
+          )
+          continue
+        }
+
+        this.onParam?.(message.address, message.args)
+
         const waiter = this.pending.get(message.address)
         if (!waiter) continue
         this.pending.delete(message.address)
@@ -69,6 +88,38 @@ export class X32Client {
       `No /xinfo reply from ${this.host}:${this.port}. Check the console IP and that the network allows UDP ${this.port}.`,
       { cause: lastError },
     )
+  }
+
+  /** Subscribe to the meter banks used by the UI; the console streams for 10 s. */
+  startMeters(onPacket: (address: string, values: number[]) => void) {
+    this.onMeterPacket = onPacket
+    this.stopMeterTimer()
+
+    const subscribe = () => {
+      if (this.closed) return
+      for (const id of ['/meters/2', '/meters/4', '/meters/9']) {
+        try {
+          this.send('/meters', [id])
+        } catch {
+          // Socket closed; the bridge will restart metering on reconnect.
+        }
+      }
+    }
+
+    subscribe()
+    this.meterTimer = setInterval(subscribe, 7000)
+  }
+
+  stopMeters() {
+    this.stopMeterTimer()
+    this.onMeterPacket = undefined
+  }
+
+  private stopMeterTimer() {
+    if (this.meterTimer) {
+      clearInterval(this.meterTimer)
+      this.meterTimer = null
+    }
   }
 
   private startKeepalive() {
@@ -163,6 +214,7 @@ export class X32Client {
 
   close() {
     this.closed = true
+    this.stopMeters()
     if (this.remoteTimer) {
       clearInterval(this.remoteTimer)
       this.remoteTimer = null

@@ -73,3 +73,83 @@ test('client fails cleanly when no console answers', async () => {
     client.close()
   }
 })
+
+function meterBlob(values: number[]): Uint8Array {
+  const bytes = new Uint8Array(4 + values.length * 4)
+  const view = new DataView(bytes.buffer)
+  view.setUint32(0, values.length, true)
+  values.forEach((value, index) =>
+    view.setFloat32(4 + index * 4, value, true),
+  )
+  return bytes
+}
+
+function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) =>
+      setTimeout(() => reject(new Error(`timed out waiting for ${label}`)), 1500),
+    ),
+  ])
+}
+
+test('client forwards console pushes and meter blobs', async (t) => {
+  const socket = dgram.createSocket('udp4')
+  let remote: { port: number; address: string } | null = null
+
+  const reply = (address: string, args: Array<string | number | Uint8Array>) => {
+    if (!remote) return
+    socket.send(
+      encodeMessage({ address, args }),
+      remote.port,
+      remote.address,
+    )
+  }
+
+  socket.on('message', (data, rinfo) => {
+    remote = { port: rinfo.port, address: rinfo.address }
+    const [message] = decodePacket(new Uint8Array(data))
+    if (!message) return
+
+    if (message.address === '/xinfo') {
+      reply('/xinfo', ['127.0.0.1', 'Mock X32', 'X32', '4.06'])
+    } else if (message.address === '/meters') {
+      const values = Array.from({ length: 49 }, () => 0)
+      values[22] = 0.5
+      reply('/meters/2', [meterBlob(values)])
+    }
+  })
+
+  await new Promise<void>((resolve) => socket.bind(0, '127.0.0.1', resolve))
+  const port = (socket.address() as { port: number }).port
+
+  const client = new X32Client('127.0.0.1', port)
+  t.after(() => {
+    client.close()
+    socket.close()
+  })
+
+  await client.connect()
+
+  const pushed = withTimeout(
+    new Promise<{ address: string; args: unknown[] }>((resolve) => {
+      client.onParam = (address, args) => resolve({ address, args })
+    }),
+    'console push',
+  )
+  reply('/ch/01/mix/fader', [0.5])
+  const param = await pushed
+  assert.equal(param.address, '/ch/01/mix/fader')
+  assert.equal(Number(param.args[0]), 0.5)
+
+  const meters = withTimeout(
+    new Promise<{ address: string; values: number[] }>((resolve) => {
+      client.startMeters((address, values) => resolve({ address, values }))
+    }),
+    'meter packet',
+  )
+  const meter = await meters
+  assert.equal(meter.address, '/meters/2')
+  assert.equal(meter.values.length, 49)
+  assert.equal(meter.values[22], 0.5)
+})

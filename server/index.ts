@@ -20,6 +20,12 @@ import type {
 } from '../shared/types.ts'
 import { demoSnapshot } from './demo.ts'
 import { scanConsoles } from './x32/discover.ts'
+import type { OscArgument } from '../shared/osc.ts'
+import {
+  applyMeterPacket,
+  createMeterState,
+  meterSnapshot,
+} from './x32/meters.ts'
 import { isZip, parseScene, scenesInZip } from './x32/scene.ts'
 import { X32Client } from './x32/client.ts'
 import { parseSnapshot } from './x32/parse.ts'
@@ -65,6 +71,16 @@ class Bridge {
   private lastFile: { name: string; text: string; sceneName: string } | null = null
   private autoStarted = false
   private progressAt = 0
+  private raw: Map<string, OscArgument[]> | null = null
+  private liveConsole: ConsoleInfo | null = null
+  private liveWarnings: string[] = []
+  private relevant = new Set<string>()
+  private changeTimer: NodeJS.Timeout | null = null
+  private meterClients = new Set<WebSocket>()
+  private meterState = createMeterState()
+  private meterLastSent = 0
+  private meterFlush: NodeJS.Timeout | null = null
+  private metering = false
 
   addClient(ws: WebSocket) {
     this.clients.add(ws)
@@ -79,6 +95,8 @@ class Bridge {
 
   removeClient(ws: WebSocket) {
     this.clients.delete(ws)
+    this.meterClients.delete(ws)
+    this.syncMetering()
   }
 
   handleMessage(ws: WebSocket, message: ClientMessage) {
@@ -105,6 +123,13 @@ class Bridge {
       } else {
         void this.connect(this.lastTarget)
       }
+      return
+    }
+
+    if (message.type === 'metering') {
+      if (message.enabled) this.meterClients.add(ws)
+      else this.meterClients.delete(ws)
+      this.syncMetering()
     }
   }
 
@@ -113,6 +138,7 @@ class Bridge {
 
     this.generation += 1
     this.busy = false
+    this.stopMonitoring()
     this.x32?.close()
     this.x32 = null
     this.lastTarget = { mode: 'file' }
@@ -132,6 +158,7 @@ class Bridge {
   private async connect(target: ConnectTarget) {
     const generation = ++this.generation
     this.busy = true
+    this.stopMonitoring()
     const previous = this.x32
     this.x32 = null
     previous?.close()
@@ -158,6 +185,7 @@ class Bridge {
           mode: 'demo',
           message: 'Demo console — no hardware connected',
         })
+        this.syncMetering()
         return
       }
 
@@ -220,16 +248,24 @@ class Bridge {
             ]
           : []
 
+      this.raw = raw
+      this.liveConsole = consoleInfo
+      this.liveWarnings = warnings
+      this.relevant = new Set(addresses)
+      client.onParam = (address, args) => this.handleParam(address, args)
+
       this.applySnapshot(snapshot, warnings)
       this.setStatus({
         state: 'ready',
         mode: 'live',
         host,
-        message: `${identity.model} at ${host} — ${addresses.length - missing.length} parameters read`,
+        message: `${identity.model} at ${host} — ${addresses.length - missing.length} parameters read · monitoring changes`,
       })
+      this.syncMetering()
     } catch (error) {
       if (generation !== this.generation) return
       const message = error instanceof Error ? error.message : String(error)
+      this.stopMonitoring()
       this.x32?.close()
       this.x32 = null
       this.setStatus({
@@ -242,6 +278,119 @@ class Bridge {
     } finally {
       if (generation === this.generation) this.busy = false
     }
+  }
+
+  private handleParam(address: string, args: OscArgument[]) {
+    if (
+      !this.raw ||
+      this.status.mode !== 'live' ||
+      !this.relevant.has(address)
+    ) {
+      return
+    }
+
+    const previous = this.raw.get(address)
+    if (sameArguments(previous, args)) return
+
+    this.raw.set(address, args)
+    if (this.changeTimer) return
+
+    this.changeTimer = setTimeout(() => {
+      this.changeTimer = null
+      this.rebuildFromLive()
+    }, 200)
+  }
+
+  private rebuildFromLive() {
+    if (
+      !this.raw ||
+      !this.liveConsole ||
+      this.status.mode !== 'live' ||
+      !this.x32
+    ) {
+      return
+    }
+
+    const snapshot = parseSnapshot(
+      this.raw,
+      this.liveConsole,
+      'live',
+      Date.now(),
+    )
+    this.applySnapshot(snapshot, this.liveWarnings)
+  }
+
+  private syncMetering() {
+    const wanted =
+      this.meterClients.size > 0 &&
+      this.status.mode === 'live' &&
+      this.status.state === 'ready' &&
+      this.x32 !== null
+
+    if (wanted && !this.metering) {
+      this.metering = true
+      this.meterState = createMeterState()
+      this.meterLastSent = 0
+      this.x32?.startMeters((address, values) =>
+        this.onMeterPacket(address, values),
+      )
+    } else if (!wanted && this.metering) {
+      this.metering = false
+      this.x32?.stopMeters()
+      if (this.meterFlush) {
+        clearTimeout(this.meterFlush)
+        this.meterFlush = null
+      }
+    }
+  }
+
+  private onMeterPacket(address: string, values: number[]) {
+    if (!this.metering || this.meterClients.size === 0) return
+    if (!applyMeterPacket(this.meterState, address, values)) return
+
+    const elapsed = Date.now() - this.meterLastSent
+    if (elapsed >= 45) {
+      this.sendMeterFrame()
+    } else if (!this.meterFlush) {
+      this.meterFlush = setTimeout(
+        () => {
+          this.meterFlush = null
+          this.sendMeterFrame()
+        },
+        Math.max(1, 45 - elapsed),
+      )
+    }
+  }
+
+  private sendMeterFrame() {
+    if (!this.metering || this.meterClients.size === 0) return
+
+    this.meterLastSent = Date.now()
+    const payload = JSON.stringify({
+      type: 'meter',
+      frame: meterSnapshot(this.meterState, this.meterLastSent),
+    } satisfies ServerMessage)
+
+    for (const client of this.meterClients) {
+      if (client.readyState === WebSocket.OPEN) client.send(payload)
+    }
+  }
+
+  private stopMonitoring() {
+    if (this.changeTimer) {
+      clearTimeout(this.changeTimer)
+      this.changeTimer = null
+    }
+    this.metering = false
+    this.x32?.stopMeters()
+    if (this.meterFlush) {
+      clearTimeout(this.meterFlush)
+      this.meterFlush = null
+    }
+    this.raw = null
+    this.liveConsole = null
+    this.liveWarnings = []
+    this.relevant.clear()
   }
 
   private applySnapshot(snapshot: Snapshot, warnings: string[]) {
@@ -280,6 +429,7 @@ class Bridge {
 
   shutdown() {
     this.generation += 1
+    this.stopMonitoring()
     this.x32?.close()
     for (const client of this.clients) client.close()
   }
@@ -301,7 +451,8 @@ wss.on('connection', (ws) => {
     }
     if (
       message.type === 'connect' ||
-      message.type === 'refresh'
+      message.type === 'refresh' ||
+      message.type === 'metering'
     ) {
       bridge.handleMessage(ws, message)
     }
@@ -529,6 +680,20 @@ server.listen(PORT, () => {
     `  Console:   ${DEFAULT_HOST ? `${DEFAULT_HOST}:${DEFAULT_X32_PORT}` : 'demo mode (set X32_HOST for live)'}`,
   )
 })
+
+function sameArguments(
+  previous: OscArgument[] | undefined,
+  next: OscArgument[],
+): boolean {
+  if (!previous || previous.length !== next.length) return false
+  return previous.every((value, index) => {
+    const other = next[index]
+    if (value instanceof Uint8Array || other instanceof Uint8Array) {
+      return value === other
+    }
+    return value === other
+  })
+}
 
 function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))

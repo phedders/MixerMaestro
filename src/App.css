@@ -596,6 +596,24 @@ button:focus-visible {
   line-height: 1.45;
 }
 
+.meter-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 7px 8px 16px;
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--text-dim);
+}
+
+.meter-legend i {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #6fd44a, #f2b544 62%, #f06c9b);
+  opacity: 0.8;
+}
+
 .dca-group .muted-note {
   margin-top: 9px;
   padding-top: 9px;
