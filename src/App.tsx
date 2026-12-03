@@ -60,6 +60,7 @@ function App() {
   const [sections, setSections] = useState<Section[]>(SECTIONS)
   const [kinds, setKinds] = useState<EdgeKind[]>(EDGE_KINDS)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectionCleared, setSelectionCleared] = useState(false)
   const [focusId, setFocusId] = useState<string | null>(null)
   const [chainId, setChainId] = useState<string | null>(null)
   const [showValues, setShowValues] = useState(true)
@@ -126,10 +127,11 @@ function App() {
     showMuted,
   ])
 
-  const activeSelectedId =
-    namedGraph &&
-    selectedId &&
-    namedGraph.nodes.some((node) => node.id === selectedId)
+  const activeSelectedId = selectionCleared
+    ? null
+    : namedGraph &&
+        selectedId &&
+        namedGraph.nodes.some((node) => node.id === selectedId)
       ? selectedId
       : (namedGraph?.nodes.find((node) => node.section === 'main')?.id ??
         namedGraph?.nodes[0]?.id ??
@@ -141,6 +143,16 @@ function App() {
     namedGraph?.nodes.find((node) => node.id === activeFocusId) ?? null
   const chainNode =
     namedGraph?.nodes.find((node) => node.id === activeChainId) ?? null
+
+  function selectNode(id: string) {
+    setSelectedId(id)
+    setSelectionCleared(false)
+  }
+
+  function clearSelection() {
+    setSelectedId(null)
+    setSelectionCleared(true)
+  }
 
   function toggleSection(section: Section) {
     setSections((current) =>
@@ -243,6 +255,7 @@ function App() {
       setFocusId(null)
       setChainId(null)
       setSelectedId(null)
+      setSelectionCleared(false)
     } catch (error) {
       setImportError(
         error instanceof Error ? error.message : 'Could not import that file',
@@ -639,11 +652,12 @@ function App() {
                 edges={visible.edges}
                 selectedId={activeSelectedId}
                 highlightId={selectedId ? activeSelectedId : null}
-                onSelect={setSelectedId}
+                onSelect={selectNode}
+                onClearSelection={clearSelection}
                 onFocus={(id) => {
                   setFocusId(id)
                   setChainId(null)
-                  setSelectedId(id)
+                  selectNode(id)
                 }}
                 showValues={showValues}
                 dcaLayer={dcaLayer}
@@ -668,19 +682,19 @@ function App() {
               node={selectedNode}
               focusId={activeFocusId}
               chainId={activeChainId}
-              onSelect={setSelectedId}
+              onSelect={selectNode}
               onFocus={(id) => {
                 setFocusId(id)
                 if (id) {
                   setChainId(null)
-                  setSelectedId(id)
+                  selectNode(id)
                 }
               }}
               onChain={(id) => {
                 setChainId(id)
                 if (id) {
                   setFocusId(null)
-                  setSelectedId(id)
+                  selectNode(id)
                 }
               }}
             />

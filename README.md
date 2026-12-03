@@ -257,6 +257,8 @@ Assumptions worth knowing:
   dims the rest of the diagram. This makes the immediate fan-in/fan-out obvious
   without changing the filter. The automatic Main selection on first load does
   not dim anything until you pick a node yourself.
+- Click empty canvas space to clear the selection and its link highlight.
+  Dragging the canvas or clicking an edge keeps the current selection.
 - Toggle whole sections and flow types off to reduce noise.
 - **Show values** switches dB labels on edges and nodes.
 - **Show silent routes** includes levels at -∞ (off by default).

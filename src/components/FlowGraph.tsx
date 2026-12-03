@@ -49,6 +49,7 @@ interface FlowGraphProps {
   /** Only set after the user picks a node, so the initial view stays undimmed. */
   highlightId: string | null
   onSelect: (id: string) => void
+  onClearSelection: () => void
   onFocus: (id: string) => void
   showValues: boolean
   dcaLayer: boolean
@@ -77,6 +78,7 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
     selectedId,
     highlightId,
     onSelect,
+    onClearSelection,
     onFocus,
     showValues,
     dcaLayer,
@@ -94,6 +96,8 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
     startY: number
     originX: number
     originY: number
+    moved: boolean
+    target: EventTarget | null
   } | null>(null)
 
   const layout = useMemo(() => layoutGraph(nodes, edges), [nodes, edges])
@@ -230,28 +234,48 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
 
   const handlePointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
     if ((event.target as Element).closest('[data-node-id]')) return
-    event.currentTarget.setPointerCapture(event.pointerId)
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId)
+    } catch {
+      // Synthetic pointer events and some touch devices have no capture.
+    }
     panRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
       originX: transform.x,
       originY: transform.y,
+      moved: false,
+      target: event.target,
     }
   }
 
   const handlePointerMove = (event: ReactPointerEvent<SVGSVGElement>) => {
     const pan = panRef.current
     if (!pan || pan.pointerId !== event.pointerId) return
+
+    const dx = event.clientX - pan.startX
+    const dy = event.clientY - pan.startY
+    if (!pan.moved && Math.hypot(dx, dy) > 4) pan.moved = true
+    if (!pan.moved) return
+
     setTransform((current) => ({
       ...current,
-      x: pan.originX + (event.clientX - pan.startX),
-      y: pan.originY + (event.clientY - pan.startY),
+      x: pan.originX + dx,
+      y: pan.originY + dy,
     }))
   }
 
   const endPan = () => {
+    const pan = panRef.current
     panRef.current = null
+    if (!pan || pan.moved) return
+
+    const target = pan.target
+    if (target instanceof Element) {
+      if (target.closest('[data-node-id], [data-edge-id]')) return
+    }
+    onClearSelection()
   }
 
   const pad = 36
@@ -343,6 +367,7 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
             return (
               <g
                 key={edge.id}
+                data-edge-id={edge.id}
                 opacity={
                   dimmed
                     ? 0.12
