@@ -1,6 +1,5 @@
 .app {
-  max-width: 1680px;
-  margin: 0 auto;
+  width: 100%;
   padding: 18px 22px 16px;
   display: flex;
   flex-direction: column;
