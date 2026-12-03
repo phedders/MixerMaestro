@@ -54,6 +54,40 @@ test('round trips bundles', () => {
   assert.ok(Math.abs(Number(decoded.messages[1].args[0]) - 0.5) < 1e-6)
 })
 
+test('preserves int and float tags through a decode/encode round trip', () => {
+  const packet = encodeMessage({
+    address: '/ch/01/mix/fader',
+    args: [1],
+    types: 'f',
+  })
+  const decoded = decodeMessage(packet)
+  assert.equal(decoded.types, 'f')
+  assert.equal(decoded.args[0], 1)
+
+  const reencoded = encodeMessage(decoded)
+  const again = decodeMessage(reencoded)
+  assert.equal(again.types, 'f')
+  assert.equal(again.args[0], 1)
+
+  const integer = decodeMessage(
+    encodeMessage({ address: '/ch/01/mix/on', args: [1], types: 'i' }),
+  )
+  assert.equal(integer.types, 'i')
+  assert.equal(integer.args[0], 1)
+})
+
+test('rejects a mismatched type string', () => {
+  assert.throws(() =>
+    encodeMessage({ address: '/a', args: [1, 2], types: 'f' }),
+  )
+  assert.throws(() =>
+    encodeMessage({ address: '/a', args: [1], types: 'x' }),
+  )
+  assert.throws(() =>
+    encodeMessage({ address: '/a', args: ['text'], types: 'f' }),
+  )
+})
+
 test('rejects addresses without a leading slash', () => {
   assert.throws(() => encodeMessage({ address: 'ch/01', args: [] }))
 })

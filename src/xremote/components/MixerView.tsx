@@ -1,0 +1,320 @@
+import { useState } from 'react'
+import type { ParamArg, Role } from '../../../shared/xremote.ts'
+import { OSC } from '../api.ts'
+import {
+  boolAt,
+  busBase,
+  busName,
+  channelBase,
+  channelName,
+  dcaBase,
+  dcaName,
+  mainName,
+  matrixBase,
+  matrixName,
+  numberAt,
+  pad2,
+  stringAt,
+  type ParamMap,
+} from '../params.ts'
+import { DetailPanel, type DetailKind } from './DetailPanel.tsx'
+import { Meter } from './Meter.tsx'
+import { Strip } from './Strip.tsx'
+
+type Tab = 'channels' | 'buses' | 'matrices' | 'mains' | 'dca' | 'fx'
+
+interface MixerViewProps {
+  params: ParamMap
+  meters: Record<number, number[]>
+  role: Role
+  ready: boolean
+  send(address: string, args: ParamArg[], immediate?: boolean): void
+}
+
+const TABS: { id: Tab; label: string; count: number }[] = [
+  { id: 'channels', label: 'Channels', count: 32 },
+  { id: 'buses', label: 'Buses', count: 16 },
+  { id: 'matrices', label: 'Matrices', count: 6 },
+  { id: 'mains', label: 'Mains', count: 2 },
+  { id: 'dca', label: 'DCAs', count: 8 },
+  { id: 'fx', label: 'FX', count: 8 },
+]
+
+export function MixerView({
+  params,
+  meters,
+  role,
+  ready,
+  send,
+}: MixerViewProps) {
+  const [tab, setTab] = useState<Tab>('channels')
+  const [selected, setSelected] = useState<{ kind: DetailKind; id: number } | null>(
+    null,
+  )
+  const canMix = (role === 'operator' || role === 'admin') && ready
+  const channelMeters = meters[4] ?? []
+  const busMeters = meters[2] ?? []
+
+  const open = (kind: DetailKind, id: number) => setSelected({ kind, id })
+
+  return (
+    <div className="mixer-view">
+      <div className="section-head">
+        <div>
+          <h2>Mix surface</h2>
+          <p>
+            {canMix
+              ? 'Faders, mutes and sends go straight to the desk. Names and colours need admin.'
+              : 'Live mirror — sign in with an operator or admin token to make changes.'}
+          </p>
+        </div>
+        <div className="legend">
+          <span>
+            <i className="legend-dot legend-green" /> signal
+          </span>
+          <span>
+            <i className="legend-dot legend-amber" /> hot
+          </span>
+          <span>
+            <i className="legend-dot legend-rose" /> peak
+          </span>
+        </div>
+      </div>
+
+      <div className="tabs" role="tablist" aria-label="Console sections">
+        {TABS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.id}
+            className={`tab${tab === item.id ? ' is-active' : ''}`}
+            onClick={() => setTab(item.id)}
+          >
+            {item.label}
+            <span>{item.count}</span>
+          </button>
+        ))}
+      </div>
+
+      {tab === 'channels' ? (
+        <div className="strip-grid">
+          {Array.from({ length: 32 }, (_, index) => {
+            const id = index + 1
+            const base = channelBase(id)
+            return (
+              <Strip
+                key={id}
+                id={id}
+                label={pad2(id)}
+                name={channelName(params, id)}
+                colorIndex={numberAt(params, `${base}/config/color`, 0)}
+                fader={numberAt(params, `${base}/mix/fader`, 0.75)}
+                on={boolAt(params, `${base}/mix/on`, true)}
+                meter={channelMeters[index] ?? 0}
+                disabled={!canMix}
+                onFader={(value) =>
+                  send(`${base}/mix/fader`, [OSC.f(value)])
+                }
+                onToggle={() =>
+                  send(
+                    `${base}/mix/on`,
+                    [OSC.i(boolAt(params, `${base}/mix/on`, true) ? 0 : 1)],
+                    true,
+                  )
+                }
+                onOpen={() => open('channel', id)}
+              />
+            )
+          })}
+        </div>
+      ) : null}
+
+      {tab === 'buses' ? (
+        <div className="strip-grid">
+          {Array.from({ length: 16 }, (_, index) => {
+            const id = index + 1
+            const base = busBase(id)
+            return (
+              <Strip
+                key={id}
+                id={id}
+                label={`B${pad2(id)}`}
+                name={busName(params, id)}
+                colorIndex={numberAt(params, `${base}/config/color`, 0)}
+                fader={numberAt(params, `${base}/mix/fader`, 0.75)}
+                on={boolAt(params, `${base}/mix/on`, true)}
+                meter={busMeters[index] ?? 0}
+                disabled={!canMix}
+                onFader={(value) =>
+                  send(`${base}/mix/fader`, [OSC.f(value)])
+                }
+                onToggle={() =>
+                  send(
+                    `${base}/mix/on`,
+                    [OSC.i(boolAt(params, `${base}/mix/on`, true) ? 0 : 1)],
+                    true,
+                  )
+                }
+                onOpen={() => open('bus', id)}
+              />
+            )
+          })}
+        </div>
+      ) : null}
+
+      {tab === 'matrices' ? (
+        <div className="strip-grid strip-grid-small">
+          {Array.from({ length: 6 }, (_, index) => {
+            const id = index + 1
+            const base = matrixBase(id)
+            return (
+              <Strip
+                key={id}
+                id={id}
+                label={`M${pad2(id)}`}
+                name={matrixName(params, id)}
+                colorIndex={numberAt(params, `${base}/config/color`, 0)}
+                fader={numberAt(params, `${base}/mix/fader`, 0.75)}
+                on={boolAt(params, `${base}/mix/on`, true)}
+                meter={busMeters[16 + index] ?? 0}
+                disabled={!canMix}
+                onFader={(value) =>
+                  send(`${base}/mix/fader`, [OSC.f(value)])
+                }
+                onToggle={() =>
+                  send(
+                    `${base}/mix/on`,
+                    [OSC.i(boolAt(params, `${base}/mix/on`, true) ? 0 : 1)],
+                    true,
+                  )
+                }
+              />
+            )
+          })}
+        </div>
+      ) : null}
+
+      {tab === 'mains' ? (
+        <div className="strip-grid strip-grid-mains">
+          {(['st', 'm'] as const).map((main, index) => {
+            const base = `/main/${main}`
+            const meter =
+              main === 'st'
+                ? Math.max(busMeters[22] ?? 0, busMeters[23] ?? 0)
+                : (busMeters[24] ?? 0)
+            return (
+              <Strip
+                key={main}
+                id={index + 1}
+                label={main === 'st' ? 'LR' : 'MC'}
+                name={mainName(params, main)}
+                colorIndex={0}
+                fader={numberAt(params, `${base}/mix/fader`, 0.75)}
+                on={boolAt(params, `${base}/mix/on`, true)}
+                meter={meter}
+                disabled={!canMix}
+                onFader={(value) =>
+                  send(`${base}/mix/fader`, [OSC.f(value)])
+                }
+                onToggle={() =>
+                  send(
+                    `${base}/mix/on`,
+                    [OSC.i(boolAt(params, `${base}/mix/on`, true) ? 0 : 1)],
+                    true,
+                  )
+                }
+              />
+            )
+          })}
+        </div>
+      ) : null}
+
+      {tab === 'dca' ? (
+        <div className="strip-grid strip-grid-small">
+          {Array.from({ length: 8 }, (_, index) => {
+            const id = index + 1
+            const base = dcaBase(id)
+            const meter = dcaMeter(id, params, channelMeters)
+            return (
+              <Strip
+                key={id}
+                id={id}
+                label={`D${id}`}
+                name={dcaName(params, id)}
+                colorIndex={numberAt(params, `${base}/config/color`, 0)}
+                fader={numberAt(params, `${base}/fader`, 0.75)}
+                on={boolAt(params, `${base}/on`, true)}
+                meter={meter}
+                disabled={!canMix}
+                onFader={(value) => send(`${base}/fader`, [OSC.f(value)])}
+                onToggle={() =>
+                  send(
+                    `${base}/on`,
+                    [OSC.i(boolAt(params, `${base}/on`, true) ? 0 : 1)],
+                    true,
+                  )
+                }
+              />
+            )
+          })}
+        </div>
+      ) : null}
+
+      {tab === 'fx' ? (
+        <div className="fx-grid">
+          {Array.from({ length: 8 }, (_, index) => {
+            const id = index + 1
+            const values = meters[9] ?? []
+            const level = Math.max(
+              values[index * 4] ?? 0,
+              values[index * 4 + 1] ?? 0,
+              values[index * 4 + 2] ?? 0,
+              values[index * 4 + 3] ?? 0,
+            )
+            const type = stringAt(params, `/fx/${pad2(id)}/type`, 'Empty')
+            return (
+              <article className="fx-card" key={id}>
+                <div className="fx-card-head">
+                  <span className="strip-number">FX {pad2(id)}</span>
+                  <Meter level={level} />
+                </div>
+                <h3>{type}</h3>
+                <p>Insert / effect slot {id}</p>
+                <span className="fx-slot">SLOT {id}</span>
+              </article>
+            )
+          })}
+        </div>
+      ) : null}
+
+      {selected ? (
+        <DetailPanel
+          kind={selected.kind}
+          id={selected.id}
+          params={params}
+          role={role}
+          canMix={role === 'operator' || role === 'admin'}
+          ready={ready}
+          onClose={() => setSelected(null)}
+          send={send}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+function dcaMeter(
+  id: number,
+  params: ParamMap,
+  channelMeters: number[],
+): number {
+  let level = 0
+  for (let channel = 1; channel <= 32; channel += 1) {
+    const mask = numberAt(params, `${channelBase(channel)}/grp/dca`, 0)
+    if ((mask & (1 << (id - 1))) !== 0) {
+      level = Math.max(level, channelMeters[channel - 1] ?? 0)
+    }
+  }
+  return level
+}

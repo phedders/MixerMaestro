@@ -1,0 +1,42 @@
+{
+  "webHost": "0.0.0.0",
+  "webPort": 8091,
+  "oscHost": "0.0.0.0",
+  "oscPort": 10023,
+  "desk": "192.168.1.100:10023",
+  "defaultRole": "viewer",
+  "acl": [
+    {
+      "cidr": "192.168.1.0/24",
+      "role": "operator",
+      "label": "studio LAN"
+    }
+  ],
+  "users": [
+    {
+      "name": "admin",
+      "role": "admin",
+      "token": "change-this-admin-token"
+    },
+    {
+      "name": "foh",
+      "role": "operator",
+      "token": "change-this-operator-token"
+    },
+    {
+      "name": "wall",
+      "role": "viewer",
+      "token": "change-this-viewer-token"
+    }
+  ],
+  "sessionTtlHours": 12,
+  "sessionSecret": "replace-with-at-least-32-random-characters",
+  "clientTtlSeconds": 600,
+  "maxUdpClients": 64,
+  "meterBanks": [2, 4, 9],
+  "meterIntervalMs": 7000,
+  "xremoteIntervalMs": 1500,
+  "snapshotOnStart": true,
+  "refreshIntervalSeconds": 0,
+  "logLevel": "info"
+}

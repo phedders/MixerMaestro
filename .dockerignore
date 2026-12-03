@@ -1,0 +1,11 @@
+node_modules
+dist
+dist-bin
+.git
+.github
+*.log
+xremote.config.json
+xremote.config.local.json
+tmp-*.mjs
+server/spike.ts
+docs/*.png

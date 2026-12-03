@@ -1,0 +1,2 @@
+u xremote-switch - "xremote-switch service" /var/lib/xremote-switch
+m xremote-switch audio

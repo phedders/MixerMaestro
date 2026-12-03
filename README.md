@@ -16,6 +16,42 @@ scene back to disk. While connected it also monitors console changes and can
 colour flows with live meters. Other console families (Wing, X-Air) are on the
 roadmap.
 
+### Companion app: xremote-switch
+
+The same repository now contains **xremote-switch**, a separate process and page
+that turns this project's OSC/X32 code into a shared Xremote proxy with a web
+control surface. It is the only part that can write to a desk, and it runs on its
+own port so this signal-flow view stays read-only.
+
+```bash
+cp xremote.config.example.json xremote.config.json
+npm run dev:xremote
+# open http://localhost:5173/xremote.html
+```
+
+![xremote-switch mixer](docs/xremote-switch.png)
+
+See [docs/xremote-switch.md](docs/xremote-switch.md) for roles, ACLs, the web API
+and configuration. Without a config it starts against a synthetic demo desk.
+
+### Physical surfaces
+
+`xremote-switch` also contains the transport-agnostic foundation for driving
+X-TOUCH / X-TOUCH EXTENDER units in MCU mode: linked bank groups, split layouts,
+per-button bindings, mode presets and scribble/motor feedback. RTP-MIDI and
+local ALSA/PipeWire/JACK transports are the next integration step.
+
+See [docs/x-touch-surfaces.md](docs/x-touch-surfaces.md).
+
+### Packaging
+
+The combined app builds as one self-contained Bun binary containing both UIs:
+x32-flows on 8090 and xremote-switch on 8091. Docker/Podman/Incus and
+Debian/RHEL packaging scaffolding is in place; Windows and macOS targets are
+planned around RTP-MIDI plus Bun FFI for USB MIDI.
+
+See [docs/packaging.md](docs/packaging.md).
+
 ## Quick start
 
 ```bash

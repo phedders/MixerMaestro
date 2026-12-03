@@ -1,0 +1,14 @@
+{
+  "desk": "demo",
+  "webHost": "0.0.0.0",
+  "webPort": 8091,
+  "oscHost": "0.0.0.0",
+  "oscPort": 10023,
+  "defaultRole": "viewer",
+  "users": [],
+  "sessionTtlHours": 12,
+  "clientTtlSeconds": 600,
+  "maxUdpClients": 64,
+  "meterBanks": [2, 4, 9],
+  "logLevel": "info"
+}

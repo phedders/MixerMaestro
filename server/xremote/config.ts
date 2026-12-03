@@ -1,0 +1,417 @@
+import { randomBytes } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
+import { isIP } from 'node:net'
+import { isRole, type AclInfo, type DeskMode, type Role } from '../../shared/xremote.ts'
+
+export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
+
+export interface AclRule extends AclInfo {
+  label?: string
+}
+
+export interface UserConfig {
+  name: string
+  role: Role
+  token: string
+}
+
+export interface XRemoteConfig {
+  webHost: string
+  webPort: number
+  oscHost: string
+  oscPort: number
+  deskHost: string
+  deskPort: number
+  deskMode: DeskMode
+  defaultRole: Role
+  acl: AclRule[]
+  users: UserConfig[]
+  sessionTtlHours: number
+  sessionSecret: string
+  clientTtlSeconds: number
+  maxUdpClients: number
+  meterBanks: number[]
+  meterIntervalMs: number
+  xremoteIntervalMs: number
+  snapshotOnStart: boolean
+  refreshIntervalSeconds: number
+  logLevel: LogLevel
+}
+
+export interface LoadedConfig {
+  config: XRemoteConfig
+  source: string
+  generatedAdminToken?: string
+  warnings: string[]
+}
+
+export interface ParsedCidr {
+  address: string
+  prefix: number
+  family: 'ipv4' | 'ipv6'
+}
+
+const DEFAULT_CONFIG_FILE = 'xremote.config.json'
+
+export function loadConfig(
+  path = process.env.XREMOTE_CONFIG ?? DEFAULT_CONFIG_FILE,
+): LoadedConfig {
+  const warnings: string[] = []
+  const explicit = Boolean(process.env.XREMOTE_CONFIG)
+  let raw: Record<string, unknown> = {}
+  let source = 'defaults'
+
+  if (existsSync(path)) {
+    source = path
+    let text: string
+    try {
+      text = readFileSync(path, 'utf8')
+    } catch (error) {
+      throw new Error(
+        `cannot read ${path}: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(text)
+    } catch (error) {
+      throw new Error(
+        `cannot parse ${path}: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+    if (!isRecord(parsed)) {
+      throw new Error(`${path} must contain a JSON object`)
+    }
+    raw = parsed
+  } else if (explicit) {
+    throw new Error(`config file not found: ${path}`)
+  }
+
+  const config: XRemoteConfig = {
+    webHost: optionalString(raw.webHost) ?? '0.0.0.0',
+    webPort: optionalNumber(raw.webPort) ?? 8091,
+    oscHost: optionalString(raw.oscHost) ?? '0.0.0.0',
+    oscPort: optionalNumber(raw.oscPort) ?? 10023,
+    deskHost: '',
+    deskPort: 10023,
+    deskMode: 'live',
+    defaultRole: parseRole(raw.defaultRole, 'defaultRole') ?? 'viewer',
+    acl: parseAcl(raw.acl),
+    users: parseUsers(raw.users),
+    sessionTtlHours: optionalNumber(raw.sessionTtlHours) ?? 12,
+    sessionSecret: optionalString(raw.sessionSecret) ?? '',
+    clientTtlSeconds: optionalNumber(raw.clientTtlSeconds) ?? 600,
+    maxUdpClients: optionalNumber(raw.maxUdpClients) ?? 64,
+    meterBanks: parseMeterBanks(raw.meterBanks),
+    meterIntervalMs: optionalNumber(raw.meterIntervalMs) ?? 7000,
+    xremoteIntervalMs: optionalNumber(raw.xremoteIntervalMs) ?? 1500,
+    snapshotOnStart: optionalBoolean(raw.snapshotOnStart) ?? true,
+    refreshIntervalSeconds: optionalNumber(raw.refreshIntervalSeconds) ?? 0,
+    logLevel: parseLogLevel(raw.logLevel) ?? 'info',
+  }
+
+  if (raw.demo === true) config.deskMode = 'demo'
+  if (typeof raw.desk === 'string') {
+    applyDesk(config, raw.desk)
+  }
+
+  // Environment overrides are intentionally small and obvious; everything else
+  // belongs in the JSON file.
+  applyEnv(config)
+  applyNumberEnv(config, warnings)
+
+  if (config.sessionSecret.length === 0) {
+    config.sessionSecret = randomBytes(32).toString('hex')
+    warnings.push(
+      'sessionSecret was not configured; a random one is generated at startup and sessions end on restart',
+    )
+  }
+
+  if (config.deskMode === 'live' && !config.deskHost && source === 'defaults') {
+    config.deskMode = 'demo'
+    warnings.push(
+      'no desk configured; starting in demo mode. Set "desk" in xremote.config.json or XREMOTE_DESK for a live console.',
+    )
+  }
+
+  const envAdminToken = process.env.XREMOTE_ADMIN_TOKEN?.trim()
+  if (envAdminToken !== undefined && envAdminToken.length < 8) {
+    throw new Error('XREMOTE_ADMIN_TOKEN must be at least 8 characters')
+  }
+
+  let generatedAdminToken: string | undefined
+  if (config.users.length === 0 && !envAdminToken) {
+    generatedAdminToken = randomBytes(18).toString('base64url')
+    config.users.push({ name: 'admin', role: 'admin', token: generatedAdminToken })
+    warnings.push('no users configured; generated an admin token')
+  }
+
+  if (envAdminToken) {
+    const existing = config.users.find((user) => user.name === 'admin')
+    if (existing) {
+      existing.token = envAdminToken
+      existing.role = 'admin'
+    } else {
+      config.users.push({ name: 'admin', role: 'admin', token: envAdminToken })
+    }
+  }
+
+  if (!config.users.some((user) => user.role === 'admin')) {
+    warnings.push('no admin user is configured; settings and client access cannot be managed')
+  }
+
+  validate(config)
+  return { config, source, generatedAdminToken, warnings }
+}
+
+export function applyDesk(config: XRemoteConfig, value: string): void {
+  if (value === 'demo') {
+    config.deskMode = 'demo'
+    config.deskHost = ''
+    config.deskPort = 10023
+    return
+  }
+  config.deskMode = 'live'
+  const parsed = parseHostPort(value)
+  config.deskHost = parsed.host
+  config.deskPort = parsed.port
+}
+
+export function parseHostPort(value: string, defaultPort = 10023): {
+  host: string
+  port: number
+} {
+  const trimmed = value.trim()
+  if (!trimmed) throw new Error('desk address is empty')
+
+  if (trimmed.startsWith('[')) {
+    const end = trimmed.indexOf(']')
+    if (end < 0) throw new Error(`invalid desk address: ${value}`)
+    const host = trimmed.slice(1, end)
+    const rest = trimmed.slice(end + 1)
+    const port = rest.startsWith(':')
+      ? parsePort(rest.slice(1), 'desk port')
+      : defaultPort
+    return { host, port }
+  }
+
+  const colon = trimmed.lastIndexOf(':')
+  if (colon > -1 && trimmed.indexOf(':') === colon) {
+    return {
+      host: trimmed.slice(0, colon),
+      port: parsePort(trimmed.slice(colon + 1), 'desk port'),
+    }
+  }
+  return { host: trimmed, port: defaultPort }
+}
+
+export function parseCidr(cidr: string): ParsedCidr | null {
+  const [address, prefixText, extra] = cidr.trim().split('/')
+  if (extra !== undefined) return null
+  const version = isIP(address)
+  if (version === 0) return null
+  const family = version === 6 ? 'ipv6' : 'ipv4'
+  const max = family === 'ipv6' ? 128 : 32
+  const prefix = prefixText === undefined ? max : Number(prefixText)
+  if (!Number.isInteger(prefix) || prefix < 0 || prefix > max) return null
+  return { address, prefix, family }
+}
+
+function applyEnv(config: XRemoteConfig): void {
+  const desk = process.env.XREMOTE_DESK?.trim()
+  if (desk) applyDesk(config, desk)
+
+  const host = process.env.XREMOTE_WEB_HOST?.trim()
+  if (host) config.webHost = host
+
+  const oscHost = process.env.XREMOTE_OSC_HOST?.trim()
+  if (oscHost) config.oscHost = oscHost
+
+  const secret = process.env.XREMOTE_SESSION_SECRET?.trim()
+  if (secret) config.sessionSecret = secret
+
+  const role = process.env.XREMOTE_DEFAULT_ROLE?.trim()
+  if (role) {
+    if (!isRole(role)) {
+      throw new Error('XREMOTE_DEFAULT_ROLE must be viewer, operator or admin')
+    }
+    config.defaultRole = role
+  }
+
+  const level = process.env.XREMOTE_LOG_LEVEL?.trim()
+  if (level) {
+    const parsed = parseLogLevel(level)
+    if (!parsed) throw new Error('XREMOTE_LOG_LEVEL must be debug, info, warn or error')
+    config.logLevel = parsed
+  }
+
+  if (process.env.XREMOTE_DEMO === '1' || process.env.XREMOTE_DEMO === 'true') {
+    config.deskMode = 'demo'
+    config.deskHost = ''
+  }
+}
+
+function applyNumberEnv(config: XRemoteConfig, warnings: string[]): void {
+  const webPort = process.env.XREMOTE_WEB_PORT
+  if (webPort) config.webPort = parsePort(webPort, 'XREMOTE_WEB_PORT')
+
+  const oscPort = process.env.XREMOTE_OSC_PORT
+  if (oscPort) config.oscPort = parsePort(oscPort, 'XREMOTE_OSC_PORT')
+
+  const ttl = process.env.XREMOTE_SESSION_TTL_HOURS
+  if (ttl) config.sessionTtlHours = Number(ttl)
+
+  if (config.sessionSecret.length > 0 && config.sessionSecret.length < 16) {
+    warnings.push('sessionSecret is short; use at least 32 random characters')
+  }
+}
+
+function validate(config: XRemoteConfig): void {
+  if (config.webPort < 0 || config.webPort > 65535) {
+    throw new Error('webPort must be between 0 and 65535')
+  }
+  if (config.oscPort < 0 || config.oscPort > 65535) {
+    throw new Error('oscPort must be between 0 and 65535')
+  }
+  if (config.deskPort < 1 || config.deskPort > 65535) {
+    throw new Error('deskPort must be between 1 and 65535')
+  }
+  if (config.deskMode === 'live' && !config.deskHost) {
+    throw new Error(
+      'no desk configured: set "desk": "192.168.1.100:10023" (or "demo") in the config or XREMOTE_DESK',
+    )
+  }
+  if (
+    !Number.isFinite(config.sessionTtlHours) ||
+    config.sessionTtlHours <= 0 ||
+    config.sessionTtlHours > 24 * 365
+  ) {
+    throw new Error('sessionTtlHours must be between 1 and 8760')
+  }
+  if (config.clientTtlSeconds < 30) {
+    throw new Error('clientTtlSeconds must be at least 30')
+  }
+  if (config.maxUdpClients < 1 || config.maxUdpClients > 4096) {
+    throw new Error('maxUdpClients must be between 1 and 4096')
+  }
+  if (config.meterIntervalMs < 1000) {
+    throw new Error('meterIntervalMs must be at least 1000')
+  }
+  if (config.xremoteIntervalMs < 250) {
+    throw new Error('xremoteIntervalMs must be at least 250')
+  }
+  if (config.refreshIntervalSeconds < 0) {
+    throw new Error('refreshIntervalSeconds must not be negative')
+  }
+  if (config.users.length > 64) {
+    throw new Error('at most 64 users are supported')
+  }
+
+  const names = new Set<string>()
+  for (const user of config.users) {
+    if (!/^[\w .@-]{1,48}$/.test(user.name)) {
+      throw new Error(`invalid user name: ${user.name}`)
+    }
+    if (names.has(user.name)) {
+      throw new Error(`duplicate user name: ${user.name}`)
+    }
+    names.add(user.name)
+    if (user.token.length < 8) {
+      throw new Error(`token for user ${user.name} is too short (min 8 characters)`)
+    }
+    if (user.token.length > 512) {
+      throw new Error(`token for user ${user.name} is too long (max 512 characters)`)
+    }
+  }
+
+  for (const rule of config.acl) {
+    if (!parseCidr(rule.cidr)) {
+      throw new Error(`invalid ACL CIDR: ${rule.cidr}`)
+    }
+  }
+}
+
+function parseUsers(value: unknown): UserConfig[] {
+  if (value === undefined) return []
+  if (!Array.isArray(value)) throw new Error('users must be an array')
+  return value.map((entry, index) => {
+    if (!isRecord(entry)) throw new Error(`users[${index}] must be an object`)
+    const name = optionalString(entry.name)
+    const token = optionalString(entry.token)
+    const role = parseRole(entry.role, `users[${index}].role`)
+    if (!name) throw new Error(`users[${index}].name is required`)
+    if (!token) throw new Error(`users[${index}].token is required`)
+    if (!role) throw new Error(`users[${index}].role is required`)
+    return { name, role, token }
+  })
+}
+
+function parseAcl(value: unknown): AclRule[] {
+  if (value === undefined) return []
+  if (!Array.isArray(value)) throw new Error('acl must be an array')
+  return value.map((entry, index) => {
+    if (!isRecord(entry)) throw new Error(`acl[${index}] must be an object`)
+    const cidr = optionalString(entry.cidr)
+    const role = parseRole(entry.role, `acl[${index}].role`)
+    const label = optionalString(entry.label)
+    if (!cidr) throw new Error(`acl[${index}].cidr is required`)
+    if (!role) throw new Error(`acl[${index}].role is required`)
+    if (!parseCidr(cidr)) throw new Error(`acl[${index}].cidr is not a valid CIDR`)
+    return label ? { cidr, role, label } : { cidr, role }
+  })
+}
+
+function parseMeterBanks(value: unknown): number[] {
+  if (value === undefined) return [2, 4, 9]
+  if (!Array.isArray(value)) throw new Error('meterBanks must be an array')
+  const banks = value.map((bank) => {
+    if (typeof bank !== 'number' || !Number.isInteger(bank) || bank < 0 || bank > 9) {
+      throw new Error('meterBanks may only contain integers from 0 to 9')
+    }
+    return bank
+  })
+  return [...new Set(banks)]
+}
+
+function parseRole(value: unknown, field: string): Role | null {
+  if (value === undefined) return null
+  if (!isRole(value)) {
+    throw new Error(`${field} must be viewer, operator or admin`)
+  }
+  return value
+}
+
+function parseLogLevel(value: unknown): LogLevel | null {
+  if (value === undefined) return null
+  if (value === 'debug' || value === 'info' || value === 'warn' || value === 'error') {
+    return value
+  }
+  throw new Error('logLevel must be debug, info, warn or error')
+}
+
+function parsePort(value: string, field: string): number {
+  const port = Number(value)
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new Error(`${field} must be a port number`)
+  }
+  return port
+}
+
+function optionalString(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== 'string') return undefined
+  return value.trim()
+}
+
+function optionalNumber(value: unknown): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined
+  return value
+}
+
+function optionalBoolean(value: unknown): boolean | undefined {
+  return typeof value === 'boolean' ? value : undefined
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}

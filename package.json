@@ -4,14 +4,28 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "concurrently -k -n bridge,web -c cyan,green \"npm:dev:bridge\" \"npm:dev:web\"",
+    "dev": "NODE_ENV=development bun --hot server/all.ts",
+    "dev:xremote": "concurrently -k -n proxy,web -c yellow,green \"npm:dev:xremote-proxy\" \"npm:dev:web\"",
+    "dev:xremote-bun": "concurrently -k -n proxy,web -c yellow,green \"npm:dev:xremote-proxy-bun\" \"npm:dev:web\"",
     "dev:web": "vite",
-    "dev:bridge": "tsx watch server/index.ts",
+    "dev:bridge": "NODE_ENV=development bun --hot server/index.ts",
+    "dev:xremote-proxy": "tsx watch server/xremote/index.ts",
+    "dev:xremote-proxy-bun": "bun --watch server/xremote/index.ts",
     "build": "tsc -b && vite build",
-    "start": "tsx server/index.ts",
+    "build:binary": "bun run build && bun scripts/build-binary.mjs",
+    "embed:xremote": "bun scripts/embed-assets.mjs",
+    "start": "bun server/all.ts",
+    "start:xremote": "tsx server/xremote/index.ts",
+    "start:xremote-bun": "bun server/xremote/index.ts",
     "preview": "vite preview",
-    "test": "tsx --test tests/*.test.ts",
-    "lint": "oxlint"
+    "test": "bun test tests/*.test.ts",
+    "test:bun": "bun test",
+    "lint": "oxlint",
+    "dev:all": "NODE_ENV=development bun --hot server/all.ts",
+    "build:web": "vite build",
+    "check": "tsc -b",
+    "start:binary": "./dist-bin/x32-flows",
+    "build:all": "bun run build && bun scripts/build-all-binary.mjs"
   },
   "dependencies": {
     "dagre": "^0.8.5",
@@ -21,6 +35,7 @@
     "ws": "^8.23.1"
   },
   "devDependencies": {
+    "@types/bun": "^1.4.5",
     "@types/dagre": "^0.7.54",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",

@@ -1,0 +1,26 @@
+services:
+  xremote-switch:
+    build:
+      context: .
+      dockerfile: Dockerfile.xremote
+    image: xremote-switch:local
+    restart: unless-stopped
+    # Host networking is strongly recommended: RTP-MIDI discovery uses mDNS and
+    # the RTP data ports are negotiated per session.
+    network_mode: host
+    environment:
+      # Demo by default so `docker compose up` works before a config exists.
+      XREMOTE_DEMO: "1"
+      # For a real desk, drop XREMOTE_DEMO and use both lines below:
+      # XREMOTE_CONFIG: /etc/xremote-switch/config.json
+    volumes:
+      # - ./xremote.config.json:/etc/xremote-switch/config.json:ro
+      - xremote-data:/var/lib/xremote-switch
+    # For USB/ALSA-aware setups only:
+    # devices:
+    #   - /dev/snd
+    # group_add:
+    #   - audio
+
+volumes:
+  xremote-data:
