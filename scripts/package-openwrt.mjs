@@ -22,7 +22,7 @@ import {
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-const version = process.env.VERSION ?? '0.7.0'
+const version = process.env.VERSION ?? '0.7.1'
 const outDir = process.env.PACKAGE_DIR ?? 'dist-pkg'
 mkdirSync(outDir, { recursive: true })
 

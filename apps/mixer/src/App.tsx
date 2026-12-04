@@ -270,7 +270,12 @@ function Shell({
     <FlowsProvider>
     <div className={`xapp${embedded ? ' is-embedded' : ''}`}>
       <aside className="rail">
-        <div className="rail-brand">
+        <a
+          className="rail-brand"
+          href={mainHref}
+          title="Mixer Maestro main menu"
+          aria-label="Mixer Maestro main menu"
+        >
           <span className="brand-mark" aria-hidden="true">
             <span />
             <span />
@@ -280,7 +285,7 @@ function Shell({
             <strong>Mixer</strong>
             <span>Maestro</span>
           </div>
-        </div>
+        </a>
 
         <nav className="rail-nav" aria-label="Main">
           <NavButton

@@ -23,7 +23,7 @@ import {
 import { EDGE_KINDS, SECTIONS } from './lib/layout.ts'
 import { useActiveNodeIds } from './lib/activityStore.ts'
 import { useBridge } from './lib/useBridge.ts'
-import { flowsUrl } from './lib/base.ts'
+import { flowsUrl, MAIN_HREF } from './lib/base.ts'
 
 function downloadText(text: string, filename: string, type: string) {
   const blob = new Blob([text], { type })
@@ -477,7 +477,12 @@ function App() {
       }`}
     >
       <header className="topbar">
-        <div className="brand">
+        <a
+          className="brand"
+          href={MAIN_HREF}
+          title="Mixer Maestro main menu"
+          aria-label="Mixer Maestro main menu"
+        >
           <span className="brand-mark" aria-hidden="true">
             <span />
             <span />
@@ -487,7 +492,7 @@ function App() {
             <h1>Mixer Maestro</h1>
             <p>Flows — signal-flow explorer for Behringer X32 / Midas M32</p>
           </div>
-        </div>
+        </a>
 
         <nav className="view-tabs" aria-label="View">
           <button

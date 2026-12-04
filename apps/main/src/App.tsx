@@ -729,7 +729,7 @@ function Brand() {
   return (
     <div className="main-brand">
       <span className="main-mark" aria-hidden="true"><i /><i /><i /></span>
-      <div><strong>Mixer Maestro</strong><span>X32 control suite</span></div>
+      <div><strong>Mixer Maestro</strong><span>X32+ control suite</span></div>
     </div>
   )
 }
