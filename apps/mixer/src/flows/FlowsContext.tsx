@@ -165,18 +165,20 @@ export function FlowsButton({
   nodeId,
   label,
   className = '',
+  title,
 }: {
   nodeId: string
   label?: string
   className?: string
+  title?: string
 }) {
   const { open } = useFlows()
   return (
     <button
       type="button"
       className={`flows-link ${className}`.trim()}
-      title={`Show ${label ?? 'this object'} in Flows`}
-      aria-label={`Show ${label ?? 'this object'} in Flows`}
+      title={title ?? `Show ${label ?? 'this object'} in Flows`}
+      aria-label={title ?? `Show ${label ?? 'this object'} in Flows`}
       onClick={(event) => {
         event.stopPropagation()
         open(nodeId, label)

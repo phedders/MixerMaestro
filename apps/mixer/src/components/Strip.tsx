@@ -46,28 +46,46 @@ export function Strip({
       style={{ ['--strip-color' as string]: color }}
     >
       <div className="strip-top">
-        <span className="strip-number">{label || pad2(id)}</span>
-        {onOpen ? (
-          <button
-            type="button"
-            className="strip-name"
-            title={`Open ${name}`}
-            onClick={onOpen}
-          >
-            {name}
-          </button>
-        ) : (
-          <span className="strip-name strip-name-static" title={name}>
-            {name}
-          </span>
-        )}
-        {flowsId ? (
-          <FlowsButton
-            nodeId={flowsId}
-            label={flowsLabel ?? name}
-            className="strip-flows"
-          />
-        ) : null}
+        <div className="strip-top-row">
+          <span className="strip-number">{label || pad2(id)}</span>
+          <div className="strip-tools">
+            {flowsId ? (
+              <FlowsButton
+                nodeId={flowsId}
+                label={flowsLabel ?? name}
+                className="strip-flows"
+                title={`Open ${name} signal flow via Proxy`}
+              />
+            ) : null}
+            {onOpen ? (
+              <button
+                type="button"
+                className="strip-icon"
+                title={`Open ${name} configuration`}
+                aria-label={`Open ${name} configuration`}
+                onClick={onOpen}
+              >
+                <ConfigIcon />
+              </button>
+            ) : null}
+          </div>
+        </div>
+        <div className="strip-name-row">
+          {onOpen ? (
+            <button
+              type="button"
+              className="strip-name"
+              title={`Open ${name}`}
+              onClick={onOpen}
+            >
+              {name}
+            </button>
+          ) : (
+            <span className="strip-name strip-name-static" title={name}>
+              {name}
+            </span>
+          )}
+        </div>
       </div>
 
       <div className="strip-controls">
@@ -95,6 +113,27 @@ export function Strip({
         {on ? 'ON' : 'MUTE'}
       </button>
     </article>
+  )
+}
+
+function ConfigIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="13"
+      height="13"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 4v16M12 4v16M19 4v16" />
+      <circle cx="5" cy="9" r="2" />
+      <circle cx="12" cy="15" r="2" />
+      <circle cx="19" cy="7" r="2" />
+    </svg>
   )
 }
 

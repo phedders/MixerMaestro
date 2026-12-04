@@ -3,6 +3,7 @@ import type { ParamArg, Role } from '../../../../packages/core/xremote.ts'
 import { formatDb, levelToDb } from '../../../../packages/core/level.ts'
 import { OSC } from '../api.ts'
 import { FlowsButton } from '../flows/FlowsContext.tsx'
+import { ChannelConfig } from './ChannelConfig.tsx'
 import {
   boolAt,
   busBase,
@@ -50,7 +51,10 @@ export function DetailPanel({
   const name = stringAt(params, nameAddress, fallback)
   const fader = numberAt(params, `${base}/mix/fader`, 0.75)
   const on = boolAt(params, `${base}/mix/on`, true)
-  const pan = numberAt(params, `${base}/mix/pan`, 0)
+  const panRaw = numberAt(params, `${base}/mix/pan`, 0.5)
+  const pan = Math.round(
+    Math.max(-100, Math.min(100, (panRaw * 2 - 1) * 100)),
+  )
   const colorIndex = numberAt(params, `${base}/config/color`, 0)
   const [nameDraft, setNameDraft] = useState(name)
   const [focused, setFocused] = useState(false)
@@ -75,7 +79,7 @@ export function DetailPanel({
     send(`${base}/mix/fader`, [OSC.f(value)])
   const toggleMute = () => send(`${base}/mix/on`, [OSC.i(on ? 0 : 1)], true)
   const setPan = (value: number) =>
-    send(`${base}/mix/pan`, [OSC.f(value)])
+    send(`${base}/mix/pan`, [OSC.f((value + 100) / 200)])
 
   const sendTargets =
     kind === 'channel'
@@ -247,6 +251,16 @@ export function DetailPanel({
           ) : null}
         </section>
 
+        <ChannelConfig
+          kind={kind}
+          id={id}
+          base={base}
+          params={params}
+          canMix={canMix}
+          ready={ready}
+          send={send}
+        />
+
         <section className="detail-section">
           <p className="eyebrow">
             {kind === 'channel' ? 'Bus sends' : 'Matrix sends'}
@@ -322,25 +336,6 @@ export function DetailPanel({
           </section>
         ) : null}
 
-        <section className="detail-section">
-          <p className="eyebrow">Insert</p>
-          <div className="detail-meta">
-            <span>State</span>
-            <strong>
-              {boolAt(params, `${base}/insert/on`) ? 'Inserted' : 'Bypassed'}
-            </strong>
-          </div>
-          <div className="detail-meta">
-            <span>FX slot</span>
-            <strong>
-              {numberAt(params, `${base}/insert/sel`, 0) || '—'}
-            </strong>
-          </div>
-          <p className="hint" style={{ marginTop: 10 }}>
-            Insert, EQ, dynamics and preamp settings are available to admins in
-            the OSC console.
-          </p>
-        </section>
       </div>
     </aside>
   )

@@ -40,6 +40,19 @@ server/
 Further extraction (`packages/auth`, `packages/config`, shared UI components)
 can happen without changing app boundaries.
 
+## Mixer strips
+
+Each channel or bus strip header is two rows: the strip number plus action icons
+on top, and the full name underneath. The signal-flow icon opens the contextual
+Flows view through Proxy; the sliders icon opens the channel/bus configuration
+popup.
+
+The configuration popup reads input gain/trim, low-cut filter, gate, dynamics,
+insert and EQ values on demand from the desk, converts the desk's normalised
+`0..1` floats back to dB/Hz/ms/ratios, and keeps the existing fader, pan, sends
+and DCA controls. **Reload** re-reads the snapshot after changes made on the
+console.
+
 ## Flows shortcuts
 
 Every Mixer object that maps to a Flows node (channels, buses, matrices, mains,
