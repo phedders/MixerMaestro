@@ -2,7 +2,7 @@ import { createReadStream, existsSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { WebSocket, WebSocketServer, type RawData } from 'ws'
+import { WebSocketServer, type RawData } from 'ws'
 import {
   isRole,
   type ClientPatch,
@@ -31,6 +31,15 @@ import {
   errorMessage,
 } from './proxy.ts'
 import { scanConsoles } from '../../../packages/core/x32/discover.ts'
+import {
+  attachFlowsClient,
+  detachFlowsClient,
+  flowsHealth,
+  handleFlowsMessage,
+  handleFlowsRequest,
+  shutdownFlowsBridge,
+  type ClientSocket,
+} from '../../flows/server.ts'
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url))
 const DIST = path.resolve(ROOT, '../../../dist')
@@ -38,8 +47,6 @@ const INDEX_FILE = path.join(DIST, 'main.html')
 const API = '/proxy/api'
 const WS_PATH = '/proxy/ws'
 const WS_OSC_PATH = '/proxy/osc'
-const FLOWS_PORT = Number(process.env.FLOWS_PORT ?? process.env.BRIDGE_PORT ?? 8090)
-const FLOWS_ORIGIN = `http://127.0.0.1:${FLOWS_PORT}`
 const PROTECTED_APP_PATHS = new Set([
   '/index.html',
   '/flows',
@@ -120,7 +127,7 @@ async function main(): Promise<void> {
     },
   )
   hub = new WebHub(proxy)
-  runtime = { auth, proxy, config, configPath, flowsUrl: FLOWS_ORIGIN }
+  runtime = { auth, proxy, config, configPath, flowsHealth }
 
   const wss = new WebSocketServer({ noServer: true })
   const upgradeUser = (req: IncomingMessage, url: URL): AuthUser | null => {
@@ -153,31 +160,12 @@ async function main(): Promise<void> {
         socket.destroy()
         return
       }
-      wss.handleUpgrade(req, socket, head, (client) => {
-        const upstream = new WebSocket(`ws://127.0.0.1:${FLOWS_PORT}/ws`)
-        const queue: { data: RawData; binary: boolean }[] = []
-        const flush = () => {
-          for (const item of queue.splice(0)) {
-            upstream.send(item.data, { binary: item.binary })
-          }
-        }
-        client.on('message', (data, binary) => {
-          if (upstream.readyState === WebSocket.OPEN) {
-            upstream.send(data, { binary })
-          } else {
-            queue.push({ data, binary })
-          }
-        })
-        upstream.on('open', flush)
-        upstream.on('message', (data, binary) => {
-          if (client.readyState === WebSocket.OPEN) {
-            client.send(data, { binary })
-          }
-        })
-        upstream.on('close', () => client.close())
-        upstream.on('error', () => client.close())
-        client.on('close', () => upstream.close())
-        client.on('error', () => upstream.close())
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        const client = ws as unknown as ClientSocket
+        attachFlowsClient(client)
+        ws.on('message', (data) => handleFlowsMessage(client, data))
+        ws.on('close', () => detachFlowsClient(client))
+        ws.on('error', () => detachFlowsClient(client))
       })
       return
     }
@@ -275,6 +263,7 @@ async function main(): Promise<void> {
     shuttingDown = true
     log('info', 'shutting down')
     hub?.close()
+    shutdownFlowsBridge()
     wss.close()
     proxy.stop()
     server.close(() => process.exit(code))
@@ -306,7 +295,7 @@ async function handleRequest(
   if (!runtime) {
     return sendJson(res, { error: 'server is still starting' }, 503)
   }
-  const { auth, proxy, config, configPath, flowsUrl } = runtime
+  const { auth, proxy, config, configPath } = runtime
 
   if (pathname.startsWith('/main/api/')) {
     await handleMainApi(req, res, url, {
@@ -314,16 +303,31 @@ async function handleRequest(
       proxy,
       config,
       configPath,
-      flowsUrl,
+      flowsHealth,
     })
     return
+  }
+
+  if (pathname === '/flows/health') {
+    const user = auth.userFromRequest(req)
+    if (!user) return sendJson(res, { error: 'not signed in' }, 401)
+    return sendJson(res, flowsHealth())
   }
 
   if (pathname === '/flows/api' || pathname.startsWith('/flows/api/')) {
     const user = auth.userFromRequest(req)
     if (!user) return sendJson(res, { error: 'not signed in' }, 401)
-    const target = `${pathname.slice('/flows'.length)}${url.search}`
-    await proxyToFlows(req, res, target)
+    const target = new URL(
+      `${pathname.slice('/flows'.length)}${url.search}`,
+      'http://localhost',
+    )
+    const response = await handleFlowsRequest(await toWebRequest(req, target))
+    if (!response) {
+      res.writeHead(404)
+      res.end()
+      return
+    }
+    await sendWebResponse(res, response)
     return
   }
 
@@ -616,7 +620,7 @@ interface Runtime {
   proxy: XRemoteProxy
   config: XRemoteConfig
   configPath: string
-  flowsUrl: string
+  flowsHealth: () => { ok: boolean; state?: string; message?: string }
 }
 
 let runtime: Runtime | null = null
@@ -821,51 +825,37 @@ function serveStatic(
   createReadStream(INDEX_FILE).pipe(res)
 }
 
-async function proxyToFlows(
+async function toWebRequest(
   req: IncomingMessage,
-  res: ServerResponse,
-  target: string,
-): Promise<void> {
+  url: URL,
+): Promise<Request> {
   const headers = { ...req.headers }
   delete headers.host
   delete headers.connection
   delete headers['content-length']
   delete headers['transfer-encoding']
-
-  try {
-    const init: RequestInit & { duplex?: 'half' } = {
-      method: req.method,
-      headers: headers as unknown as RequestInit['headers'],
-    }
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
-      init.body = await readBodyBuffer(req, 30 * 1024 * 1024)
-      init.duplex = 'half'
-    }
-    const upstream = await fetch(`${FLOWS_ORIGIN}${target}`, init)
-    const body = Buffer.from(await upstream.arrayBuffer())
-    const responseHeaders: Record<string, string> = {}
-    for (const name of [
-      'content-type',
-      'content-disposition',
-      'cache-control',
-      'etag',
-    ]) {
-      const value = upstream.headers.get(name)
-      if (value) responseHeaders[name] = value
-    }
-    responseHeaders['content-length'] = String(body.length)
-    res.writeHead(upstream.status, responseHeaders)
-    if (req.method === 'HEAD') res.end()
-    else res.end(body)
-  } catch (error) {
-    sendJson(
-      res,
-      {
-        error: `Flows is not reachable on the internal port: ${errorMessage(error)}`,
-      },
-      502,
-    )
+  const init: RequestInit = {
+    method: req.method,
+    headers: headers as unknown as RequestInit['headers'],
   }
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    init.body = await readBodyBuffer(req, 30 * 1024 * 1024)
+  }
+  return new Request(url.toString(), init)
+}
+
+async function sendWebResponse(
+  res: ServerResponse,
+  response: Response,
+): Promise<void> {
+  const headers: Record<string, string> = {}
+  response.headers.forEach((value, name) => {
+    headers[name] = value
+  })
+  const body = Buffer.from(await response.arrayBuffer())
+  headers['content-length'] = String(body.length)
+  res.writeHead(response.status, headers)
+  res.end(body)
 }
 
 async function readBodyBuffer(

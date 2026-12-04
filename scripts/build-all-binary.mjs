@@ -1,8 +1,6 @@
 #!/usr/bin/env node
 /**
- * Build one Bun binary for both apps:
- *   port 8090 — Flows bridge + UI
- *   port 8091 — Proxy + UI
+ * Build the combined Bun binary: Proxy, Mixer and the in-process Flows bridge.
  *
  *   bun run build:all
  *   BUN_TARGET=bun-linux-arm64 bun run build:all

@@ -15,8 +15,8 @@ packages.
 | **Mixer** | `/mixer` | Web mixing-desk UI: channels, buses, DCAs, sends, routing, scenes, access. Uses Proxy for everything. |
 
 Proxy is the only app that talks to the desk. Everything is served from one
-public port; Flows keeps an internal loopback server whose API/WS are proxied
-under `/flows` behind the shared session.
+public port; Flows runs inside the Proxy process and its API/WebSocket are
+served under `/flows` behind the shared session.
 
 ## Layout
 
@@ -129,12 +129,14 @@ the single outer header rather than stacking two.
 
 ## Single binary
 
-`server/all.ts` starts Proxy first, then Flows, Surfaces and Mixer.
+`server/all.ts` starts the combined Proxy process, which includes Flows,
+Surfaces and Mixer.
 
 - One public port (8091 by default): `/` main, `/flows`, `/mixer`, `/proxy`,
   `/surfaces`.
-- Flows has an internal loopback HTTP/WS server; Proxy reverse-proxies
-  `/flows/api` and `/flows/ws` behind the shared session.
+- Flows runs in-process; its `/flows/api` and `/flows/ws` are served by Proxy
+  behind the shared session. There is no internal 8090 listener in the combined
+  binary.
 - Mixer and Surfaces are served by Proxy on the same origin.
 - Build: `bun run build:all` → `dist-bin/mixer-maestro` (combined).
 - Container: `Dockerfile` .

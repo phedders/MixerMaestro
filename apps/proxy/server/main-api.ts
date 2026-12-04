@@ -13,7 +13,7 @@ export interface MainApiContext {
   proxy: XRemoteProxy
   config: XRemoteConfig
   configPath: string
-  flowsUrl: string
+  flowsHealth: () => { ok: boolean; state?: string; message?: string }
 }
 
 interface OverviewApp {
@@ -44,10 +44,8 @@ export async function handleMainApi(
 
   if (pathname === '/main/api/overview') {
     if (req.method !== 'GET') return methodNotAllowed(res)
-    const [status, flows] = await Promise.all([
-      Promise.resolve(ctx.proxy.status()),
-      fetchFlowsHealth(ctx.flowsUrl),
-    ])
+    const status = ctx.proxy.status()
+    const flows = ctx.flowsHealth()
     return sendJson(res, {
       session: sessionInfo(user),
       status,
@@ -268,35 +266,6 @@ function settingsSummary(config: XRemoteConfig, userCount: number): unknown {
     logLevel: config.logLevel,
     users: userCount,
     auth: authSummary().auth,
-  }
-}
-
-async function fetchFlowsHealth(
-  flowsUrl: string,
-): Promise<{ ok: boolean; state?: string; message?: string }> {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 1000)
-  try {
-    const response = await fetch(`${flowsUrl}/health`, {
-      signal: controller.signal,
-    })
-    if (!response.ok) return { ok: false, message: `HTTP ${response.status}` }
-    const data = (await response.json()) as {
-      ok?: boolean
-      status?: { state?: string; message?: string }
-    }
-    return {
-      ok: data.ok === true,
-      state: data.status?.state,
-      message: data.status?.message,
-    }
-  } catch (error) {
-    return {
-      ok: false,
-      message: error instanceof Error ? error.message : String(error),
-    }
-  } finally {
-    clearTimeout(timer)
   }
 }
 

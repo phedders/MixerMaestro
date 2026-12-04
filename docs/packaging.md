@@ -4,7 +4,7 @@ All apps ship as **one Bun-compiled single binary** with every web UI embedded. 
 
 - 8091 — Main menu, Flows, Mixer, Proxy and Surfaces
 
-Flows runs on an internal loopback port; only the Proxy port is public.
+Flows runs in-process inside Proxy; only the Proxy port is public.
 
 The binary is the default artifact for containers and packages.
 
@@ -120,9 +120,9 @@ packaged config. The `.ipk` packages declare `Depends: libstdc++`. OpenWrt
 unit, sysusers/tmpfiles entries and docs:
 
 ```bash
-VERSION=0.6.0 ARCH=amd64 \
+VERSION=0.7.0 ARCH=amd64 \
   nfpm package -f packaging/nfpm.yaml -p deb -t dist-pkg
-VERSION=0.6.0 ARCH=amd64 \
+VERSION=0.7.0 ARCH=amd64 \
   nfpm package -f packaging/nfpm.yaml -p rpm -t dist-pkg
 ```
 
@@ -185,8 +185,8 @@ There is no ALSA on Windows/macOS. The transport plan is:
 Tag format is `v<semver>`:
 
 ```bash
-git tag v0.6.0
-git push origin v0.6.0
+git tag v0.7.0
+git push origin v0.7.0
 ```
 
 Published URLs:

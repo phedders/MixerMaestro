@@ -1,6 +1,5 @@
 import path from 'node:path'
 import { existsSync, readFileSync } from 'node:fs'
-import index from '../../index.html'
 import {
   buildGraph,
   withoutMutedRoutes,
@@ -142,7 +141,7 @@ async function waitForProxy(timeoutMs = 6000): Promise<ProxyStatus> {
   return status
 }
 
-interface ClientSocket {
+export interface ClientSocket {
   readyState: number
   send(data: string): void
   close(): void
@@ -736,7 +735,7 @@ class Bridge {
   }
 }
 
-const bridge = new Bridge()
+export const bridge = new Bridge()
 
 async function handleImport(req: Request, url: URL): Promise<Response> {
   try {
@@ -811,131 +810,191 @@ function sendJson(body: unknown, status = 200): Response {
   return Response.json(body, { status })
 }
 
-const server = Bun.serve({
-  hostname: HOST,
-  port: PORT,
-  development: process.env.NODE_ENV === 'development',
-  routes: {
-    '/': index,
-    '/index.html': index,
-  },
-  async fetch(req: Request, server: { upgrade(req: Request): boolean }) {
-    const url = new URL(req.url)
+export async function handleFlowsRequest(
+  req: Request,
+): Promise<Response | null> {
+  const url = new URL(req.url)
 
-    if (url.pathname === '/ws') {
-      if (server.upgrade(req)) return undefined
-      return new Response('WebSocket upgrade failed', { status: 400 })
-    }
+  if (url.pathname === '/health') {
+    return sendJson({
+      ok: true,
+      status: bridge.getStatus(),
+      hasGraph: Boolean(bridge.getGraph()),
+    })
+  }
 
-    if (url.pathname === '/health') {
-      return sendJson({
-        ok: true,
-        status: bridge.getStatus(),
-        hasGraph: Boolean(bridge.getGraph()),
-      })
-    }
+  if (url.pathname === '/api/graph') {
+    const graph = bridge.getGraph()
+    if (!graph) return sendJson({ error: 'No snapshot yet' }, 404)
+    return sendJson(graph)
+  }
 
-    if (url.pathname === '/api/graph') {
-      const graph = bridge.getGraph()
-      if (!graph) return sendJson({ error: 'No snapshot yet' }, 404)
-      return sendJson(graph)
-    }
+  if (url.pathname === '/api/snapshot') {
+    const snapshot = bridge.getSnapshot()
+    if (!snapshot) return sendJson({ error: 'No snapshot yet' }, 404)
+    return sendJson(snapshot)
+  }
 
-    if (url.pathname === '/api/snapshot') {
-      const snapshot = bridge.getSnapshot()
-      if (!snapshot) return sendJson({ error: 'No snapshot yet' }, 404)
-      return sendJson(snapshot)
-    }
+  if (url.pathname === '/api/proxy') {
+    return sendJson(await fetchProxyStatus())
+  }
 
-    if (url.pathname === '/api/proxy') {
-      return sendJson(await fetchProxyStatus())
-    }
-
-    if (url.pathname === '/api/scan') {
-      try {
-        return sendJson(await scanConsoles())
-      } catch (error) {
-        return sendJson(
-          {
-            error:
-              error instanceof Error ? error.message : 'Network scan failed',
-          },
-          500,
-        )
-      }
-    }
-
-    if (url.pathname === '/api/import') {
-      if (req.method !== 'POST') {
-        return new Response('Method not allowed', { status: 405 })
-      }
-      return handleImport(req, url)
-    }
-
-    if (url.pathname === '/api/graph.dot') {
-      const graph = bridge.getGraph()
-      if (!graph) return sendJson({ error: 'No snapshot yet' }, 404)
-
-      let visible =
-        url.searchParams.get('silent') === '1'
-          ? graph
-          : withoutSilentRoutes(graph)
-      if (url.searchParams.get('muted') !== '1') {
-        visible = withoutMutedRoutes(visible)
-      }
-
-      return new Response(
-        graphToDot(visible, {
-          values: url.searchParams.get('values') !== '0',
-        }),
+  if (url.pathname === '/api/scan') {
+    try {
+      return sendJson(await scanConsoles())
+    } catch (error) {
+      return sendJson(
         {
-          headers: {
-            'content-type': 'text/vnd.graphviz',
-            'content-disposition': 'attachment; filename="mixer-maestro.dot"',
-          },
+          error:
+            error instanceof Error ? error.message : 'Network scan failed',
         },
+        500,
       )
     }
+  }
 
-    return new Response('Not found', { status: 404 })
-  },
-  websocket: {
-    open(ws: ClientSocket) {
-      bridge.addClient(ws)
-    },
-    message(ws: ClientSocket, raw: string | Buffer) {
-      let message: ClientMessage
-      try {
-        message = JSON.parse(String(raw)) as ClientMessage
-      } catch {
-        ws.send(JSON.stringify({ type: 'error', message: 'Invalid JSON message' }))
-        return
-      }
-      if (
-        message.type === 'connect' ||
-        message.type === 'refresh' ||
-        message.type === 'disconnect' ||
-        message.type === 'mainView' ||
-        message.type === 'metering'
-      ) {
-        bridge.handleMessage(ws, message)
-      }
-    },
-    close(ws: ClientSocket) {
-      bridge.removeClient(ws)
-    },
-  },
-})
+  if (url.pathname === '/api/import') {
+    if (req.method !== 'POST') {
+      return new Response('Method not allowed', { status: 405 })
+    }
+    return handleImport(req, url)
+  }
 
-console.log(`Mixer Maestro — Flows listening on http://${HOST}:${server.port}`)
-console.log(`  WebSocket: ws://localhost:${server.port}/ws`)
-console.log(
-  `  Console:   ${
-    DEFAULT_HOST
-      ? `auto-connect ${DEFAULT_HOST}:${DEFAULT_X32_PORT}`
-      : 'idle — connect, scan, or run Demo (set X32_HOST to auto-connect)'
-  }`,
-)
+  if (url.pathname === '/api/graph.dot') {
+    const graph = bridge.getGraph()
+    if (!graph) return sendJson({ error: 'No snapshot yet' }, 404)
+
+    let visible =
+      url.searchParams.get('silent') === '1'
+        ? graph
+        : withoutSilentRoutes(graph)
+    if (url.searchParams.get('muted') !== '1') {
+      visible = withoutMutedRoutes(visible)
+    }
+
+    return new Response(
+      graphToDot(visible, {
+        values: url.searchParams.get('values') !== '0',
+      }),
+      {
+        headers: {
+          'content-type': 'text/vnd.graphviz',
+          'content-disposition': 'attachment; filename="mixer-maestro.dot"',
+        },
+      },
+    )
+  }
+
+  return null
+}
+
+export function attachFlowsClient(ws: ClientSocket): void {
+  bridge.addClient(ws)
+}
+
+export function detachFlowsClient(ws: ClientSocket): void {
+  bridge.removeClient(ws)
+}
+
+export function handleFlowsMessage(
+  ws: ClientSocket,
+  raw: string | Buffer | ArrayBuffer | Buffer[],
+): void {
+  const text =
+    typeof raw === 'string'
+      ? raw
+      : Buffer.isBuffer(raw)
+        ? raw.toString()
+        : Array.isArray(raw)
+          ? Buffer.concat(raw).toString()
+          : Buffer.from(raw).toString()
+  let message: ClientMessage
+  try {
+    message = JSON.parse(text) as ClientMessage
+  } catch {
+    ws.send(JSON.stringify({ type: 'error', message: 'Invalid JSON message' }))
+    return
+  }
+  if (
+    message.type === 'connect' ||
+    message.type === 'refresh' ||
+    message.type === 'disconnect' ||
+    message.type === 'mainView' ||
+    message.type === 'metering'
+  ) {
+    bridge.handleMessage(ws, message)
+  }
+}
+
+export function shutdownFlowsBridge(): void {
+  bridge.shutdown()
+}
+
+export function flowsHealth(): {
+  ok: boolean
+  state?: string
+  message?: string
+} {
+  const status = bridge.getStatus()
+  return {
+    ok: true,
+    state: status.state,
+    message: status.message,
+  }
+}
+
+let flowsServer: { stop(force?: boolean): void } | null = null
+
+export async function startFlowsServer(): Promise<void> {
+  const { default: index } = await import('../../index.html')
+  const server = Bun.serve({
+    hostname: HOST,
+    port: PORT,
+    development: process.env.NODE_ENV === 'development',
+    routes: {
+      '/': index,
+      '/index.html': index,
+    },
+    async fetch(req: Request, server: { upgrade(req: Request): boolean }) {
+      const url = new URL(req.url)
+
+      if (url.pathname === '/ws') {
+        if (server.upgrade(req)) return undefined
+        return new Response('WebSocket upgrade failed', { status: 400 })
+      }
+
+      return (await handleFlowsRequest(req)) ?? new Response('Not found', { status: 404 })
+    },
+    websocket: {
+      open(ws: ClientSocket) {
+        attachFlowsClient(ws)
+      },
+      message(ws: ClientSocket, raw: string | Buffer) {
+        handleFlowsMessage(ws, raw)
+      },
+      close(ws: ClientSocket) {
+        detachFlowsClient(ws)
+      },
+    },
+  })
+
+  flowsServer = server
+  console.log(`Mixer Maestro — Flows listening on http://${HOST}:${server.port}`)
+  console.log(`  WebSocket: ws://localhost:${server.port}/ws`)
+  console.log(
+    `  Console:   ${
+      DEFAULT_HOST
+        ? `auto-connect ${DEFAULT_HOST}:${DEFAULT_X32_PORT}`
+        : 'idle — connect, scan, or run Demo (set X32_HOST to auto-connect)'
+    }`,
+  )
+}
+
+if (import.meta.main) {
+  process.on('SIGINT', shutdown)
+  process.on('SIGTERM', shutdown)
+  await startFlowsServer()
+}
 
 /**
  * Collect the parameter replay a switch sends after /xremote. The quiet
@@ -999,9 +1058,7 @@ function shutdown() {
   if (shuttingDown) return
   shuttingDown = true
   bridge.shutdown()
-  server.stop(true)
+  flowsServer?.stop(true)
   process.exit(0)
 }
 
-process.on('SIGINT', shutdown)
-process.on('SIGTERM', shutdown)

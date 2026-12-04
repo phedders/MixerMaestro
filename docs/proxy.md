@@ -333,8 +333,8 @@ access.
   `mixer-maestro.config.json` holds bearer tokens, so keep it readable only by the
   proxy user (`chmod 600`) and never commit a real config.
 - **One binary, one public port**: Proxy serves the main menu, Flows, Mixer,
-  Proxy and Surfaces on `webPort` (default 8091). Flows runs internally on
-  loopback. In development, Vite serves the pages on 5173.
+  Proxy and Surfaces on `webPort` (default 8091). Flows runs in-process, with no
+  internal 8090 listener. In development, Vite serves the pages on 5173.
 
 ## Development
 

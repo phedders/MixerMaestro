@@ -426,7 +426,7 @@ No hardware is required for most of the work:
   fixture decoded to known dB; beacon reply fixture; graph snapshot test.
 - **SQ:** NRPN encode/decode tests, a generated parameter-table test that checks
   the documented examples, and a synthetic response stream -> `Snapshot` test.
-- **Regression:** existing X32 tests, binary build, both ports and the
+- **Regression:** existing X32 tests, binary build, the combined port and the
   WebSocket demo/bridge smoke tests.
 
 Hardware checklist:

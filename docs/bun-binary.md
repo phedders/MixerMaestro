@@ -34,7 +34,8 @@ router; see [openwrt.md](openwrt.md).
 
 Environment:
 
-- `FLOWS_PORT` — internal Flows port (default `8090`, loopback only).
+- `FLOWS_PORT` — standalone `apps/flows/server.ts` development server only;
+  the combined binary serves Flows in-process.
 - `X32_HOST` / `X32_PORT` — auto-connect Flows to a desk.
 - `MIXER_MAESTRO_CONFIG` — Proxy config (default `mixer-maestro.config.json`).
   Without one, Proxy starts in demo mode.
@@ -48,7 +49,7 @@ desk still has one connection owner. See
 ## Development
 
 ```bash
-bun run dev        # both ports, Bun dev server and HMR for Flows
+bun run dev        # combined Proxy + in-process Flows
 bun run dev:web    # Vite for both pages on 5173
 bun run dev:proxy  # Proxy only
 ```

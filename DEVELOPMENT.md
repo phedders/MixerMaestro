@@ -67,7 +67,7 @@ bun run dev:mixer
 ```text
 apps/
   main/          launcher, settings, users, auth status
-  flows/         React flow UI + internal loopback server
+  flows/         React flow UI + in-process bridge/API/WS
   mixer/         React mixing UI
   proxy/         console adapters, HTTP/WS API, embedded assets
   surfaces/      MCU/MIDI surface UI and server
@@ -170,9 +170,9 @@ transports, graph filters, stereo layout, MCU surfaces, auth, policy and config.
 `docs/packaging.md` contains the full packaging notes. Common commands:
 
 ```bash
-VERSION=0.6.0 bun run package:portable
-VERSION=0.6.0 ARCH=amd64 nfpm package -f packaging/nfpm.yaml -p deb -t dist-pkg
-VERSION=0.6.0 ARCH=amd64 nfpm package -f packaging/nfpm.yaml -p rpm -t dist-pkg
+VERSION=0.7.0 bun run package:portable
+VERSION=0.7.0 ARCH=amd64 nfpm package -f packaging/nfpm.yaml -p deb -t dist-pkg
+VERSION=0.7.0 ARCH=amd64 nfpm package -f packaging/nfpm.yaml -p rpm -t dist-pkg
 docker build -f Dockerfile -t mixer-maestro:local .
 ```
 
