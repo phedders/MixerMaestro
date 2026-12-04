@@ -364,7 +364,10 @@ hardware-test requirements.
 ### Third-party X32 controllers
 
 The Proxy speaks ordinary X32 Xremote, so apps connect to the **Proxy machine's
-IP** on UDP `10023` exactly as they would connect to a console:
+IP** on UDP `10023` exactly as they would connect to a console. Using the same
+port number is intentional: ports belong to an IP address, so the Proxy is
+`proxy-ip:10023` while the console remains `desk-ip:10023`. The Proxy's outbound
+desk connection uses an ephemeral local port.
 
 - **Mixing Station** — `/xremote` events, periodic sync reads and RTA meters.
 - **X32-Mix / X32-Edit** — `/subscribe` and `/formatsubscribe` polling.

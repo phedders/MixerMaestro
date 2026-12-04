@@ -53,8 +53,12 @@ writes, so every screen is usable offline.
 ## Quick start (real desk)
 
 1. Put the proxy machine on the same network as the desk and allow UDP `10023`
-   to the console. The proxy needs one free local UDP port as well (also `10023`
-   by default; change `oscPort` if the desk is on the same host).
+   to the console. The proxy also listens on `10023` by default; that is
+   intentional and not a conflict. UDP ports are scoped to an IP address, so the
+   proxy is `proxy-ip:10023` while the console stays `desk-ip:10023`. The proxy's
+   outbound desk connection uses an ephemeral local port. Change `oscPort` only
+   when another process on the proxy host already owns `10023` (for example an
+   X32 emulator running on the same machine).
 2. Edit `mixer-maestro.config.json`:
 
    ```json
