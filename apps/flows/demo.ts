@@ -1,5 +1,6 @@
 import { dbToLevel } from '../../packages/core/level.ts'
 import type {
+  AuxInputState,
   BusState,
   ChannelState,
   DcaState,
@@ -206,6 +207,57 @@ const DEMO_OUTPUTS: OutputState[] = Array.from({ length: 16 }, (_, index) => {
   return { id, sourceIndex, sourceLabel: OUTPUT_LABELS[id] ?? 'OFF' }
 })
 
+const DEMO_AUX_INPUTS: AuxInputState[] = [
+  {
+    id: 1,
+    name: 'Chromecast',
+    color: '#57c7d4',
+    fader: level(0),
+    on: true,
+    mainSt: false,
+    mainMono: false,
+    mainLevel: 0,
+    pan: 0,
+    sends: sends({ 1: 0, 5: -6 }),
+  },
+  {
+    id: 2,
+    name: 'Video Mix',
+    color: '#b08cf0',
+    fader: level(0),
+    on: true,
+    mainSt: false,
+    mainMono: false,
+    mainLevel: 0,
+    pan: 0,
+    sends: sends({ 5: 0, 6: -8 }),
+  },
+  {
+    id: 3,
+    name: 'Proj PC',
+    color: '#f2b544',
+    fader: level(0),
+    on: true,
+    mainSt: false,
+    mainMono: false,
+    mainLevel: 0,
+    pan: 0,
+    sends: sends({ 7: 0 }),
+  },
+  {
+    id: 4,
+    name: 'Aux 4',
+    color: '#8c9ca3',
+    fader: level(0),
+    on: true,
+    mainSt: false,
+    mainMono: false,
+    mainLevel: 0,
+    pan: 0,
+    sends: sends({}),
+  },
+]
+
 export function demoSnapshot(): Snapshot {
   return {
     console: {
@@ -226,6 +278,7 @@ export function demoSnapshot(): Snapshot {
     source: 'demo',
     fetchedAt: Date.now(),
     channels: structuredClone(DEMO_CHANNELS),
+    auxInputs: structuredClone(DEMO_AUX_INPUTS),
     buses: structuredClone(DEMO_BUSES),
     matrices: structuredClone(DEMO_MATRICES),
     mains: structuredClone(DEMO_MAINS),

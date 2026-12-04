@@ -109,6 +109,19 @@ export interface ChannelState {
   stereo?: boolean
 }
 
+export interface AuxInputState {
+  id: number
+  name: string
+  color: string
+  fader: number
+  on: boolean
+  mainSt: boolean
+  mainMono: boolean
+  mainLevel: number
+  pan: number
+  sends: SendState[]
+}
+
 export interface BusState {
   id: number
   name: string
@@ -171,6 +184,8 @@ export interface Snapshot {
   source: ConsoleMode
   fetchedAt: number
   channels: ChannelState[]
+  /** Aux In 1–8 strips; they have their own fader, pan, sends and main route. */
+  auxInputs: AuxInputState[]
   buses: BusState[]
   matrices: MatrixState[]
   mains: MainState[]

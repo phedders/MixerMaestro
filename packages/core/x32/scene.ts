@@ -175,7 +175,12 @@ function applyLine(raw: Raw, address: string, args: string[]) {
   const parts = address.split('/').filter(Boolean)
   const family = parts[0]
 
-  if (family === 'ch' || family === 'bus' || family === 'mtx') {
+  if (
+    family === 'ch' ||
+    family === 'bus' ||
+    family === 'mtx' ||
+    family === 'auxin'
+  ) {
     return applyStrip(raw, family, parts, args)
   }
 
@@ -217,7 +222,12 @@ function applyLine(raw: Raw, address: string, args: string[]) {
   }
 }
 
-function applyStrip(raw: Raw, family: 'ch' | 'bus' | 'mtx', parts: string[], args: string[]) {
+function applyStrip(
+  raw: Raw,
+  family: 'ch' | 'bus' | 'mtx' | 'auxin',
+  parts: string[],
+  args: string[],
+) {
   const id = number(parts[1])
   const base = `/${family}/${pad2(id)}`
   const rest = parts.slice(2)

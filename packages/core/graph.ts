@@ -264,6 +264,30 @@ export function buildGraph(
     }
   }
 
+  for (const aux of snapshot.auxInputs ?? []) {
+    const id = `auxin:${aux.id}`
+    addNode({
+      id,
+      label: aux.name || `Aux ${aux.id}`,
+      sublabel: 'Aux input',
+      section: 'input',
+      db: aux.fader,
+      muted: !aux.on,
+      badges: [],
+      dcas: [],
+      ioKey: `input:aux:${aux.id}`,
+      physicalLabel: `Aux ${aux.id}`,
+      address: `/auxin/${pad2(aux.id)}/mix/fader`,
+    })
+
+    for (const send of aux.sends) {
+      if (!send.on) continue
+      addEdge(id, `bus:${send.target}`, 'send', send.level)
+    }
+
+    addMainEdges(id, aux)
+  }
+
   for (const bus of snapshot.buses) {
     addNode(busNode(bus))
 

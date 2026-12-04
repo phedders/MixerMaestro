@@ -1,5 +1,6 @@
 import type { OscArgument } from '../osc.ts'
 import type {
+  AuxInputState,
   BusState,
   ChannelState,
   ConsoleInfo,
@@ -362,6 +363,22 @@ function resolveInputSource(
   }
 }
 
+function auxInput(raw: Raw, id: number): AuxInputState {
+  const base = `/auxin/${pad2(id)}`
+  return {
+    id,
+    name: text(raw, `${base}/config/name`, `Aux ${id}`),
+    color: color(raw, `${base}/config/color`),
+    fader: num(raw, `${base}/mix/fader`, 0),
+    on: bool(raw, `${base}/mix/on`, true),
+    mainSt: bool(raw, `${base}/mix/st`, false),
+    mainMono: bool(raw, `${base}/mix/mono`, false),
+    mainLevel: num(raw, `${base}/mix/mlevel`, 0),
+    pan: clampPan(num(raw, `${base}/mix/pan`, 0)),
+    sends: sends(raw, base, 16),
+  }
+}
+
 function channel(raw: Raw, id: number, routing: InputRouting): ChannelState {
   const base = `/ch/${pad2(id)}`
   const sourceIndex = parseChannelSource(first(raw, `${base}/config/source`))
@@ -613,6 +630,9 @@ export function parseSnapshot(
     fetchedAt,
     channels: Array.from({ length: 32 }, (_, index) =>
       channel(raw, index + 1, inputRouting),
+    ),
+    auxInputs: Array.from({ length: 8 }, (_, index) =>
+      auxInput(raw, index + 1),
     ),
     buses: Array.from({ length: 16 }, (_, index) => bus(raw, index + 1)),
     matrices: Array.from({ length: 6 }, (_, index) => matrix(raw, index + 1)),
