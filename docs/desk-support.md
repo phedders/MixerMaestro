@@ -230,7 +230,7 @@ connection, keep it alive, and close it cleanly. Do not poll aggressively.
 Add `shared/desks.ts`:
 
 ```ts
-export type DeskPlatform = 'x32' | 'wing' | 'sq'
+export type DeskPlatform = 'x32' | 'xair' | 'wing' | 'sq'
 
 export interface DeskCapabilities {
   discovery: 'xinfo' | 'wing-beacon' | 'none'

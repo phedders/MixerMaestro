@@ -7,6 +7,7 @@ import {
   type OscMessage,
 } from '../packages/core/osc.ts'
 import type { ClientInfo, XRemoteStatus } from '../packages/core/xremote.ts'
+import type { WebSocket } from 'ws'
 import { Auth } from '../apps/proxy/server/auth.ts'
 import type { XRemoteConfig } from '../apps/proxy/server/config.ts'
 import { XRemoteProxy } from '../apps/proxy/server/proxy.ts'
@@ -29,6 +30,7 @@ function makeConfig(): XRemoteConfig {
     webPort: 0,
     oscHost: '127.0.0.1',
     oscPort: 0,
+    oscListeners: [],
     advertiseHost: '',
     advertiseName: '',
     advertiseModel: '',
@@ -784,4 +786,155 @@ test('rewrites /status and honours advertised identity overrides', async (t) => 
     '192.0.2.55',
     'FOH Proxy',
   ])
+})
+
+test('binds multiple OSC listeners', async (t) => {
+  const config = makeConfig()
+  config.oscListeners = ['127.0.0.1:0', '127.0.0.1:0']
+
+  let status: XRemoteStatus | null = null
+  const proxy = new XRemoteProxy(
+    config,
+    new Auth(config.users, config.sessionSecret, 1),
+    {
+      onParam: () => {},
+      onMeter: () => {},
+      onStatus: (next) => {
+        status = next
+      },
+      onClients: () => {},
+    },
+  )
+
+  await proxy.start()
+  t.after(() => proxy.stop())
+  await waitFor(() => status?.state === 'ready')
+
+  const addresses = proxy.udpAddresses()
+  assert.equal(addresses.length, 2)
+
+  const harness = new UdpHarness()
+  await harness.open()
+  t.after(() => harness.close())
+
+  for (const address of addresses) {
+    harness.send(address.port, { address: '/xinfo', args: [] })
+    const info = await harness.next(
+      (message) => message.address === '/xinfo',
+      2500,
+    )
+    assert.equal(info.message.args[2], 'X32')
+  }
+})
+
+test('binds an IPv6 OSC listener when available', async (t) => {
+  const config = makeConfig()
+  config.oscListeners = ['[::1]:0']
+
+  let status: XRemoteStatus | null = null
+  const proxy = new XRemoteProxy(
+    config,
+    new Auth(config.users, config.sessionSecret, 1),
+    {
+      onParam: () => {},
+      onMeter: () => {},
+      onStatus: (next) => {
+        status = next
+      },
+      onClients: () => {},
+    },
+  )
+
+  try {
+    await proxy.start()
+  } catch {
+    // IPv6 loopback is not available in every environment.
+    return
+  }
+  t.after(() => proxy.stop())
+  await waitFor(() => status?.state === 'ready')
+  const address = proxy.udpAddress()
+  assert.ok(address)
+  assert.ok(address.address.includes(':'))
+
+  const socket = dgram.createSocket('udp6')
+  t.after(() => socket.close())
+  await new Promise<void>((resolve) => socket.bind(0, '::1', resolve))
+
+  const reply = await new Promise<OscMessage>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout')), 2500)
+    socket.on('message', (data) => {
+      for (const message of decodePacket(new Uint8Array(data))) {
+        if (message.address !== '/xinfo') continue
+        clearTimeout(timer)
+        resolve(message)
+      }
+    })
+    socket.send(
+      encodeMessage({ address: '/xinfo', args: [] }),
+      address.port,
+      '::1',
+    )
+  })
+
+  assert.equal(reply.args[2], 'X32')
+})
+
+test('serves raw OSC over a WebSocket transport', async (t) => {
+  const config = makeConfig()
+  let status: XRemoteStatus | null = null
+  let clients: ClientInfo[] = []
+  const proxy = new XRemoteProxy(
+    config,
+    new Auth(config.users, config.sessionSecret, 1),
+    {
+      onParam: () => {},
+      onMeter: () => {},
+      onStatus: (next) => {
+        status = next
+      },
+      onClients: (next) => {
+        clients = next
+      },
+    },
+  )
+
+  await proxy.start()
+  t.after(() => proxy.stop())
+  await waitFor(() => status?.state === 'ready')
+
+  const sent: Uint8Array[] = []
+  const fake = {
+    readyState: 1,
+    send(data: Buffer) {
+      sent.push(new Uint8Array(data))
+    },
+    close() {},
+  } as unknown as WebSocket
+
+  const id = proxy.addWebOscClient(
+    fake,
+    { name: 'web-user', role: 'admin' },
+    '127.0.0.1',
+  )
+  assert.ok(id)
+  await waitFor(() => clients.some((client) => client.id === id))
+
+  proxy.handleWebOscData(id, encodeMessage({ address: '/xinfo', args: [] }))
+  await waitFor(() => sent.length > 0)
+  const info = sent
+    .flatMap((packet) => decodePacket(packet))
+    .find((message) => message.address === '/xinfo')
+  assert.equal(info?.args[2], 'X32')
+
+  sent.length = 0
+  proxy.handleWebOscData(id, encodeMessage({ address: '/xremote', args: [] }))
+  await waitFor(() => sent.length > 0)
+  const cached = sent
+    .flatMap((packet) => decodePacket(packet))
+    .find((message) => message.address === '/ch/01/config/name')
+  assert.equal(cached?.args[0], 'Kick')
+
+  proxy.removeWebOscClient(id)
+  await waitFor(() => !clients.some((client) => client.id === id))
 })

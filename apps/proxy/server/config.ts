@@ -33,6 +33,8 @@ export interface XRemoteConfig {
   webPort: number
   oscHost: string
   oscPort: number
+  /** Additional or replacement downstream OSC listeners (host[:port]). */
+  oscListeners: string[]
   /** Address advertised in /xinfo and /status; empty means the route source. */
   advertiseHost: string
   /** Display name advertised to controllers; empty appends " (Proxy)". */
@@ -109,14 +111,17 @@ export function loadConfig(
   }
 
   if (raw.mixer !== undefined && !isMixerId(raw.mixer)) {
-    throw new Error('mixer must be x32, wing or sq')
+    throw new Error('mixer must be x32, xair, wing or sq')
   }
   const mixer = parseMixerId(raw.mixer)
+  const defaultOscPort =
+    mixer === 'xair' ? 10024 : mixer === 'wing' ? 2223 : 10023
   const config: XRemoteConfig = {
     webHost: optionalString(raw.webHost) ?? '0.0.0.0',
     webPort: optionalNumber(raw.webPort) ?? 8091,
     oscHost: optionalString(raw.oscHost) ?? '0.0.0.0',
-    oscPort: optionalNumber(raw.oscPort) ?? 10023,
+    oscPort: optionalNumber(raw.oscPort) ?? defaultOscPort,
+    oscListeners: parseOscListeners(raw.oscListeners, defaultOscPort),
     advertiseHost: optionalString(raw.advertiseHost) ?? '',
     advertiseName: optionalString(raw.advertiseName) ?? '',
     advertiseModel: optionalString(raw.advertiseModel) ?? '',
@@ -130,7 +135,7 @@ export function loadConfig(
     users: parseUsers(raw.users),
     sessionTtlHours: optionalNumber(raw.sessionTtlHours) ?? 12,
     sessionSecret: optionalString(raw.sessionSecret) ?? '',
-    clientTtlSeconds: optionalNumber(raw.clientTtlSeconds) ?? 600,
+    clientTtlSeconds: optionalNumber(raw.clientTtlSeconds) ?? 60,
     maxUdpClients: optionalNumber(raw.maxUdpClients) ?? 64,
     meterBanks: parseMeterBanks(raw.meterBanks),
     meterIntervalMs: optionalNumber(raw.meterIntervalMs) ?? 7000,
@@ -269,6 +274,20 @@ export function applyDesk(config: XRemoteConfig, value: string): void {
   config.deskPort = parsed.port
 }
 
+function parseOscListeners(value: unknown, defaultPort: number): string[] {
+  if (value === undefined) return []
+  if (!Array.isArray(value)) {
+    throw new Error('oscListeners must be an array of host[:port] strings')
+  }
+  return value.map((entry, index) => {
+    if (typeof entry !== 'string' || entry.trim().length === 0) {
+      throw new Error(`oscListeners[${index}] must be a host[:port] string`)
+    }
+    parseHostPort(entry, defaultPort)
+    return entry.trim()
+  })
+}
+
 export function parseHostPort(value: string, defaultPort = 10023): {
   host: string
   port: number
@@ -317,7 +336,7 @@ function applyEnv(config: XRemoteConfig): void {
   const mixer = env('MIXER')?.trim()
   if (mixer) {
     if (!isMixerId(mixer)) {
-      throw new Error('MIXER_MAESTRO_MIXER must be x32, wing or sq')
+      throw new Error('MIXER_MAESTRO_MIXER must be x32, xair, wing or sq')
     }
     config.mixer = mixer
     config.deskPort = profileForMixer(mixer).defaultPort
@@ -331,6 +350,14 @@ function applyEnv(config: XRemoteConfig): void {
 
   const oscHost = env('OSC_HOST')?.trim()
   if (oscHost) config.oscHost = oscHost
+
+  const oscListeners = env('OSC_LISTENERS')?.trim()
+  if (oscListeners) {
+    config.oscListeners = oscListeners
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter(Boolean)
+  }
 
   const advertiseHost = env('ADVERTISE_HOST')?.trim()
   if (advertiseHost) config.advertiseHost = advertiseHost
@@ -419,6 +446,9 @@ function validate(config: XRemoteConfig): void {
   }
   if (config.advertiseHost && !isIP(config.advertiseHost)) {
     throw new Error('advertiseHost must be an IP address')
+  }
+  for (const listener of config.oscListeners) {
+    parseHostPort(listener, config.oscPort)
   }
   if (config.users.length > 64) {
     throw new Error('at most 64 users are supported')

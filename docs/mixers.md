@@ -19,6 +19,7 @@ Set `mixer` in `mixer-maestro.config.json`, or `MIXER_MAESTRO_MIXER`:
 | Value | Console | Default port | Transport | Status |
 | --- | --- | --- | --- | --- |
 | `x32` | Behringer X32 / Midas M32 | 10023 | OSC/UDP | stable |
+| `xair` | Behringer X-Air / XR / X18 / Midas MR | 10024 | OSC/UDP | experimental |
 | `wing` | Behringer WING / WING Rack / Compact | 2223 | OSC/UDP | experimental |
 | `sq` | Allen & Heath SQ-5 / SQ-6 / SQ-7 | 51325 | MIDI/TCP | experimental |
 
@@ -40,6 +41,23 @@ configs behave exactly as before.
   Surfaces and external clients continue to work unchanged.
 - Unsupported canonical paths return a clear “not supported by the … adapter”
   error instead of writing an address the console does not understand.
+
+## Behringer X-Air / XR / MR
+
+The X-Air adapter speaks the X-Air OSC dialect on UDP `10024`:
+
+- identity, `/xremote`, `/status` and `/meters` follow the X-Air documentation
+- channels use padded paths such as `/ch/01`
+- bus and FX indices are unpadded (`/bus/1`, `/fx/3`) and are translated to the
+  canonical padded store paths
+- matrix paths are rejected because the X-Air range has no matrices
+- X-Air meter blobs are decoded from their int16 dBFS format
+
+The profile uses the XR18 maximum of 16 channels and 6 buses. XR12/XR16 leave
+unused strips blank. Names, faders, mutes, pans, channel sends, buses, DCAs,
+FX returns and aux returns are mapped; processor and scene coverage is basic.
+This adapter is **experimental** and has not been validated on physical
+hardware.
 
 ## Behringer WING
 
@@ -95,11 +113,13 @@ testers, ask for:
 1. Mixer model and firmware version.
 2. The redacted `mixer-maestro.config.json` (remove `sessionSecret` and tokens).
 3. The startup log and the browser console/network errors.
-4. For WING: whether `/?` and a single `/ch/1/fdr` query return replies, plus a
+4. For X-Air: model/firmware, the `/xinfo` reply, and whether bus indices are
+   unpadded on that model; include a meter packet capture if possible.
+5. For WING: whether `/?` and a single `/ch/1/fdr` query return replies, plus a
    packet capture if available.
-5. For SQ: the MIDI channel setting, NRPN fader law, and a capture of the initial
+6. For SQ: the MIDI channel setting, NRPN fader law, and a capture of the initial
    TCP burst plus one fader/mute change.
-6. Whether fader, mute, name and meter feedback move in the correct direction and
+7. Whether fader, mute, name and meter feedback move in the correct direction and
    match the console display.
 
 Use the virtual/mock tests locally first; they cover the adapters, WING OSC

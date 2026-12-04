@@ -19,7 +19,7 @@ bun install
 
 ```bash
 cp mixer-maestro.example.json mixer-maestro.config.json
-# set "mixer" to x32, wing or sq, and "desk" to demo or host[:port]
+# set "mixer" to x32, xair, wing or sq, and "desk" to demo or host[:port]
 bun run build:all
 ./dist-bin/mixer-maestro
 ```

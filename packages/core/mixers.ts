@@ -6,7 +6,7 @@
  * transport/protocol. This keeps existing pages working while new consoles are
  * brought up incrementally.
  */
-export const MIXER_IDS = ['x32', 'wing', 'sq'] as const
+export const MIXER_IDS = ['x32', 'xair', 'wing', 'sq'] as const
 export type MixerId = (typeof MIXER_IDS)[number]
 
 export type MixerTransportKind = 'osc-udp' | 'midi-tcp'
@@ -39,6 +39,8 @@ export interface MixerProfile {
   mains: number
   fx: number
   capabilities: MixerCapabilities
+  /** Meter blob format used by the console. */
+  meterFormat?: 'x32' | 'xair'
   /** Hardware validation state for docs and diagnostics. */
   status: 'stable' | 'experimental' | 'planned'
   notes?: string
@@ -71,6 +73,36 @@ export const MIXER_PROFILES: Record<MixerId, MixerProfile> = {
       scenes: true,
     },
     status: 'stable',
+  },
+  xair: {
+    id: 'xair',
+    name: 'X-Air / XR / MR',
+    manufacturer: 'Behringer / Midas',
+    transport: 'osc-udp',
+    defaultPort: 10024,
+    identityPath: '/xinfo',
+    channels: 16,
+    aux: 2,
+    buses: 6,
+    matrices: 0,
+    dcas: 4,
+    mains: 2,
+    fx: 4,
+    capabilities: {
+      names: true,
+      colors: false,
+      pan: true,
+      sends: true,
+      eq: true,
+      gate: true,
+      dynamics: true,
+      meters: true,
+      scenes: true,
+    },
+    meterFormat: 'xair',
+    status: 'experimental',
+    notes:
+      'OSC bring-up for XR12/XR16/XR18/X18/MR12/MR18. Uses the XR18 maximum of 16 channels and 6 buses; smaller models leave unused strips blank. Native bus and FX indices are unpadded and translated to the canonical X32-shaped store. Bus/matrix and processor coverage needs hardware validation.',
   },
   wing: {
     id: 'wing',

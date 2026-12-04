@@ -1,4 +1,5 @@
 import dgram from 'node:dgram'
+import { isIPv6 } from 'node:net'
 import {
   decodePacket,
   encodeMessage,
@@ -7,7 +8,10 @@ import {
 } from '../../../packages/core/osc.ts'
 import type { DeskIdentity } from '../../../packages/core/xremote.ts'
 import { parseIdentity, type ConsoleIdentity } from '../../../packages/core/x32/identity.ts'
-import { decodeMeterBlob } from '../../../packages/core/x32/meters.ts'
+import {
+  decodeMeterBlob,
+  decodeXAirMeterBlob,
+} from '../../../packages/core/x32/meters.ts'
 
 export interface DeskOptions {
   host: string
@@ -25,6 +29,8 @@ export interface DeskOptions {
   healthPath?: string
   /** Disable X32-style `/meters` handling for consoles without it. */
   supportsMeters?: boolean
+  /** Meter blob format; defaults to the X32 float layout. */
+  meterFormat?: 'x32' | 'xair'
 }
 
 export interface DeskCallbacks {
@@ -101,7 +107,7 @@ export class Desk implements DeskTransport {
   async start(): Promise<DeskIdentity> {
     if (this.socket) throw new Error('desk connection already started')
 
-    const socket = dgram.createSocket('udp4')
+    const socket = dgram.createSocket(isIPv6(this.host) ? 'udp6' : 'udp4')
     this.socket = socket
     socket.on('message', (data) => this.onMessage(data))
     socket.on('error', (error) => {
@@ -341,7 +347,10 @@ export class Desk implements DeskTransport {
       if (meter) {
         let values: number[]
         try {
-          values = decodeMeterBlob(meter.blob)
+          values =
+            this.options.meterFormat === 'xair'
+              ? decodeXAirMeterBlob(meter.blob)
+              : decodeMeterBlob(meter.blob)
         } catch {
           continue
         }

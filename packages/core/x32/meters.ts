@@ -47,6 +47,29 @@ function setMeter(target: number[], index: number, value: number) {
 }
 
 /**
+ * X-Air meter replies are an OSC blob with a big-endian length prefix, a
+ * little-endian channel count and little-endian int16 dBFS values scaled by
+ * 256. Convert them to the linear amplitudes used by the rest of the UI.
+ */
+export function decodeXAirMeterBlob(blob: Uint8Array): number[] {
+  if (blob.length < 8) return []
+  const view = new DataView(blob.buffer, blob.byteOffset, blob.byteLength)
+
+  let count = view.getUint32(4, true)
+  let offset = 8
+  if (count === 0 || offset + count * 2 > blob.length) {
+    count = view.getUint32(0, true)
+    offset = 4
+  }
+  if (count === 0 || offset + count * 2 > blob.length) return []
+
+  return Array.from({ length: count }, (_, index) => {
+    const db = Math.max(-80, Math.min(0, view.getInt16(offset + index * 2, true) / 256))
+    return Math.pow(10, db / 20)
+  })
+}
+
+/**
  * Map the meter banks we subscribe to onto graph strips:
  *   /meters/2 -> buses, matrices, main L/R and M/C
  *   /meters/4 -> input channels and local outputs

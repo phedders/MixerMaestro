@@ -11,7 +11,7 @@ import {
   type ParamArg,
   type ReconnectRequest,
 } from '../../../packages/core/xremote.ts'
-import { Auth } from './auth.ts'
+import { Auth, type AuthUser } from './auth.ts'
 import {
   loadConfig,
   saveDeskHistory,
@@ -36,6 +36,7 @@ const DIST = path.resolve(ROOT, '../../../dist')
 const INDEX_FILE = path.join(DIST, 'main.html')
 const API = '/proxy/api'
 const WS_PATH = '/proxy/ws'
+const WS_OSC_PATH = '/proxy/osc'
 const FLOWS_PORT = Number(process.env.FLOWS_PORT ?? process.env.BRIDGE_PORT ?? 8090)
 const FLOWS_ORIGIN = `http://127.0.0.1:${FLOWS_PORT}`
 const PROTECTED_APP_PATHS = new Set([
@@ -121,6 +122,14 @@ async function main(): Promise<void> {
   runtime = { auth, proxy, config, configPath, flowsUrl: FLOWS_ORIGIN }
 
   const wss = new WebSocketServer({ noServer: true })
+  const upgradeUser = (req: IncomingMessage, url: URL): AuthUser | null => {
+    const user = auth.userFromRequest(req)
+    if (user) return user
+    const token = url.searchParams.get('token')?.trim()
+    if (!token) return null
+    const result = auth.login(token, req.socket.remoteAddress ?? 'unknown')
+    return result.ok ? result.user : null
+  }
   const server = createServer((req, res) => {
     void handleRequest(req, res).catch((error) => {
       const status = statusFor(error)
@@ -137,7 +146,7 @@ async function main(): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://localhost')
 
     if (url.pathname === '/flows/ws') {
-      const user = auth.userFromRequest(req)
+      const user = upgradeUser(req, url)
       if (!user) {
         socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n')
         socket.destroy()
@@ -172,13 +181,37 @@ async function main(): Promise<void> {
       return
     }
 
+    if (url.pathname === WS_OSC_PATH) {
+      const user = upgradeUser(req, url)
+      if (!user) {
+        socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n')
+        socket.destroy()
+        return
+      }
+
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        const ip = req.socket.remoteAddress ?? 'unknown'
+        const id = proxy.addWebOscClient(ws, user, ip)
+        if (!id) {
+          ws.close(1013, 'client limit reached')
+          return
+        }
+        ws.on('message', (data, isBinary) => {
+          if (isBinary) proxy.handleWebOscData(id, rawDataBytes(data))
+        })
+        ws.on('close', () => proxy.removeWebOscClient(id))
+        ws.on('error', () => proxy.removeWebOscClient(id))
+      })
+      return
+    }
+
     if (url.pathname !== WS_PATH) {
       socket.write('HTTP/1.1 404 Not Found\r\n\r\n')
       socket.destroy()
       return
     }
 
-    const user = auth.userFromRequest(req)
+    const user = upgradeUser(req, url)
     if (!user) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n')
       socket.destroy()
@@ -834,6 +867,13 @@ function sendJson(res: ServerResponse, body: unknown, status = 200): void {
     'content-length': Buffer.byteLength(payload),
   })
   res.end(payload)
+}
+
+function rawDataBytes(data: RawData): Uint8Array {
+  if (Buffer.isBuffer(data)) return new Uint8Array(data)
+  if (data instanceof ArrayBuffer) return new Uint8Array(data)
+  if (Array.isArray(data)) return new Uint8Array(Buffer.concat(data))
+  return new Uint8Array(data)
 }
 
 function displayHost(host: string): string {

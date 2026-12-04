@@ -232,3 +232,28 @@ test('parses advertised identity overrides', (t) => {
   assert.equal(config.advertiseName, 'FOH Proxy')
   assert.equal(config.advertiseModel, 'X32-PROXY')
 })
+
+test('uses X-Air ports by default', (t) => {
+  const fixture = withConfig(
+    JSON.stringify({ mixer: 'xair', desk: '192.0.2.20' }),
+  )
+  t.after(fixture.cleanup)
+  const { config } = loadConfig(fixture.file)
+  assert.equal(config.mixer, 'xair')
+  assert.equal(config.deskPort, 10024)
+  assert.equal(config.oscPort, 10024)
+})
+
+test('parses multiple OSC listener addresses', (t) => {
+  const fixture = withConfig(
+    JSON.stringify({
+      desk: 'demo',
+      oscListeners: ['127.0.0.1:12345', '[::1]:12346'],
+    }),
+  )
+  t.after(fixture.cleanup)
+  assert.deepEqual(loadConfig(fixture.file).config.oscListeners, [
+    '127.0.0.1:12345',
+    '[::1]:12346',
+  ])
+})

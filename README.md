@@ -1,8 +1,8 @@
 # Mixer Maestro
 
 One Bun-compiled binary, one container image and one set of OS packages for the
-Behringer X32 / Midas M32 ecosystem, with experimental WING and Allen & Heath SQ
-support.
+Behringer X32 / Midas M32 ecosystem, with experimental X-Air/XR and WING
+support plus Allen & Heath SQ.
 
 One public port, one auth session, one launcher.
 
@@ -325,10 +325,12 @@ Common settings:
 
 | Key | Meaning |
 | --- | --- |
-| `mixer` | `x32`, `wing` or `sq` |
+| `mixer` | `x32`, `xair`, `wing` or `sq` |
 | `desk` | `demo` or `host[:port]`; port defaults per mixer family |
 | `webPort` | public web/API port, default `8091` |
-| `oscPort` | downstream OSC/UDP port, default `10023` |
+| `oscPort` | downstream OSC/UDP port, default `10023` (X-Air `10024`, WING `2223`) |
+| `oscListeners` | optional list of extra/replacement listeners, e.g. `["0.0.0.0:10023","[::]:10023"]` |
+| `clientTtlSeconds` | UDP/Web OSC client timeout, default `60` |
 | `advertiseHost` | IP advertised in `/xinfo` and `/status`; empty uses the route source |
 | `advertiseName` | display name advertised to controllers; empty appends `(Proxy)` |
 | `advertiseModel` | model string advertised in `/xinfo`; empty keeps the console model |
@@ -342,10 +344,11 @@ Environment variables:
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `MIXER_MAESTRO_CONFIG` | `mixer-maestro.config.json` | config path |
-| `MIXER_MAESTRO_MIXER` | `x32` | `x32`, `wing` or `sq` |
+| `MIXER_MAESTRO_MIXER` | `x32` | `x32`, `xair`, `wing` or `sq` |
 | `MIXER_MAESTRO_DESK` | demo | console `host[:port]` or `demo` |
 | `MIXER_MAESTRO_WEB_PORT` | `8091` | web/API port |
 | `MIXER_MAESTRO_OSC_PORT` | `10023` | downstream OSC/UDP port |
+| `MIXER_MAESTRO_OSC_LISTENERS` | — | comma-separated listener addresses |
 | `MIXER_MAESTRO_ADVERTISE_HOST` | auto | IP advertised in `/xinfo` and `/status` |
 | `MIXER_MAESTRO_ADVERTISE_NAME` | console + `(Proxy)` | display name advertised to controllers |
 | `MIXER_MAESTRO_ADVERTISE_MODEL` | console model | model advertised in `/xinfo` |
@@ -357,17 +360,18 @@ Environment variables:
 | Mixer family | Default port | Transport | Status |
 | --- | --- | --- | --- |
 | X32 / M32 (`x32`) | 10023 | OSC/UDP | stable |
+| X-Air / XR / MR (`xair`) | 10024 | OSC/UDP | experimental |
 | WING (`wing`) | 2223 | OSC/UDP | experimental |
 | SQ-5/6/7 (`sq`) | 51325 | MIDI/TCP | experimental |
 
 For X32/M32, put the console and this machine on the same network and allow UDP
 `10023`. Press **Scan** in Flows to broadcast `/xinfo`, or set the host manually.
-WING and SQ currently use manual host/port configuration.
+X-Air, WING and SQ currently use manual host/port configuration.
 
 See [docs/mixers.md](docs/mixers.md) for protocol coverage, limitations and
 hardware-test requirements.
 
-### Third-party X32 controllers
+### Third-party X32 / X-Air controllers
 
 The Proxy speaks ordinary X32 Xremote, so apps connect to the **Proxy machine's
 IP** on UDP `10023` exactly as they would connect to a console. Using the same
@@ -379,6 +383,16 @@ desk connection uses an ephemeral local port.
 - **X32-Mix / X32-Edit** — `/subscribe` and `/formatsubscribe` polling.
 - **Companion, QLab, ShowKontrol and custom OSC scripts**.
 - **X-LIVE card control** — transport and `/-urec` paths (admin role).
+
+X-Air / XR / MR controllers use the same proxy pattern on **UDP `10024`** when
+`mixer` is `xair`. Native unpadded bus/FX indices are translated to the
+canonical X32-shaped store. This adapter is experimental and has not been
+validated on hardware.
+
+Raw OSC is also available over WebSocket at `ws://host:8091/proxy/osc` for
+browser-based controllers. Send binary OSC frames; the existing session cookie,
+a bearer token, or `?token=...` authenticates the connection. The proxy returns
+binary OSC, including subscriptions and meter streams.
 
 No app needs to know the Proxy exists. Two things to check:
 
@@ -545,7 +559,7 @@ a Linux host need the service user in the `audio` group and access to `/dev/snd`
 - [Packaging, GHCR, APT/RPM repositories](docs/packaging.md)
 - [Proxy API, policy and desk control](docs/proxy.md)
 - [Control surfaces](docs/surfaces.md)
-- [Mixer families: X32, WING, SQ](docs/mixers.md)
+- [Mixer families: X32, X-Air, WING, SQ](docs/mixers.md)
 - [Product architecture](docs/mixer-maestro.md)
 
 ## Updating

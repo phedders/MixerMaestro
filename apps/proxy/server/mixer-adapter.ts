@@ -103,6 +103,116 @@ export class X32Adapter implements MixerAdapter {
 }
 
 /**
+ * X-Air/XR native OSC is close to the X32 dialect, but bus and FX indices are
+ * unpadded and matrix paths do not exist. The adapter keeps the canonical
+ * X32-shaped store by translating those indices.
+ */
+export class XAirAdapter implements MixerAdapter {
+  readonly profile = profileForMixer('xair')
+
+  refreshPlan(): string[] {
+    const addresses = new Set<string>()
+    for (let channel = 1; channel <= 16; channel += 1) {
+      const base = `/ch/${pad2(channel)}`
+      for (const leaf of [
+        'config/name',
+        'config/color',
+        'mix/fader',
+        'mix/on',
+        'mix/pan',
+        'grp/dca',
+      ]) {
+        addresses.add(`${base}/${leaf}`)
+      }
+      for (let bus = 1; bus <= 6; bus += 1) {
+        addresses.add(`${base}/mix/${pad2(bus)}/level`)
+        addresses.add(`${base}/mix/${pad2(bus)}/on`)
+      }
+    }
+    for (let bus = 1; bus <= 6; bus += 1) {
+      const base = `/bus/${bus}`
+      for (const leaf of ['config/name', 'mix/fader', 'mix/on', 'mix/pan']) {
+        addresses.add(`${base}/${leaf}`)
+      }
+    }
+    for (let dca = 1; dca <= 4; dca += 1) {
+      const base = `/dca/${dca}`
+      for (const leaf of ['config/name', 'fader', 'on']) {
+        addresses.add(`${base}/${leaf}`)
+      }
+    }
+    for (let fx = 1; fx <= 4; fx += 1) {
+      const base = `/fx/${fx}`
+      addresses.add(`${base}/type`)
+      for (let par = 1; par <= 16; par += 1) {
+        addresses.add(`${base}/par/${pad2(par)}`)
+      }
+    }
+    for (let rtn = 1; rtn <= 4; rtn += 1) {
+      const base = `/fxrtn/${pad2(rtn)}`
+      for (const leaf of ['config/name', 'mix/fader', 'mix/on', 'mix/pan']) {
+        addresses.add(`${base}/${leaf}`)
+      }
+    }
+    for (let aux = 1; aux <= 2; aux += 1) {
+      const base = `/auxin/${pad2(aux)}`
+      for (const leaf of ['config/name', 'mix/fader', 'mix/on', 'mix/pan']) {
+        addresses.add(`${base}/${leaf}`)
+      }
+    }
+    for (const base of ['/main/st', '/main/m']) {
+      for (const leaf of ['config/name', 'mix/fader', 'mix/on', 'mix/pan']) {
+        addresses.add(`${base}/${leaf}`)
+      }
+    }
+    return [...addresses]
+  }
+
+  parseIdentity(args: OscArgument[]): DeskIdentity {
+    return { ...parseIdentity(args), host: '', port: this.profile.defaultPort }
+  }
+
+  toCanonical(message: OscMessage): OscMessage {
+    const bus = /^\/bus\/(\d+)(\/.*)?$/.exec(message.address)
+    if (bus) {
+      return {
+        ...message,
+        address: `/bus/${pad2(Number(bus[1]))}${bus[2] ?? ''}`,
+      }
+    }
+    const fx = /^\/fx\/(\d+)(\/.*)?$/.exec(message.address)
+    if (fx) {
+      return {
+        ...message,
+        address: `/fx/${pad2(Number(fx[1]))}${fx[2] ?? ''}`,
+      }
+    }
+    return message
+  }
+
+  toNative(address: string, args: OscArgument[]): NativeWrite | null {
+    if (address.startsWith('/mtx/')) return null
+    const bus = /^\/bus\/(\d{2})(\/.*)?$/.exec(address)
+    if (bus) {
+      return { address: `/bus/${Number(bus[1])}${bus[2] ?? ''}`, args }
+    }
+    const fx = /^\/fx\/(\d{2})(\/.*)?$/.exec(address)
+    if (fx) {
+      return { address: `/fx/${Number(fx[1])}${fx[2] ?? ''}`, args }
+    }
+    return { address, args }
+  }
+
+  subscription(): NativeMessage {
+    return { address: '/xremote', args: [] }
+  }
+
+  health(): NativeMessage {
+    return { address: '/xinfo', args: [] }
+  }
+}
+
+/**
  * WING native OSC uses unpadded indices, dB fader values and 1 = muted.
  * Canonical addresses stay X32-shaped so the existing UI and graph keep working.
  */
@@ -538,6 +648,7 @@ function parseSqCanonical(address: string): SqCanonicalAddress | null {
 }
 
 export function createMixerAdapter(mixer: MixerId | undefined): MixerAdapter {
+  if (mixer === 'xair') return new XAirAdapter()
   if (mixer === 'wing') return new WingAdapter()
   if (mixer === 'sq') return new SqAdapter()
   return new X32Adapter()

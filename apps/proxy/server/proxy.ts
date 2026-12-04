@@ -1,5 +1,6 @@
 import dgram from 'node:dgram'
-import { BlockList } from 'node:net'
+import { Buffer } from 'node:buffer'
+import { BlockList, isIPv6 } from 'node:net'
 import {
   decodePacket,
   encodeBundle,
@@ -26,9 +27,10 @@ import {
   type Role,
   type XRemoteStatus,
 } from '../../../packages/core/xremote.ts'
-import { Auth } from './auth.ts'
+import { Auth, type AuthUser } from './auth.ts'
 import {
   parseCidr,
+  parseHostPort,
   type AclRule,
   type XRemoteConfig,
 } from './config.ts'
@@ -38,6 +40,7 @@ import {
   type MixerAdapter,
 } from './mixer-adapter.ts'
 import { DemoDesk } from './demo.ts'
+import type { WebSocket } from 'ws'
 import { SqDesk } from './sq-desk.ts'
 import {
   accessFor,
@@ -75,7 +78,13 @@ export interface ProxyEvents {
 interface UdpClient {
   id: string
   ip: string
+  /** Raw source address used for replies (may be IPv4-mapped on a UDP6 socket). */
+  sendIp: string
   port: number
+  /** Listener socket that received this client's packets. */
+  udp?: dgram.Socket
+  /** Raw OSC-over-WebSocket transport, when this client is not UDP. */
+  ws?: WebSocket
   since: number
   lastSeen: number
   packets: number
@@ -153,6 +162,7 @@ export class XRemoteProxy {
   private retryAt: number | null = null
 
   private udp: dgram.Socket | null = null
+  private udpSockets: dgram.Socket[] = []
   private desk: DeskTransport | null = null
   private linkState: DeskLinkState = 'offline'
   private message = 'Starting…'
@@ -167,6 +177,7 @@ export class XRemoteProxy {
   private sweepTimer: NodeJS.Timeout | null = null
   private clientsTimer: NodeJS.Timeout | null = null
   private refreshRunning = false
+  private webOscSequence = 0
 
   constructor(
     config: XRemoteConfig,
@@ -206,15 +217,22 @@ export class XRemoteProxy {
     for (const client of this.clients.values()) client.meters.clear()
     this.clients.clear()
 
-    const udp = this.udp
-    this.udp = null
-    if (udp) {
+    for (const client of this.clients.values()) {
+      try {
+        client.ws?.close(1001, 'server shutting down')
+      } catch {
+        // already closed
+      }
+    }
+    for (const udp of this.udpSockets) {
       try {
         udp.close()
       } catch {
         // already closed
       }
     }
+    this.udpSockets = []
+    this.udp = null
   }
 
   status(): XRemoteStatus {
@@ -241,15 +259,87 @@ export class XRemoteProxy {
     this.emitStatus()
   }
 
-  udpAddress(): { address: string; port: number } | null {
-    const udp = this.udp
-    if (!udp) return null
-    try {
-      const info = udp.address()
-      return { address: info.address, port: info.port }
-    } catch {
+  addWebOscClient(
+    ws: WebSocket,
+    user: AuthUser,
+    remoteIp: string,
+  ): string | null {
+    if (this.clients.size >= this.config.maxUdpClients) {
+      this.events.onLog?.('warn', 'refusing Web OSC client: client limit reached')
       return null
     }
+    const ip = normalizeIp(remoteIp)
+    const id = `ws:${ip}:${++this.webOscSequence}`
+    const client = this.createClient(id, ip, 0)
+    client.ws = ws
+    client.aclRole = user.role
+    client.tokenRole = user.role
+    client.tokenLabel = `web osc ${user.name}`
+    this.applyClientRole(client)
+    this.clients.set(id, client)
+    this.emitClientsSoon()
+    this.events.onLog?.(
+      'info',
+      `Web OSC client ${id} connected as ${client.role}`,
+    )
+    return id
+  }
+
+  removeWebOscClient(id: string): void {
+    const client = this.clients.get(id)
+    if (!client) return
+    this.clearShowDump(id)
+    client.meters.clear()
+    this.clients.delete(id)
+    this.syncMeterBanks()
+    this.emitClientsSoon()
+  }
+
+  handleWebOscData(id: string, data: Uint8Array): void {
+    const client = this.clients.get(id)
+    if (!client || this.stopping) return
+    client.lastSeen = Date.now()
+    client.packets += 1
+    if (!this.takeClientToken(client)) return
+
+    let messages: OscMessage[]
+    try {
+      messages = decodePacket(data)
+    } catch (error) {
+      this.events.onLog?.(
+        'debug',
+        `malformed Web OSC packet from ${client.id}: ${errorMessage(error)}`,
+      )
+      this.sendError(client, 'malformed OSC packet')
+      return
+    }
+    if (messages.length > 256) {
+      this.sendError(client, 'too many OSC messages in one packet')
+      return
+    }
+    for (const message of messages) {
+      void this.handleClientMessage(client, message)
+    }
+  }
+
+  udpAddress(): { address: string; port: number } | null {
+    const addresses = this.udpAddresses()
+    return addresses[0]
+      ? { address: addresses[0].address, port: addresses[0].port }
+      : null
+  }
+
+  udpAddresses(): { address: string; port: number; family: string }[] {
+    const out: { address: string; port: number; family: string }[] = []
+    for (const socket of this.udpSockets) {
+      try {
+        const info = socket.address()
+        out.push({ address: info.address, port: info.port, family: info.family })
+      } catch {
+        // Socket is closing.
+      }
+    }
+    return out
   }
 
   storeEntries(prefix = ''): ParamEntry[] {
@@ -533,7 +623,7 @@ export class XRemoteProxy {
     // downstream controllers see the change without waiting for an echo.
     // Action commands (scene load, save, transport) have no parameter value.
     if (
-      this.adapter.profile.id === 'x32' &&
+      (this.adapter.profile.id === 'x32' || this.adapter.profile.id === 'xair') &&
       oscArgs.length === 1 &&
       !isAction(address, [])
     ) {
@@ -589,60 +679,86 @@ export class XRemoteProxy {
   }
 
   private async bindUdp(): Promise<void> {
-    const socket = dgram.createSocket('udp4')
-    this.udp = socket
-
-    socket.on('message', (data, remote) => {
-      this.onClientPacket(data, remote)
-    })
-    socket.on('error', (error) => {
-      // A controller that closes its discovery socket immediately can make the
-      // kernel report the reply as ICMP port-unreachable. That is a downstream
-      // client problem, not a lost desk connection; keep serving everyone else.
-      const code = (error as NodeJS.ErrnoException).code
-      if (
-        code === 'ECONNREFUSED' ||
-        code === 'EHOSTUNREACH' ||
-        code === 'ENETUNREACH'
-      ) {
-        this.events.onLog?.(
-          'debug',
-          `UDP client send failed: ${error.message}`,
-        )
-        return
-      }
-      this.events.onLog?.('error', `UDP listener error: ${error.message}`)
-      this.message = `UDP listener error: ${error.message}`
-      this.linkState = 'error'
-      this.emitStatus()
-    })
-
-    await new Promise<void>((resolve, reject) => {
-      const onError = (error: Error) => {
-        reject(
-          new Error(
-            `cannot listen for OSC on ${this.config.oscHost}:${this.config.oscPort}: ${error.message}`,
-          ),
-        )
-      }
-      socket.once('error', onError)
-      socket.bind(
-        {
-          port: this.config.oscPort,
-          address: this.config.oscHost,
-          exclusive: true,
-        },
-        () => {
-          socket.off('error', onError)
-          const info = socket.address()
-          this.events.onLog?.(
-            'info',
-            `OSC proxy listening on udp://${info.address}:${info.port}`,
+    const targets =
+      this.config.oscListeners.length > 0
+        ? this.config.oscListeners.map((entry) =>
+            parseHostPort(entry, this.config.oscPort),
           )
-          resolve()
-        },
-      )
-    })
+        : [parseHostPort(listenerString(this.config.oscHost, this.config.oscPort), this.config.oscPort)]
+
+    try {
+      for (const target of targets) {
+        const family = isIPv6(target.host) ? 'udp6' : 'udp4'
+        const socket = dgram.createSocket(family)
+
+        socket.on('message', (data, remote) => {
+          this.onClientPacket(data, remote, socket)
+        })
+        socket.on('error', (error) => {
+          // A controller that closes its discovery socket immediately can make
+          // the kernel report the reply as ICMP port-unreachable. That is a
+          // downstream client problem, not a lost desk connection.
+          const code = (error as NodeJS.ErrnoException).code
+          if (
+            code === 'ECONNREFUSED' ||
+            code === 'EHOSTUNREACH' ||
+            code === 'ENETUNREACH'
+          ) {
+            this.events.onLog?.(
+              'debug',
+              `UDP client send failed: ${error.message}`,
+            )
+            return
+          }
+          this.events.onLog?.('error', `UDP listener error: ${error.message}`)
+          this.message = `UDP listener error: ${error.message}`
+          this.linkState = 'error'
+          this.emitStatus()
+        })
+
+        await new Promise<void>((resolve, reject) => {
+          const onError = (error: Error) => {
+            reject(
+              new Error(
+                `cannot listen for OSC on ${target.host}:${target.port}: ${error.message}`,
+              ),
+            )
+          }
+          socket.once('error', onError)
+          socket.bind(
+            {
+              port: target.port,
+              address: target.host,
+              exclusive: true,
+              ...(family === 'udp6' ? { ipv6Only: false } : {}),
+            },
+            () => {
+              socket.off('error', onError)
+              const info = socket.address()
+              this.events.onLog?.(
+                'info',
+                `OSC proxy listening on udp://${formatAddress(info.address)}:${info.port}`,
+              )
+              resolve()
+            },
+          )
+        })
+
+        this.udpSockets.push(socket)
+        if (!this.udp) this.udp = socket
+      }
+    } catch (error) {
+      for (const socket of this.udpSockets) {
+        try {
+          socket.close()
+        } catch {
+          // already closed
+        }
+      }
+      this.udpSockets = []
+      this.udp = null
+      throw error
+    }
   }
 
   private async connectDesk(isRetry = false): Promise<void> {
@@ -709,6 +825,7 @@ export class XRemoteProxy {
             this.adapter.subscription(localPort).address,
           healthPath: this.adapter.health().address,
           supportsMeters: this.adapter.profile.capabilities.meters,
+          meterFormat: this.adapter.profile.meterFormat ?? 'x32',
         },
         callbacks,
       )
@@ -857,7 +974,11 @@ export class XRemoteProxy {
     return false
   }
 
-  private onClientPacket(data: Buffer, remote: dgram.RemoteInfo): void {
+  private onClientPacket(
+    data: Buffer,
+    remote: dgram.RemoteInfo,
+    socket: dgram.Socket,
+  ): void {
     if (this.stopping) return
 
     const ip = normalizeIp(remote.address)
@@ -878,25 +999,11 @@ export class XRemoteProxy {
       this.events.onLog?.('info', `UDP client ${id} connected as ${client.role}`)
     }
 
+    client.sendIp = remote.address
+    client.udp = socket
     client.lastSeen = Date.now()
     client.packets += 1
-
-    const now = Date.now()
-    const elapsed = Math.max(0, now - client.lastRefill) / 1000
-    client.lastRefill = now
-    client.tokens = Math.min(
-      CLIENT_BURST,
-      client.tokens + elapsed * CLIENT_RATE,
-    )
-    if (client.tokens < 1) {
-      client.blocked += 1
-      if (now - client.lastRateWarn > 5000) {
-        client.lastRateWarn = now
-        this.events.onLog?.('warn', `rate-limiting UDP client ${client.id}`)
-      }
-      return
-    }
-    client.tokens -= 1
+    if (!this.takeClientToken(client)) return
 
     let messages: OscMessage[]
     try {
@@ -924,6 +1031,7 @@ export class XRemoteProxy {
     const client: UdpClient = {
       id,
       ip,
+      sendIp: ip,
       port,
       since: Date.now(),
       lastSeen: Date.now(),
@@ -953,7 +1061,10 @@ export class XRemoteProxy {
   ): Promise<void> {
     const address = message.address
 
-    if (address === '/showdump' && this.adapter.profile.id === 'x32') {
+    if (
+      address === '/showdump' &&
+      (this.adapter.profile.id === 'x32' || this.adapter.profile.id === 'xair')
+    ) {
       this.handleShowDump(client)
       return
     }
@@ -961,7 +1072,7 @@ export class XRemoteProxy {
     // /node is a read-only text query even though it carries a string path.
     // Mixing Station and X32-Edit use it heavily during their initial sync.
     if (
-      this.adapter.profile.id === 'x32' &&
+      (this.adapter.profile.id === 'x32' || this.adapter.profile.id === 'xair') &&
       (address === '/node' || address.startsWith('/node/'))
     ) {
       await this.handleNodeQuery(client, message)
@@ -1170,12 +1281,16 @@ export class XRemoteProxy {
   }
 
   private async answerIdentity(client: UdpClient): Promise<boolean> {
-    if (this.adapter.profile.id !== 'x32') return false
+    if (
+      this.adapter.profile.id !== 'x32' &&
+      this.adapter.profile.id !== 'xair'
+    ) {
+      return false
+    }
     const identity = this.identity
     if (this.linkState !== 'ready' || !identity) return false
 
-    const host =
-      this.config.advertiseHost || (await localAddressFor(client.ip))
+    const host = await this.advertisedHostFor(client)
     this.sendMessage(
       client,
       entryToMessage({
@@ -1195,7 +1310,12 @@ export class XRemoteProxy {
   }
 
   private async answerStatus(client: UdpClient): Promise<boolean> {
-    if (this.adapter.profile.id !== 'x32') return false
+    if (
+      this.adapter.profile.id !== 'x32' &&
+      this.adapter.profile.id !== 'xair'
+    ) {
+      return false
+    }
     const identity = this.identity
     if (this.linkState !== 'ready' || !identity) return false
 
@@ -1206,13 +1326,20 @@ export class XRemoteProxy {
       return false
     }
 
-    const host =
-      this.config.advertiseHost || (await localAddressFor(client.ip))
+    const host = await this.advertisedHostFor(client)
     this.sendMessage(
       client,
       rewriteStatus(message, host, this.advertisedName(identity.name)),
     )
     return true
+  }
+
+  private async advertisedHostFor(client: UdpClient): Promise<string | null> {
+    const configured = (this.config.advertiseHost ?? '').trim()
+    if (configured) return configured
+    const bound = client.udp?.address().address
+    if (bound && bound !== '0.0.0.0' && bound !== '::') return bound
+    return localAddressFor(client.ip)
   }
 
   private advertisedName(deskName: string): string {
@@ -1366,9 +1493,19 @@ export class XRemoteProxy {
   }
 
   private udpSend(client: UdpClient, packet: Uint8Array): void {
-    const udp = this.udp
+    if (client.ws) {
+      if (client.ws.readyState === 1) {
+        try {
+          client.ws.send(Buffer.from(packet), { binary: true })
+        } catch {
+          // The socket is closing.
+        }
+      }
+      return
+    }
+    const udp = client.udp ?? this.udp
     if (!udp) return
-    udp.send(packet, client.port, client.ip, (error) => {
+    udp.send(packet, client.port, client.sendIp, (error) => {
       if (error) {
         this.events.onLog?.(
           'debug',
@@ -1430,12 +1567,37 @@ export class XRemoteProxy {
     this.events.onClients(this.clientsInfo(), this.policyInfo())
   }
 
+  private takeClientToken(client: UdpClient): boolean {
+    const now = Date.now()
+    const elapsed = Math.max(0, now - client.lastRefill) / 1000
+    client.lastRefill = now
+    client.tokens = Math.min(
+      CLIENT_BURST,
+      client.tokens + elapsed * CLIENT_RATE,
+    )
+    if (client.tokens >= 1) {
+      client.tokens -= 1
+      return true
+    }
+    client.blocked += 1
+    if (now - client.lastRateWarn > 5000) {
+      client.lastRateWarn = now
+      this.events.onLog?.('warn', `rate-limiting client ${client.id}`)
+    }
+    return false
+  }
+
   private sweepClients(): void {
     const cutoff = Date.now() - this.config.clientTtlSeconds * 1000
     let changed = false
     for (const [id, client] of this.clients) {
       if (client.lastSeen >= cutoff) continue
       this.clearShowDump(id)
+      try {
+        client.ws?.close(1001, 'client timeout')
+      } catch {
+        // already closed
+      }
       this.clients.delete(id)
       changed = true
       this.events.onLog?.('info', `UDP client ${id} timed out`)
@@ -1614,6 +1776,14 @@ function subscriptionNames(args: OscArgument[]): string[] {
   return names
 }
 
+function listenerString(host: string, port: number): string {
+  return host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`
+}
+
+function formatAddress(address: string): string {
+  return address.includes(':') ? `[${address}]` : address
+}
+
 /**
  * Advertise the proxy address the client can actually reach, not the desk IP
  * stored in `/xinfo`. A UDP connect makes the kernel choose the route source
@@ -1621,7 +1791,9 @@ function subscriptionNames(args: OscArgument[]): string[] {
  */
 function localAddressFor(remoteIp: string): Promise<string | null> {
   return new Promise((resolve) => {
-    const socket = dgram.createSocket('udp4')
+    const family =
+      isIPv6(remoteIp) && !remoteIp.startsWith('::ffff:') ? 'udp6' : 'udp4'
+    const socket = dgram.createSocket(family)
     let settled = false
     const finish = (value: string | null) => {
       if (settled) return

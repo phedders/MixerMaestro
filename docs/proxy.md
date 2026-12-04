@@ -207,6 +207,11 @@ Arguments keep their OSC type:
 
 `query: true` requires zero arguments and only works on read paths.
 
+The WebSocket at `/proxy/osc` is a **binary OSC transport**, compatible with
+standard OSC clients. Connect with the session cookie, a bearer token, or a
+`?token=...` query parameter, then send and receive binary OSC packets. It uses
+the same roles, subscriptions, meter pools and `/xremote` fan-out as UDP.
+
 The WebSocket at `/proxy/ws` carries `hello`, `status`, `params`, `meters`,
 `clients` and `error` frames. Parameter and meter updates are coalesced
 server-side (~50 ms and ~40 ms) before fan-out.
@@ -220,11 +225,12 @@ common fields.
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `webHost` / `webPort` | `0.0.0.0` / `8091` | Web/API listener |
-| `oscHost` / `oscPort` | `0.0.0.0` / `10023` | Listener for downstream OSC clients |
+| `oscHost` / `oscPort` | `0.0.0.0` / `10023` | Primary listener for downstream OSC clients (X-Air `10024`, WING `2223`) |
+| `oscListeners` | `[]` | Optional host[:port] list; use for dual IPv4/IPv6 or multiple interfaces |
 | `advertiseHost` | auto | IP written into `/xinfo` and `/status`; empty uses the route source |
 | `advertiseName` | console + `(Proxy)` | Display name advertised to controllers |
 | `advertiseModel` | console model | Model string in `/xinfo` |
-| `mixer` | `x32` | Console family: `x32`, `wing` or `sq` (experimental) |
+| `mixer` | `x32` | Console family: `x32`, `xair`, `wing` or `sq` (experimental) |
 | `desk` | — | Initial `host:port`, or `"demo"`; port defaults per mixer family |
 | `deskHistory` | `[]` | Runtime-managed remembered desks and auto-connect flags |
 | `demo` | `false` | Same as `"desk": "demo"` |
@@ -233,7 +239,7 @@ common fields.
 | `users` | `[]` | `{ name, role, token }[]`; a token is generated if empty |
 | `sessionTtlHours` | `12` | Web session lifetime |
 | `sessionSecret` | random | HMAC key; set it to keep sessions across restarts |
-| `clientTtlSeconds` | `600` | Forget idle UDP endpoints after this |
+| `clientTtlSeconds` | `60` | Forget idle UDP/Web OSC clients after this |
 | `maxUdpClients` | `64` | Safety cap for the endpoint registry |
 | `meterBanks` | `[2,4,9]` | Meter banks subscribed at startup |
 | `meterIntervalMs` | `7000` | Meter re-subscribe interval |
@@ -284,6 +290,12 @@ access.
   query. The proxy serializes them so replies cannot be mismatched, and forwards
   the console's legacy bare `node` reply address unchanged. Mixing Station uses
   this heavily while its sync percentage climbs.
+- **Listeners**: `oscListeners` can bind several IPv4/IPv6 addresses. Replies
+  use the socket that received the request, and advertised addresses prefer the
+  listener's concrete bind address. `[::]:10023` is dual-stack where the host
+  permits it.
+- **Client timeout**: UDP and Web OSC clients expire after `clientTtlSeconds`
+  (default 60) and their meter banks are released.
 - **Discovery**: `/xinfo` is answered from the cached desk identity, not with a
   new desk query. The first payload field is the proxy address that routes to
   the requesting client, and the name ends in `(Proxy)` so it is distinct from
