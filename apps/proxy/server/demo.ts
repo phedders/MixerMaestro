@@ -179,6 +179,19 @@ export class DemoDesk implements DeskTransport {
       })
     }
 
+    // The real console answers a header query with its first leaf.
+    const child = [...this.params.keys()].find((key) =>
+      key.startsWith(`${address}/`),
+    )
+    if (child) {
+      const message = this.params.get(child)!
+      return Promise.resolve({
+        address: message.address,
+        args: [...message.args],
+        types: message.types,
+      })
+    }
+
     if (address.endsWith('/name')) {
       return Promise.resolve({
         address,

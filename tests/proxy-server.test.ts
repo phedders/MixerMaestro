@@ -507,3 +507,39 @@ test('answers /node text queries during a controller sync', async (t) => {
   )
   assert.ok(addressForm)
 })
+
+test('resolves header queries to the console first leaf', async (t) => {
+  const config = makeConfig()
+  let status: XRemoteStatus | null = null
+  const proxy = new XRemoteProxy(
+    config,
+    new Auth(config.users, config.sessionSecret, 1),
+    {
+      onParam: () => {},
+      onMeter: () => {},
+      onStatus: (next) => {
+        status = next
+      },
+      onClients: () => {},
+    },
+  )
+
+  await proxy.start()
+  t.after(() => proxy.stop())
+  await waitFor(() => status?.state === 'ready')
+  const udp = proxy.udpAddress()
+  assert.ok(udp)
+
+  const harness = new UdpHarness()
+  await harness.open()
+  t.after(() => harness.close())
+
+  // The X32 answers /ch/01/mix with one of its leaves, not the requested
+  // address; the demo may choose /mix/fader before /mix/on.
+  harness.send(udp.port, { address: '/ch/01/mix', args: [] })
+  const reply = await harness.next(
+    (message) => message.address.startsWith('/ch/01/mix/'),
+    2500,
+  )
+  assert.equal(typeof reply.message.args[0], 'number')
+})

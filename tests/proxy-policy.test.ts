@@ -15,6 +15,20 @@ test('queries without arguments are reads', () => {
   assert.equal(accessFor('/ch/01/config/name', []), 'read')
 })
 
+test('parameter leaves that look like action verbs are read queries', () => {
+  assert.equal(accessFor('/fxrtn/01/grp/mute', []), 'read')
+  assert.equal(accessFor('/auxin/01/grp/mute', []), 'read')
+  assert.equal(accessFor('/ch/01/grp/mute', []), 'read')
+  assert.equal(accessFor('/bus/01/grp/mute', []), 'read')
+  assert.equal(accessFor('/config/mute', []), 'read')
+  assert.equal(accessFor('/config/solo', []), 'read')
+  assert.equal(isAction('/fxrtn/01/grp/mute', []), false)
+
+  // The same paths with values are still writes.
+  assert.equal(accessFor('/ch/01/grp/mute', [1]), 'mix')
+  assert.equal(accessFor('/fxrtn/01/grp/mute', [1]), 'admin')
+})
+
 test('mixing writes are separated from console settings', () => {
   assert.equal(accessFor('/ch/01/mix/fader', [0.5]), 'mix')
   assert.equal(accessFor('/ch/01/mix/01/level', [0.5]), 'mix')

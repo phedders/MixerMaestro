@@ -67,6 +67,13 @@ const ACTION_SEGMENTS = new Set([
 
 const LOCAL_PREFIX = '/mixer-maestro'
 
+/**
+ * Parameter leaves whose last segment happens to be an action verb. They are
+ * ordinary read/write values when they carry no arguments, so a no-argument
+ * request is a query, not an action.
+ */
+const PARAMETER_ACTION_PATHS = /(?:\/grp\/(?:mute|solo)|\/config\/(?:mute|solo))$/
+
 export function isLocalAddress(address: string): boolean {
   return address === LOCAL_PREFIX || address.startsWith(`${LOCAL_PREFIX}/`)
 }
@@ -75,6 +82,7 @@ export function isAction(address: string, args: OscArgument[]): boolean {
   if (args.length > 0) return true
   const segment = address.split('/').filter(Boolean).pop()?.toLowerCase()
   if (!segment) return true
+  if (PARAMETER_ACTION_PATHS.test(address)) return false
   return ACTION_SEGMENTS.has(segment)
 }
 

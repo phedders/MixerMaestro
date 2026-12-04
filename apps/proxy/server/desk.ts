@@ -353,9 +353,25 @@ export class Desk implements DeskTransport {
   }
 
   private resolve(message: OscMessage): void {
-    const waiters = this.pending.get(message.address)
+    let address = message.address
+    let waiters = this.pending.get(address)
+
+    if (!waiters) {
+      // The X32 answers a header query with its first leaf, for example
+      // /ch/01/mix -> /ch/01/mix/on or /config/mute -> /config/mute/1.
+      // Match the longest pending prefix so overlapping queries stay distinct.
+      let best: string | null = null
+      for (const candidate of this.pending.keys()) {
+        if (!message.address.startsWith(`${candidate}/`)) continue
+        if (!best || candidate.length > best.length) best = candidate
+      }
+      if (!best) return
+      address = best
+      waiters = this.pending.get(address)
+    }
+
     if (!waiters) return
-    this.pending.delete(message.address)
+    this.pending.delete(address)
     for (const waiter of waiters) {
       clearTimeout(waiter.timer)
       waiter.resolve(message)
