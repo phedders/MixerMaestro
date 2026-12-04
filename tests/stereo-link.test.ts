@@ -12,6 +12,8 @@ test('the snapshot plan asks for stereo link state', () => {
   assert.ok(plan.has('/config/buslink/15-16'))
   assert.ok(plan.has('/config/mtxlink/1-2'))
   assert.ok(plan.has('/config/mtxlink/5-6'))
+  assert.ok(plan.has('/auxin/01/mix/fader'))
+  assert.ok(plan.has('/auxin/08/mix/16/on'))
 })
 
 test('parses odd/even stereo links for channels, buses and matrices', () => {

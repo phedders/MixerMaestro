@@ -19,6 +19,17 @@ test('channel config reads input, gate, dynamics and four EQ bands', () => {
   assert.ok(!addresses.has('/ch/05/insert/on'))
 })
 
+test('aux config reads input trim and four EQ bands', () => {
+  const addresses = new Set(configAddresses('aux', '/auxin/02'))
+  assert.ok(addresses.has('/auxin/02/preamp/trim'))
+  assert.ok(addresses.has('/auxin/02/preamp/invert'))
+  assert.ok(addresses.has('/auxin/02/eq/4/q'))
+  assert.ok(!addresses.has('/auxin/02/eq/5/q'))
+  assert.ok(!addresses.has('/auxin/02/gate/on'))
+  assert.ok(!addresses.has('/auxin/02/dyn/mode'))
+  assert.ok(!addresses.has('/auxin/02/preamp/hpf'))
+})
+
 test('bus config reads six EQ bands and no preamp', () => {
   const addresses = new Set(configAddresses('bus', '/bus/03'))
   assert.ok(addresses.has('/bus/03/eq/6/q'))

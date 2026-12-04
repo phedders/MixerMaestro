@@ -10,7 +10,7 @@ import {
 } from '../params.ts'
 
 interface ChannelConfigProps {
-  kind: 'channel' | 'bus'
+  kind: 'channel' | 'bus' | 'aux'
   id: number
   base: string
   params: ParamMap
@@ -19,35 +19,42 @@ interface ChannelConfigProps {
   send(address: string, args: ParamArg[], immediate?: boolean): void
 }
 
-function configAddresses(kind: 'channel' | 'bus', base: string): string[] {
-  const bands = kind === 'channel' ? 4 : 6
-  const addresses = [
-    `${base}/gate/on`,
-    `${base}/gate/thr`,
-    `${base}/gate/range`,
-    `${base}/gate/attack`,
-    `${base}/gate/hold`,
-    `${base}/gate/release`,
-    `${base}/dyn/on`,
-    `${base}/dyn/mode`,
-    `${base}/dyn/thr`,
-    `${base}/dyn/ratio`,
-    `${base}/dyn/attack`,
-    `${base}/dyn/hold`,
-    `${base}/dyn/release`,
-    `${base}/dyn/mgain`,
-    `${base}/dyn/mix`,
-    `${base}/eq/on`,
-  ]
+function configAddresses(
+  kind: 'channel' | 'bus' | 'aux',
+  base: string,
+): string[] {
+  const bands = kind === 'bus' ? 6 : 4
+  const addresses = [`${base}/eq/on`]
 
-  if (kind === 'channel') {
+  if (kind !== 'aux') {
     addresses.push(
-      `${base}/preamp/trim`,
-      `${base}/preamp/invert`,
-      `${base}/preamp/hpon`,
-      `${base}/preamp/hpf`,
-      `${base}/preamp/hpslope`,
+      `${base}/gate/on`,
+      `${base}/gate/thr`,
+      `${base}/gate/range`,
+      `${base}/gate/attack`,
+      `${base}/gate/hold`,
+      `${base}/gate/release`,
+      `${base}/dyn/on`,
+      `${base}/dyn/mode`,
+      `${base}/dyn/thr`,
+      `${base}/dyn/ratio`,
+      `${base}/dyn/attack`,
+      `${base}/dyn/hold`,
+      `${base}/dyn/release`,
+      `${base}/dyn/mgain`,
+      `${base}/dyn/mix`,
     )
+  }
+
+  if (kind !== 'bus') {
+    addresses.push(`${base}/preamp/trim`, `${base}/preamp/invert`)
+    if (kind !== 'aux') {
+      addresses.push(
+        `${base}/preamp/hpon`,
+        `${base}/preamp/hpf`,
+        `${base}/preamp/hpslope`,
+      )
+    }
   }
 
   for (let band = 1; band <= bands; band += 1) {
@@ -60,20 +67,6 @@ function configAddresses(kind: 'channel' | 'bus', base: string): string[] {
   }
 
   return addresses
-}
-
-function numberValue(
-  params: ParamMap,
-  address: string,
-  fallback = 0,
-): number {
-  const value = params.get(address)?.args[0]?.value
-  if (typeof value === 'number' && Number.isFinite(value)) return value
-  if (typeof value === 'string') {
-    const parsed = Number(value)
-    if (Number.isFinite(parsed)) return parsed
-  }
-  return fallback
 }
 
 function boolValue(
@@ -99,6 +92,47 @@ function linear(value: number, min: number, max: number): number {
 
 function logarithmic(value: number, min: number, max: number): number {
   return min * Math.pow(max / min, clampUnit(value))
+}
+
+function configNumber(
+  params: ParamMap,
+  address: string,
+): number | null {
+  const value = params.get(address)?.args[0]?.value
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string') {
+    const parsed = Number(value)
+    if (Number.isFinite(parsed)) return parsed
+  }
+  return null
+}
+
+function formatNumber(
+  params: ParamMap,
+  address: string,
+  formatter: (value: number) => string,
+): string {
+  const value = configNumber(params, address)
+  return value === null ? '—' : formatter(value)
+}
+
+function formatBoolValue(
+  params: ParamMap,
+  address: string,
+  on = 'On',
+  off = 'Off',
+): string {
+  if (!params.has(address)) return '—'
+  return boolValue(params, address) ? on : off
+}
+
+function formatEnumValue(
+  params: ParamMap,
+  address: string,
+  labels: string[],
+): string {
+  const value = configNumber(params, address)
+  return value === null ? '—' : enumValue(value, labels)
 }
 
 function formatHz(value: number): string {
@@ -217,7 +251,7 @@ export function ChannelConfig({
   const dynOn = boolValue(merged, `${base}/dyn/on`)
   const eqOn = boolValue(merged, `${base}/eq/on`)
   const insertOn = boolAt(params, `${base}/insert/on`)
-  const bands = kind === 'channel' ? 4 : 6
+  const bands = kind === 'bus' ? 6 : 4
 
   return (
     <>
@@ -235,7 +269,7 @@ export function ChannelConfig({
         </button>
       </div>
 
-      {kind === 'channel' ? (
+      {kind !== 'bus' ? (
         <section className="detail-section">
           <div className="config-head">
             <p className="eyebrow">Input stage</p>
@@ -246,34 +280,39 @@ export function ChannelConfig({
           <div className="config-grid">
             <ConfigRow
               label="Trim"
-              value={`${formatDb(
-                linear(numberValue(merged, `${base}/preamp/trim`), -18, 18),
-              )} dB`}
+              value={formatNumber(
+                merged,
+                `${base}/preamp/trim`,
+                (value) => `${formatDb(linear(value, -18, 18))} dB`,
+              )}
             />
             <ConfigRow
               label="Invert"
-              value={boolValue(merged, `${base}/preamp/invert`) ? 'On' : 'Off'}
+              value={formatBoolValue(merged, `${base}/preamp/invert`)}
             />
+            {kind !== 'aux' ? (
+              <>
             <ConfigRow
               label="Low cut"
-              value={`${
-                boolValue(merged, `${base}/preamp/hpon`) ? 'On' : 'Off'
-              } · ${formatHz(
-                logarithmic(
-                  numberValue(merged, `${base}/preamp/hpf`),
-                  20,
-                  400,
-                ),
+              value={`${formatBoolValue(
+                merged,
+                `${base}/preamp/hpon`,
+              )} · ${formatNumber(
+                merged,
+                `${base}/preamp/hpf`,
+                (value) => formatHz(logarithmic(value, 20, 400)),
               )}`}
             />
             <ConfigRow
               label="Slope"
-              value={`${enumValue(
-                numberValue(merged, `${base}/preamp/hpslope`),
+              value={`${formatEnumValue(
+                merged,
+                `${base}/preamp/hpslope`,
                 HP_SLOPES.map(String),
-                '12',
               )} dB/oct`}
             />
+              </>
+            ) : null}
           </div>
           <div className="toggle-row">
             <button
@@ -286,6 +325,7 @@ export function ChannelConfig({
             >
               Invert
             </button>
+            {kind !== 'aux' ? (
             <button
               type="button"
               className={`chip${
@@ -296,10 +336,13 @@ export function ChannelConfig({
             >
               Low cut
             </button>
+            ) : null}
           </div>
         </section>
       ) : null}
 
+      {kind !== 'aux' ? (
+        <>
       <section className="detail-section">
         <div className="config-head">
           <p className="eyebrow">Gate</p>
@@ -315,40 +358,42 @@ export function ChannelConfig({
         <div className="config-grid">
           <ConfigRow
             label="Threshold"
-            value={`${formatDb(
-              linear(numberValue(merged, `${base}/gate/thr`), -80, 0),
-            )} dB`}
+            value={formatNumber(
+              merged,
+              `${base}/gate/thr`,
+              (value) => `${formatDb(linear(value, -80, 0))} dB`,
+            )}
           />
           <ConfigRow
             label="Range"
-            value={`${formatDb(
-              linear(numberValue(merged, `${base}/gate/range`), 3, 60),
-            )} dB`}
+            value={formatNumber(
+              merged,
+              `${base}/gate/range`,
+              (value) => `${formatDb(linear(value, 3, 60))} dB`,
+            )}
           />
           <ConfigRow
             label="Attack"
-            value={formatMs(
-              linear(numberValue(merged, `${base}/gate/attack`), 0, 120),
+            value={formatNumber(
+              merged,
+              `${base}/gate/attack`,
+              (value) => formatMs(linear(value, 0, 120)),
             )}
           />
           <ConfigRow
             label="Hold"
-            value={formatMs(
-              logarithmic(
-                numberValue(merged, `${base}/gate/hold`),
-                0.02,
-                2000,
-              ),
+            value={formatNumber(
+              merged,
+              `${base}/gate/hold`,
+              (value) => formatMs(logarithmic(value, 0.02, 2000)),
             )}
           />
           <ConfigRow
             label="Release"
-            value={formatMs(
-              logarithmic(
-                numberValue(merged, `${base}/gate/release`),
-                5,
-                4000,
-              ),
+            value={formatNumber(
+              merged,
+              `${base}/gate/release`,
+              (value) => formatMs(logarithmic(value, 5, 4000)),
             )}
           />
         </div>
@@ -369,46 +414,59 @@ export function ChannelConfig({
         <div className="config-grid">
           <ConfigRow
             label="Mode"
-            value={enumValue(
-              numberValue(merged, `${base}/dyn/mode`),
+            value={formatEnumValue(
+              merged,
+              `${base}/dyn/mode`,
               DYNAMICS_MODES,
             )}
           />
           <ConfigRow
             label="Threshold"
-            value={`${formatDb(
-              linear(numberValue(merged, `${base}/dyn/thr`), -60, 0),
-            )} dB`}
+            value={formatNumber(
+              merged,
+              `${base}/dyn/thr`,
+              (value) => `${formatDb(linear(value, -60, 0))} dB`,
+            )}
           />
           <ConfigRow
             label="Ratio"
-            value={formatRatio(numberValue(merged, `${base}/dyn/ratio`))}
+            value={formatNumber(
+              merged,
+              `${base}/dyn/ratio`,
+              (value) => formatRatio(value),
+            )}
           />
           <ConfigRow
             label="Attack"
-            value={formatMs(
-              linear(numberValue(merged, `${base}/dyn/attack`), 0, 120),
+            value={formatNumber(
+              merged,
+              `${base}/dyn/attack`,
+              (value) => formatMs(linear(value, 0, 120)),
             )}
           />
           <ConfigRow
             label="Release"
-            value={formatMs(
-              logarithmic(
-                numberValue(merged, `${base}/dyn/release`),
-                5,
-                4000,
-              ),
+            value={formatNumber(
+              merged,
+              `${base}/dyn/release`,
+              (value) => formatMs(logarithmic(value, 5, 4000)),
             )}
           />
           <ConfigRow
             label="Mix"
-            value={`${Math.round(
-              linear(numberValue(merged, `${base}/dyn/mix`), 0, 100),
-            )}%`}
+            value={formatNumber(
+              merged,
+              `${base}/dyn/mix`,
+              (value) => `${Math.round(linear(value, 0, 100))}%`,
+            )}
           />
         </div>
       </section>
 
+        </>
+      ) : null}
+
+      {kind !== 'aux' ? (
       <section className="detail-section">
         <div className="config-head">
           <p className="eyebrow">Insert</p>
@@ -439,6 +497,8 @@ export function ChannelConfig({
         </div>
       </section>
 
+      ) : null}
+
       <section className="detail-section">
         <div className="config-head">
           <p className="eyebrow">EQ</p>
@@ -458,33 +518,33 @@ export function ChannelConfig({
               <div className="eq-band" key={band}>
                 <span>{band}</span>
                 <strong>
-                  {enumValue(
-                    numberValue(merged, `${base}/eq/${band}/type`),
+                  {formatEnumValue(
+                    merged,
+                    `${base}/eq/${band}/type`,
                     EQ_TYPES,
                   )}
                 </strong>
                 <span>
-                  {formatHz(
-                    logarithmic(
-                      numberValue(merged, `${base}/eq/${band}/f`),
-                      20,
-                      20000,
-                    ),
+                  {formatNumber(
+                    merged,
+                    `${base}/eq/${band}/f`,
+                    (value) => formatHz(logarithmic(value, 20, 20000)),
                   )}
                 </span>
                 <span>
-                  {formatDb(
-                    linear(numberValue(merged, `${base}/eq/${band}/g`), -15, 15),
-                  )}{' '}
-                  dB
+                  {formatNumber(
+                    merged,
+                    `${base}/eq/${band}/g`,
+                    (value) => `${formatDb(linear(value, -15, 15))} dB`,
+                  )}
                 </span>
                 <span>
                   Q{' '}
-                  {logarithmic(
-                    numberValue(merged, `${base}/eq/${band}/q`),
-                    0.3,
-                    10,
-                  ).toFixed(2)}
+                  {formatNumber(
+                    merged,
+                    `${base}/eq/${band}/q`,
+                    (value) => logarithmic(value, 0.3, 10).toFixed(2),
+                  )}
                 </span>
               </div>
             )

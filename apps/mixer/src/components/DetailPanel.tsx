@@ -5,6 +5,7 @@ import { OSC } from '../api.ts'
 import { FlowsButton } from '../flows/FlowsContext.tsx'
 import { ChannelConfig } from './ChannelConfig.tsx'
 import {
+  auxBase,
   boolAt,
   busBase,
   busName,
@@ -19,7 +20,7 @@ import {
   type ParamMap,
 } from '../params.ts'
 
-export type DetailKind = 'channel' | 'bus'
+export type DetailKind = 'channel' | 'bus' | 'aux'
 
 interface DetailPanelProps {
   kind: DetailKind
@@ -42,12 +43,22 @@ export function DetailPanel({
   onClose,
   send,
 }: DetailPanelProps) {
-  const base = kind === 'channel' ? channelBase(id) : busBase(id)
+  const base =
+    kind === 'channel'
+      ? channelBase(id)
+      : kind === 'bus'
+        ? busBase(id)
+        : auxBase(id)
   const canAdmin = role === 'admin'
   const writable = canMix && ready
   const adminWritable = canAdmin && ready
   const nameAddress = `${base}/config/name`
-  const fallback = kind === 'channel' ? `Ch ${pad2(id)}` : `Bus ${pad2(id)}`
+  const fallback =
+    kind === 'channel'
+      ? `Ch ${pad2(id)}`
+      : kind === 'bus'
+        ? `Bus ${pad2(id)}`
+        : `Aux ${pad2(id)}`
   const name = stringAt(params, nameAddress, fallback)
   const fader = numberAt(params, `${base}/mix/fader`, 0.75)
   const on = boolAt(params, `${base}/mix/on`, true)
@@ -82,14 +93,14 @@ export function DetailPanel({
     send(`${base}/mix/pan`, [OSC.f((value + 100) / 200)])
 
   const sendTargets =
-    kind === 'channel'
-      ? Array.from({ length: 16 }, (_, index) => ({
-          id: index + 1,
-          name: busName(params, index + 1),
-        }))
-      : Array.from({ length: 6 }, (_, index) => ({
+    kind === 'bus'
+      ? Array.from({ length: 6 }, (_, index) => ({
           id: index + 1,
           name: matrixName(params, index + 1),
+        }))
+      : Array.from({ length: 16 }, (_, index) => ({
+          id: index + 1,
+          name: busName(params, index + 1),
         }))
 
   const dcaMask = numberAt(params, `${channelBase(id)}/grp/dca`, 0)
@@ -99,15 +110,22 @@ export function DetailPanel({
       <div className="detail-head">
         <div>
           <p className="eyebrow">
-            {kind === 'channel' ? 'Channel' : 'Mix bus'} {pad2(id)}
+            {kind === 'channel'
+              ? 'Channel'
+              : kind === 'bus'
+                ? 'Mix bus'
+                : 'Aux input'}{' '}
+            {pad2(id)}
           </p>
           <h2>{name || fallback}</h2>
         </div>
         <div className="detail-head-tools">
-          <FlowsButton
-            nodeId={kind === 'channel' ? `ch:${id}` : `bus:${id}`}
-            label={name || fallback}
-          />
+          {kind !== 'aux' ? (
+            <FlowsButton
+              nodeId={kind === 'channel' ? `ch:${id}` : `bus:${id}`}
+              label={name || fallback}
+            />
+          ) : null}
           <button type="button" className="icon-button" onClick={onClose} aria-label="Close details">
             ×
           </button>
@@ -164,6 +182,11 @@ export function DetailPanel({
                 {sourceLabel(numberAt(params, `${base}/config/source`, 0))}
               </strong>
             </div>
+          ) : kind === 'aux' ? (
+            <div className="detail-meta">
+              <span>Input</span>
+              <strong>Aux {pad2(id)}</strong>
+            </div>
           ) : null}
         </section>
 
@@ -217,7 +240,7 @@ export function DetailPanel({
             </span>
           </div>
 
-          {kind === 'channel' ? (
+          {kind !== 'bus' ? (
             <div className="toggle-row">
               <button
                 type="button"
@@ -263,7 +286,7 @@ export function DetailPanel({
 
         <section className="detail-section">
           <p className="eyebrow">
-            {kind === 'channel' ? 'Bus sends' : 'Matrix sends'}
+            {kind === 'bus' ? 'Matrix sends' : 'Bus sends'}
           </p>
           <div className="send-list">
             {sendTargets.map((target) => {

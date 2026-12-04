@@ -47,6 +47,11 @@ on top, and the full name underneath. The signal-flow icon opens the contextual
 Flows view through Proxy; the sliders icon opens the channel/bus configuration
 popup.
 
+The **Channels** page shows the 32 input channels followed by the 8 AUX inputs
+from `/auxin/01…08`. AUX strips have the same fader, mute, name, colour, bus
+sends and configuration popup; their popup shows the AUX-specific input trim,
+invert and 4-band EQ instead of controls the desk does not expose for AUX.
+
 The configuration popup reads input gain/trim, low-cut filter, gate, dynamics,
 insert and EQ values on demand from the desk, converts the desk's normalised
 `0..1` floats back to dB/Hz/ms/ratios, and keeps the existing fader, pan, sends

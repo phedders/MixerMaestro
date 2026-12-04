@@ -242,6 +242,25 @@ export class DemoDesk implements DeskTransport {
       }
     }
 
+    for (let aux = 1; aux <= 8; aux += 1) {
+      const base = `/auxin/${pad2(aux)}`
+      this.set(base, '/config/name', [`Aux In ${aux}`], 's')
+      this.set(base, '/config/color', [COLORS[(aux + 5) % COLORS.length]], 'i')
+      this.set(base, '/mix/fader', [0.7], 'f')
+      this.set(base, '/mix/on', [1], 'i')
+      this.set(base, '/mix/st', [0], 'i')
+      this.set(base, '/mix/mono', [0], 'i')
+      this.set(base, '/mix/mlevel', [0.75], 'f')
+      this.set(base, '/mix/pan', [0.5], 'f')
+      this.set(base, '/insert/on', [0], 'i')
+      this.set(base, '/insert/sel', [0], 'i')
+      this.set(base, '/insert/pos', [0], 'i')
+      for (let bus = 1; bus <= 16; bus += 1) {
+        this.set(base, `/mix/${pad2(bus)}/level`, [0.5], 'f')
+        this.set(base, `/mix/${pad2(bus)}/on`, [1], 'i')
+      }
+    }
+
     for (let bus = 1; bus <= 16; bus += 1) {
       const base = `/bus/${pad2(bus)}`
       this.set(base, '/config/name', [BUS_NAMES[bus - 1] ?? `Bus ${pad2(bus)}`], 's')

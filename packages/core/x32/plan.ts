@@ -32,6 +32,26 @@ export function planAddresses(): string[] {
     }
   }
 
+  for (let aux = 1; aux <= 8; aux += 1) {
+    const base = `/auxin/${pad2(aux)}`
+    for (const path of [
+      `${base}/config/name`,
+      `${base}/config/color`,
+      `${base}/mix/fader`,
+      `${base}/mix/on`,
+      `${base}/mix/st`,
+      `${base}/mix/mono`,
+      `${base}/mix/mlevel`,
+      `${base}/mix/pan`,
+    ]) {
+      addresses.add(path)
+    }
+    for (let bus = 1; bus <= 16; bus += 1) {
+      addresses.add(`${base}/mix/${pad2(bus)}/level`)
+      addresses.add(`${base}/mix/${pad2(bus)}/on`)
+    }
+  }
+
   for (let bus = 1; bus <= 16; bus += 1) {
     const base = `/bus/${pad2(bus)}`
     for (const path of [

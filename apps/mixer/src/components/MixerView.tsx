@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { ParamArg, Role } from '../../../../packages/core/xremote.ts'
 import { OSC } from '../api.ts'
 import {
+  auxBase,
+  auxName,
   boolAt,
   busBase,
   busName,
@@ -33,7 +35,7 @@ interface MixerViewProps {
 }
 
 const TABS: { id: Tab; label: string; count: number }[] = [
-  { id: 'channels', label: 'Channels', count: 32 },
+  { id: 'channels', label: 'Channels', count: 40 },
   { id: 'buses', label: 'Buses', count: 16 },
   { id: 'matrices', label: 'Matrices', count: 6 },
   { id: 'mains', label: 'Mains', count: 2 },
@@ -99,38 +101,75 @@ export function MixerView({
       </div>
 
       {tab === 'channels' ? (
-        <div className="strip-grid">
-          {Array.from({ length: 32 }, (_, index) => {
-            const id = index + 1
-            const base = channelBase(id)
-            return (
-              <Strip
-                key={id}
-                id={id}
-                label={pad2(id)}
-                name={channelName(params, id)}
-                colorIndex={numberAt(params, `${base}/config/color`, 0)}
-                fader={numberAt(params, `${base}/mix/fader`, 0.75)}
-                on={boolAt(params, `${base}/mix/on`, true)}
-                meter={channelMeters[index] ?? 0}
-                disabled={!canMix}
-                onFader={(value) =>
-                  send(`${base}/mix/fader`, [OSC.f(value)])
-                }
-                onToggle={() =>
-                  send(
-                    `${base}/mix/on`,
-                    [OSC.i(boolAt(params, `${base}/mix/on`, true) ? 0 : 1)],
-                    true,
-                  )
-                }
-                onOpen={() => open('channel', id)}
-                flowsId={`ch:${id}`}
-                flowsLabel={channelName(params, id)}
-              />
-            )
-          })}
-        </div>
+        <>
+          <div className="strip-grid">
+            {Array.from({ length: 32 }, (_, index) => {
+              const id = index + 1
+              const base = channelBase(id)
+              return (
+                <Strip
+                  key={id}
+                  id={id}
+                  label={pad2(id)}
+                  name={channelName(params, id)}
+                  colorIndex={numberAt(params, `${base}/config/color`, 0)}
+                  fader={numberAt(params, `${base}/mix/fader`, 0.75)}
+                  on={boolAt(params, `${base}/mix/on`, true)}
+                  meter={channelMeters[index] ?? 0}
+                  disabled={!canMix}
+                  onFader={(value) =>
+                    send(`${base}/mix/fader`, [OSC.f(value)])
+                  }
+                  onToggle={() =>
+                    send(
+                      `${base}/mix/on`,
+                      [OSC.i(boolAt(params, `${base}/mix/on`, true) ? 0 : 1)],
+                      true,
+                    )
+                  }
+                  onOpen={() => open('channel', id)}
+                  flowsId={`ch:${id}`}
+                  flowsLabel={channelName(params, id)}
+                />
+              )
+            })}
+          </div>
+
+          <div className="strip-section-head">
+            <h3>AUX inputs</h3>
+            <span>8 channels</span>
+          </div>
+          <div className="strip-grid strip-grid-aux">
+            {Array.from({ length: 8 }, (_, index) => {
+              const id = index + 1
+              const base = auxBase(id)
+              return (
+                <Strip
+                  key={`aux:${id}`}
+                  id={id}
+                  label={`A${pad2(id)}`}
+                  name={auxName(params, id)}
+                  colorIndex={numberAt(params, `${base}/config/color`, 0)}
+                  fader={numberAt(params, `${base}/mix/fader`, 0.75)}
+                  on={boolAt(params, `${base}/mix/on`, true)}
+                  meter={0}
+                  disabled={!canMix}
+                  onFader={(value) =>
+                    send(`${base}/mix/fader`, [OSC.f(value)])
+                  }
+                  onToggle={() =>
+                    send(
+                      `${base}/mix/on`,
+                      [OSC.i(boolAt(params, `${base}/mix/on`, true) ? 0 : 1)],
+                      true,
+                    )
+                  }
+                  onOpen={() => open('aux', id)}
+                />
+              )
+            })}
+          </div>
+        </>
       ) : null}
 
       {tab === 'buses' ? (

@@ -19,6 +19,10 @@ export function busBase(id: number): string {
   return `/bus/${pad2(id)}`
 }
 
+export function auxBase(id: number): string {
+  return `/auxin/${pad2(id)}`
+}
+
 export function matrixBase(id: number): string {
   return `/mtx/${pad2(id)}`
 }
@@ -58,6 +62,10 @@ export function channelName(params: ParamMap, id: number): string {
 
 export function busName(params: ParamMap, id: number): string {
   return stringAt(params, `${busBase(id)}/config/name`) || `Bus ${pad2(id)}`
+}
+
+export function auxName(params: ParamMap, id: number): string {
+  return stringAt(params, `${auxBase(id)}/config/name`) || `Aux ${pad2(id)}`
 }
 
 export function matrixName(params: ParamMap, id: number): string {
