@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { ParamArg, Role } from '../../../../packages/core/xremote.ts'
 import { OSC } from '../api.ts'
 import {
@@ -23,6 +23,7 @@ import { DetailPanel, type DetailKind } from './DetailPanel.tsx'
 import { FlowsButton } from '../flows/FlowsContext.tsx'
 import { Meter } from './Meter.tsx'
 import { Strip } from './Strip.tsx'
+import { resolveSpill, type SpillKind } from '../spill.ts'
 
 type Tab = 'channels' | 'buses' | 'matrices' | 'mains' | 'dca' | 'fx'
 
@@ -54,11 +55,42 @@ export function MixerView({
   const [selected, setSelected] = useState<{ kind: DetailKind; id: number } | null>(
     null,
   )
+  const [spill, setSpill] = useState<{ kind: SpillKind; id: number } | null>(null)
+  const spillView = useMemo(
+    () => (spill ? resolveSpill(spill.kind, spill.id, params) : null),
+    [spill, params],
+  )
   const canMix = (role === 'operator' || role === 'admin') && ready
   const channelMeters = meters[4] ?? []
   const busMeters = meters[2] ?? []
 
   const open = (kind: DetailKind, id: number) => setSelected({ kind, id })
+
+  const requestSpill = (kind: SpillKind, id: number) => {
+    if (spill?.kind === kind && spill.id === id) {
+      setSpill(null)
+      return
+    }
+    setSpill({ kind, id })
+    setTab(kind === 'matrix' ? 'buses' : 'channels')
+  }
+
+  const spillChannelIds =
+    spillView?.tab === 'channels' ? spillView.channelIds : null
+  const spillAuxIds =
+    spillView?.tab === 'channels' ? spillView.auxIds : null
+  const spillBusIds =
+    spillView?.tab === 'buses' ? spillView.busIds : null
+
+  const channelList = Array.from({ length: 32 }, (_, index) => index + 1).filter(
+    (id) => !spillChannelIds || spillChannelIds.has(id),
+  )
+  const auxList = Array.from({ length: 8 }, (_, index) => index + 1).filter(
+    (id) => !spillAuxIds || spillAuxIds.has(id),
+  )
+  const busList = Array.from({ length: 16 }, (_, index) => index + 1).filter(
+    (id) => !spillBusIds || spillBusIds.has(id),
+  )
 
   return (
     <div className="mixer-view">
@@ -92,7 +124,10 @@ export function MixerView({
             role="tab"
             aria-selected={tab === item.id}
             className={`tab${tab === item.id ? ' is-active' : ''}`}
-            onClick={() => setTab(item.id)}
+            onClick={() => {
+              setTab(item.id)
+              setSpill(null)
+            }}
           >
             {item.label}
             <span>{item.count}</span>
@@ -100,13 +135,32 @@ export function MixerView({
         ))}
       </div>
 
+      {spillView ? (
+        <div className="spill-bar" role="status">
+          <div>
+            <span className="eyebrow">Spill</span>
+            <strong>{spillView.title}</strong>
+            <span>{spillView.detail}</span>
+          </div>
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => setSpill(null)}
+          >
+            Show all
+          </button>
+        </div>
+      ) : null}
+
       {tab === 'channels' ? (
         <>
-          <div className="strip-grid">
-            {Array.from({ length: 32 }, (_, index) => {
-              const id = index + 1
-              const base = channelBase(id)
-              return (
+          {channelList.length === 0 ? (
+            <p className="spill-empty">No channels routed here.</p>
+          ) : (
+            <div className="strip-grid">
+              {channelList.map((id) => {
+                const base = channelBase(id)
+                return (
                 <Strip
                   key={id}
                   id={id}
@@ -115,7 +169,7 @@ export function MixerView({
                   colorIndex={numberAt(params, `${base}/config/color`, 0)}
                   fader={numberAt(params, `${base}/mix/fader`, 0.75)}
                   on={boolAt(params, `${base}/mix/on`, true)}
-                  meter={channelMeters[index] ?? 0}
+                  meter={channelMeters[id - 1] ?? 0}
                   disabled={!canMix}
                   onFader={(value) =>
                     send(`${base}/mix/fader`, [OSC.f(value)])
@@ -131,19 +185,23 @@ export function MixerView({
                   flowsId={`ch:${id}`}
                   flowsLabel={channelName(params, id)}
                 />
-              )
-            })}
-          </div>
+                )
+              })}
+            </div>
+          )}
 
-          <div className="strip-section-head">
-            <h3>AUX inputs</h3>
-            <span>8 channels</span>
-          </div>
-          <div className="strip-grid strip-grid-aux">
-            {Array.from({ length: 8 }, (_, index) => {
-              const id = index + 1
-              const base = auxBase(id)
-              return (
+          {!spillView || auxList.length > 0 ? (
+            <>
+              <div className="strip-section-head">
+                <h3>AUX inputs</h3>
+                <span>
+                  {spillView ? `${auxList.length} routed` : '8 channels'}
+                </span>
+              </div>
+              <div className="strip-grid strip-grid-aux">
+                {auxList.map((id) => {
+                  const base = auxBase(id)
+                  return (
                 <Strip
                   key={`aux:${id}`}
                   id={id}
@@ -164,47 +222,56 @@ export function MixerView({
                       true,
                     )
                   }
-                  onOpen={() => open('aux', id)}
-                />
-              )
-            })}
-          </div>
+                    onOpen={() => open('aux', id)}
+                  />
+                  )
+                })}
+              </div>
+            </>
+          ) : null}
         </>
       ) : null}
 
       {tab === 'buses' ? (
-        <div className="strip-grid">
-          {Array.from({ length: 16 }, (_, index) => {
-            const id = index + 1
-            const base = busBase(id)
-            return (
-              <Strip
-                key={id}
-                id={id}
-                label={`B${pad2(id)}`}
-                name={busName(params, id)}
-                colorIndex={numberAt(params, `${base}/config/color`, 0)}
-                fader={numberAt(params, `${base}/mix/fader`, 0.75)}
-                on={boolAt(params, `${base}/mix/on`, true)}
-                meter={busMeters[index] ?? 0}
-                disabled={!canMix}
-                onFader={(value) =>
-                  send(`${base}/mix/fader`, [OSC.f(value)])
-                }
-                onToggle={() =>
-                  send(
-                    `${base}/mix/on`,
-                    [OSC.i(boolAt(params, `${base}/mix/on`, true) ? 0 : 1)],
-                    true,
-                  )
-                }
-                onOpen={() => open('bus', id)}
-                flowsId={`bus:${id}`}
-                flowsLabel={busName(params, id)}
-              />
-            )
-          })}
-        </div>
+        <>
+          {busList.length === 0 ? (
+            <p className="spill-empty">No buses routed here.</p>
+          ) : (
+            <div className="strip-grid">
+              {busList.map((id) => {
+                const base = busBase(id)
+                return (
+                  <Strip
+                    key={id}
+                    id={id}
+                    label={`B${pad2(id)}`}
+                    name={busName(params, id)}
+                    colorIndex={numberAt(params, `${base}/config/color`, 0)}
+                    fader={numberAt(params, `${base}/mix/fader`, 0.75)}
+                    on={boolAt(params, `${base}/mix/on`, true)}
+                    meter={busMeters[id - 1] ?? 0}
+                    disabled={!canMix}
+                    onFader={(value) =>
+                      send(`${base}/mix/fader`, [OSC.f(value)])
+                    }
+                    onToggle={() =>
+                      send(
+                        `${base}/mix/on`,
+                        [OSC.i(boolAt(params, `${base}/mix/on`, true) ? 0 : 1)],
+                        true,
+                      )
+                    }
+                    onOpen={() => open('bus', id)}
+                    onSpill={() => requestSpill('bus', id)}
+                    spillTitle={`Spill channels routed to ${busName(params, id)}`}
+                    flowsId={`bus:${id}`}
+                    flowsLabel={busName(params, id)}
+                  />
+                )
+              })}
+            </div>
+          )}
+        </>
       ) : null}
 
       {tab === 'matrices' ? (
@@ -233,6 +300,8 @@ export function MixerView({
                     true,
                   )
                 }
+                onSpill={() => requestSpill('matrix', id)}
+                spillTitle={`Spill buses routed to ${matrixName(params, id)}`}
                 flowsId={`mtx:${id}`}
                 flowsLabel={matrixName(params, id)}
               />
@@ -303,6 +372,8 @@ export function MixerView({
                     true,
                   )
                 }
+                onSpill={() => requestSpill('dca', id)}
+                spillTitle={`Spill channels in ${dcaName(params, id)}`}
               />
             )
           })}

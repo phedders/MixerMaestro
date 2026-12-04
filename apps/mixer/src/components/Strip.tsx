@@ -16,6 +16,8 @@ interface StripProps {
   onFader(value: number): void
   onToggle(): void
   onOpen?(): void
+  onSpill?(): void
+  spillTitle?: string
   flowsId?: string
   flowsLabel?: string
   compact?: boolean
@@ -33,6 +35,8 @@ export function Strip({
   onFader,
   onToggle,
   onOpen,
+  onSpill,
+  spillTitle,
   flowsId,
   flowsLabel,
   compact = false,
@@ -49,6 +53,17 @@ export function Strip({
         <div className="strip-top-row">
           <span className="strip-number">{label || pad2(id)}</span>
           <div className="strip-tools">
+            {onSpill ? (
+              <button
+                type="button"
+                className="strip-icon strip-spill"
+                title={spillTitle ?? 'Spill related strips'}
+                aria-label={spillTitle ?? 'Spill related strips'}
+                onClick={onSpill}
+              >
+                <SpillIcon />
+              </button>
+            ) : null}
             {flowsId ? (
               <FlowsButton
                 nodeId={flowsId}
@@ -113,6 +128,25 @@ export function Strip({
         {on ? 'ON' : 'MUTE'}
       </button>
     </article>
+  )
+}
+
+function SpillIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="13"
+      height="13"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 12h5" />
+      <path d="M9 12l5-5h5M9 12l5 5h5M9 12h10" />
+    </svg>
   )
 }
 

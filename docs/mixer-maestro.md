@@ -52,6 +52,16 @@ from `/auxin/01…08`. AUX strips have the same fader, mute, name, colour, bus
 sends and configuration popup; their popup shows the AUX-specific input trim,
 invert and 4-band EQ instead of controls the desk does not expose for AUX.
 
+DCA, bus and matrix strips carry a **spill** icon. It switches to the related
+view and filters it to the connected strips:
+- DCA → input channels whose DCA membership bit is set;
+- bus → input channels and AUX inputs with an enabled, non-silent send to that bus;
+- matrix → buses with an enabled, non-silent send to that matrix.
+
+A routing counts when the source strip is not muted, the send is on, and its
+level is above -∞. The spill banner shows the target and count; **Show all**
+clears the filter.
+
 The configuration popup reads input gain/trim, low-cut filter, gate, dynamics,
 insert and EQ values on demand from the desk, converts the desk's normalised
 `0..1` floats back to dB/Hz/ms/ratios, and keeps the existing fader, pan, sends
