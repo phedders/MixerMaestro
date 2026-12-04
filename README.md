@@ -471,6 +471,17 @@ mapping with `docker port <container>` or `incus config device show`.
   bus, main or FX source; see [docs/wled.md](docs/wled.md).
 - **Proxy** — desk connection, UDP clients, policy, raw OSC and diagnostics.
 
+### TuiMixer terminal client
+
+[TuiMixer](https://github.com/phedders/TuiMixer) is a separate terminal UI for
+the same Proxy API. It covers channels and AUX faders/meters, buses, sends,
+DCAs and mains for every mixer family MixerMaestro supports, with operator/
+admin writes and a viewer read-only mode. It is packaged independently with
+its own APT/RPM repositories:
+
+- Source: <https://github.com/phedders/TuiMixer>
+- Packages: <https://phedders.github.io/TuiMixer/>
+
 ## WLED output
 
 The Proxy can drive an LED strip from a selectable channel, bus, main or FX
