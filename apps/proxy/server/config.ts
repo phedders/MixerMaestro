@@ -417,6 +417,9 @@ function validate(config: XRemoteConfig): void {
   if (config.refreshIntervalSeconds < 0) {
     throw new Error('refreshIntervalSeconds must not be negative')
   }
+  if (config.advertiseHost && !isIP(config.advertiseHost)) {
+    throw new Error('advertiseHost must be an IP address')
+  }
   if (config.users.length > 64) {
     throw new Error('at most 64 users are supported')
   }

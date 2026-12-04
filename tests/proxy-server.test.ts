@@ -381,6 +381,19 @@ test('supports polling and batch subscriptions from third-party X32 clients', as
   )
   assert.ok(changed)
 
+  // /status is a rewritten query reply, not a parameter fan-out. A subscribed
+  // client must not also receive the raw desk packet with the console IP.
+  harness.send(udp.port, { address: '/status', args: [] })
+  const statusAgain = await harness.next(
+    (message) => message.address === '/status',
+  )
+  assert.equal(statusAgain.message.args[1], '127.0.0.1')
+  await new Promise((resolve) => setTimeout(resolve, 120))
+  assert.equal(
+    harness.queued().filter((message) => message.address === '/status').length,
+    0,
+  )
+
   // Unsubscribing a meter batch stops delivery to that client.
   await waitFor(
     () =>

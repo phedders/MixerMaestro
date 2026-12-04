@@ -350,7 +350,7 @@ export class Desk implements DeskTransport {
       }
 
       this.resolve(message)
-      if (message.address !== '/xinfo') {
+      if (message.address !== '/xinfo' && message.address !== '/status') {
         this.callbacks.onParam(message)
       }
     }
