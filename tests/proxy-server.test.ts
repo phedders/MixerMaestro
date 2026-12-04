@@ -7,6 +7,7 @@ import {
   type OscMessage,
 } from '../packages/core/osc.ts'
 import type { ClientInfo, XRemoteStatus } from '../packages/core/xremote.ts'
+import { defaultWledConfig } from '../apps/proxy/server/wled.ts'
 import type { WebSocket } from 'ws'
 import { Auth } from '../apps/proxy/server/auth.ts'
 import type { XRemoteConfig } from '../apps/proxy/server/config.ts'
@@ -31,6 +32,7 @@ function makeConfig(): XRemoteConfig {
     oscHost: '127.0.0.1',
     oscPort: 0,
     oscListeners: [],
+    wled: defaultWledConfig(),
     advertiseHost: '',
     advertiseName: '',
     advertiseModel: '',

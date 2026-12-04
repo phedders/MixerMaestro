@@ -242,6 +242,7 @@ common fields.
 | `clientTtlSeconds` | `60` | Forget idle UDP/Web OSC clients after this |
 | `maxUdpClients` | `64` | Safety cap for the endpoint registry |
 | `meterBanks` | `[2,4,9]` | Meter banks subscribed at startup |
+| `wled` | disabled | WLED meter output; see [wled.md](wled.md) |
 | `meterIntervalMs` | `7000` | Meter re-subscribe interval |
 | `xremoteIntervalMs` | `1500` | `/xremote` keepalive interval |
 | `snapshotOnStart` | `true` | Read the full parameter set after connecting |

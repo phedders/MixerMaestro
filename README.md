@@ -334,6 +334,7 @@ Common settings:
 | `advertiseHost` | IP advertised in `/xinfo` and `/status`; empty uses the route source |
 | `advertiseName` | display name advertised to controllers; empty appends `(Proxy)` |
 | `advertiseModel` | model string advertised in `/xinfo`; empty keeps the console model |
+| `wled` | optional WLED meter output: protocol, host, LEDs, sources and style |
 | `users` | local token users and roles |
 | `acl` | CIDR → role rules for UDP client access |
 | `sessionSecret` | cookie signing key |
@@ -441,7 +442,20 @@ mapping with `docker port <container>` or `incus config device show`.
   naming.
 - **Surfaces** — controller profiles for X-TOUCH, BCF2000, BCR2000, MCU, HUI/MUI
   and generic MIDI.
+- **WLED** — optional meter-driven LED strip output from a selected channel,
+  bus, main or FX source; see [docs/wled.md](docs/wled.md).
 - **Proxy** — desk connection, UDP clients, policy, raw OSC and diagnostics.
+
+## WLED output
+
+The Proxy can drive an LED strip from a selectable channel, bus, main or FX
+meter over DRGB/DNRGB, DDP, E1.31 or Art-Net. A priority list chooses which
+source is active, with bar/solid/dot styles and a configurable gradient. Use
+**Proxy → WLED output** or the `wled` config block.
+
+For spectrum/beat effects, route the selected channel's audio into LedFx and
+let LedFx drive WLED over DDP. See [docs/wled.md](docs/wled.md) for both paths,
+transport settings and the LedFx audio routing guide.
 
 ## Flows
 
@@ -558,6 +572,7 @@ a Linux host need the service user in the `audio` group and access to `/dev/snd`
 - [Development and architecture](DEVELOPMENT.md)
 - [Packaging, GHCR, APT/RPM repositories](docs/packaging.md)
 - [Proxy API, policy and desk control](docs/proxy.md)
+- [WLED and LedFx output](docs/wled.md)
 - [Control surfaces](docs/surfaces.md)
 - [Mixer families: X32, X-Air, WING, SQ](docs/mixers.md)
 - [Product architecture](docs/mixer-maestro.md)

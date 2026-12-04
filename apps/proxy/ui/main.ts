@@ -40,6 +40,44 @@ interface Client {
   lastSeen: number
 }
 
+interface WledSource {
+  kind: 'channel' | 'bus' | 'main' | 'fx'
+  index: number
+}
+
+interface WledConfig {
+  enabled: boolean
+  protocol: 'drgb' | 'dnrgb' | 'ddp' | 'e131' | 'artnet'
+  host: string
+  port: number
+  leds: number
+  sources: WledSource[]
+  selection: 'priority' | 'loudest'
+  thresholdDb: number
+  minDb: number
+  maxDb: number
+  style: 'bar' | 'solid' | 'dot'
+  gradient: string[]
+  gamma: number
+  fps: number
+  reverse: boolean
+  timeout: number
+  universe: number
+}
+
+interface WledStatus {
+  enabled: boolean
+  protocol: string
+  activeSource: string
+  level: number
+  levelDb: number | null
+  lastSentAt: number | null
+  lastError: string | null
+  sentPackets: number
+  requiredBanks: number[]
+  limits: { channels: number; buses: number; fx: number; mains: number }
+}
+
 interface Policy {
   defaultRole: string
   acl: { cidr: string; role: string; label?: string }[]
@@ -56,6 +94,10 @@ let status: Status | null = null
 let clients: Client[] = []
 let policy: Policy | null = null
 let desks: DeskEntry[] = []
+let wledStatus: WledStatus | null = null
+let wledDraft: WledConfig | null = null
+let wledDirty = false
+let wledNotice: string | null = null
 let error: string | null = null
 let now = Date.now()
 
@@ -130,6 +172,8 @@ function render(): void {
       </div>
     </section>
 
+    ${renderWledPanel()}
+
     <section class="sm-panel">
       <div class="sm-panel-head"><h2>Previous desks</h2><span>${desks.length} remembered</span></div>
       <div class="sm-desk-list">
@@ -175,6 +219,112 @@ function render(): void {
   bind()
 }
 
+function renderWledPanel(): string {
+  const draft = wledDraft
+  if (!draft) {
+    return '<section class="sm-panel"><div class="sm-panel-head"><h2>WLED output</h2></div><p class="sm-muted">Loading WLED settings…</p></section>'
+  }
+  const status = wledStatus
+  const live = Math.max(0, Math.min(1, status?.level ?? 0)) * 100
+  const active = status?.activeSource && status.activeSource !== '—' ? status.activeSource : 'silent'
+  const level = status && Number.isFinite(status.levelDb) ? `${status.levelDb.toFixed(1)} dB` : '−∞'
+  const limits = status?.limits ?? { channels: 32, buses: 16, fx: 8, mains: 4 }
+  const protocol = draft.protocol
+  const portHint = protocol === 'drgb' || protocol === 'dnrgb' ? '' : 'Standard port is used for this protocol'
+  return `
+    <section class="sm-panel" id="wled-panel">
+      <div class="sm-panel-head">
+        <h2>WLED output</h2>
+        <span>${draft.enabled ? 'enabled' : 'disabled'}${status?.lastError ? ' · error' : ''}</span>
+      </div>
+      <div class="sm-wled-live">
+        <div class="sm-wled-meter"><i style="width:${live.toFixed(1)}%"></i></div>
+        <span>${escapeHtml(active)} · ${escapeHtml(level)}</span>
+        <span class="sm-muted">${status?.sentPackets ?? 0} packets</span>
+      </div>
+      ${status?.lastError ? `<div class="sm-error">${escapeHtml(status.lastError)}</div>` : ''}
+      <form id="wled-form" class="sm-wled-form">
+        <div class="sm-wled-grid">
+          <label class="sm-check"><input type="checkbox" data-wled="enabled" ${draft.enabled ? 'checked' : ''} /> Enabled</label>
+          <label>Protocol
+            <select data-wled="protocol">
+              ${options(['drgb', 'dnrgb', 'ddp', 'e131', 'artnet'], protocol)}
+            </select>
+          </label>
+          <label>Host <input data-wled="host" value="${escapeAttr(draft.host)}" placeholder="192.168.1.50" /></label>
+          <label>Port <input data-wled="port" type="number" value="${draft.port}" /> <small>${escapeHtml(portHint)}</small></label>
+          <label>LEDs <input data-wled="leds" type="number" min="1" max="2000" value="${draft.leds}" /></label>
+          <label>FPS <input data-wled="fps" type="number" min="1" max="60" value="${draft.fps}" /></label>
+          <label>Style
+            <select data-wled="style">${options(['bar', 'solid', 'dot'], draft.style)}</select>
+          </label>
+          <label>Selection
+            <select data-wled="selection">${options(['priority', 'loudest'], draft.selection)}</select>
+          </label>
+          <label>Threshold dB <input data-wled="thresholdDb" type="number" step="1" value="${draft.thresholdDb}" /></label>
+          <label>Min dB <input data-wled="minDb" type="number" step="1" value="${draft.minDb}" /></label>
+          <label>Max dB <input data-wled="maxDb" type="number" step="1" value="${draft.maxDb}" /></label>
+          <label>Gamma <input data-wled="gamma" type="number" step="0.1" min="0.5" max="4" value="${draft.gamma}" /></label>
+          <label>Gradient <input data-wled="gradient" value="${escapeAttr(draft.gradient.join(', '))}" placeholder="#00d26a, #ffd166, #ff4d4d" /></label>
+          <label>Universe <input data-wled="universe" type="number" min="1" max="63999" value="${draft.universe}" /></label>
+          <label>Timeout <input data-wled="timeout" type="number" min="1" max="255" value="${draft.timeout}" /></label>
+          <label class="sm-check"><input type="checkbox" data-wled="reverse" ${draft.reverse ? 'checked' : ''} /> Reverse</label>
+        </div>
+
+        <h3 class="sm-subhead">Priority sources</h3>
+        <p class="sm-hint">In priority mode the first source above the threshold wins; otherwise the first source is used. Loudest picks the highest level.</p>
+        <div class="sm-wled-sources">
+          ${draft.sources.map((source, index) => sourceRow(source, index, limits, draft.sources.length)).join('') || '<p class="sm-muted">No sources configured.</p>'}
+        </div>
+        <div class="sm-actions">
+          <button type="button" id="wled-add-source" class="sm-button">Add source</button>
+          <button type="submit" class="sm-primary">Save WLED</button>
+          <button type="button" id="wled-test" class="sm-button">Test pattern</button>
+          <span class="sm-muted">${wledNotice ? escapeHtml(wledNotice) : wledDirty ? 'Unsaved changes' : ''}</span>
+        </div>
+      </form>
+    </section>`
+}
+
+function sourceRow(
+  source: WledSource,
+  index: number,
+  limits: WledStatus['limits'],
+  total: number,
+): string {
+  const kindOptions = options(['channel', 'bus', 'main', 'fx'], source.kind)
+  const max =
+    source.kind === 'main'
+      ? 3
+      : source.kind === 'channel'
+        ? limits.channels
+        : source.kind === 'bus'
+          ? limits.buses
+          : limits.fx
+  const indexControl =
+    source.kind === 'main'
+      ? `<select data-source-index="${index}">${['L', 'R', 'ST', 'M'].map((label, value) => `<option value="${value}" ${source.index === value ? 'selected' : ''}>${label}</option>`).join('')}</select>`
+      : `<input data-source-index="${index}" type="number" min="1" max="${max}" value="${source.index}" />`
+  return `
+    <div class="sm-wled-source">
+      <span class="sm-muted">${index + 1}</span>
+      <select data-source-kind="${index}">${kindOptions}</select>
+      ${indexControl}
+      <button type="button" class="sm-icon" data-source-up="${index}" title="Higher priority" ${index === 0 ? 'disabled' : ''}>↑</button>
+      <button type="button" class="sm-icon" data-source-down="${index}" title="Lower priority" ${index >= total - 1 ? 'disabled' : ''}>↓</button>
+      <button type="button" class="sm-icon" data-source-remove="${index}" title="Remove">×</button>
+    </div>`
+}
+
+function options(values: string[], selected: string): string {
+  return values
+    .map(
+      (value) =>
+        `<option value="${escapeAttr(value)}" ${value === selected ? 'selected' : ''}>${escapeHtml(value)}</option>`,
+    )
+    .join('')
+}
+
 function bind(): void {
   document.getElementById('desk-form')?.addEventListener('submit', (event) => {
     event.preventDefault()
@@ -199,6 +349,165 @@ function bind(): void {
       void removeDesk(button.dataset.remove ?? '', Number(button.dataset.port))
     })
   })
+  bindWled()
+}
+
+function bindWled(): void {
+  const form = document.getElementById('wled-form') as HTMLFormElement | null
+  if (!form || !wledDraft) return
+
+  const markDirty = () => {
+    wledDirty = true
+    wledNotice = null
+  }
+
+  form.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-wled]').forEach((element) => {
+    const update = () => {
+      if (!wledDraft) return
+      const key = element.dataset.wled as keyof WledConfig
+      let value: unknown
+      if (element instanceof HTMLInputElement && element.type === 'checkbox') {
+        value = element.checked
+      } else if (element instanceof HTMLInputElement && element.type === 'number') {
+        value = Number(element.value)
+      } else {
+        value = element.value
+      }
+      if (key === 'gradient') {
+        value = String(value).split(',').map((entry) => entry.trim()).filter(Boolean)
+      }
+      if (key === 'protocol') {
+        const ports: Record<string, number> = {
+          drgb: 21324,
+          dnrgb: 21324,
+          ddp: 4048,
+          e131: 5568,
+          artnet: 6454,
+        }
+        wledDraft = { ...wledDraft, protocol: value as WledConfig['protocol'], port: ports[String(value)] ?? wledDraft.port }
+        const portInput = document.querySelector<HTMLInputElement>('[data-wled="port"]')
+        if (portInput) portInput.value = String(wledDraft.port)
+      } else {
+        wledDraft = { ...wledDraft, [key]: value } as WledConfig
+      }
+      markDirty()
+    }
+    element.addEventListener('input', update)
+    element.addEventListener('change', update)
+  })
+
+  form.querySelectorAll<HTMLSelectElement>('[data-source-kind]').forEach((select) => {
+    select.addEventListener('change', () => {
+      if (!wledDraft) return
+      const index = Number(select.dataset.sourceKind)
+      const source = wledDraft.sources[index]
+      if (!source) return
+      const kind = select.value as WledSource['kind']
+      wledDraft.sources[index] = { kind, index: kind === 'main' ? 0 : 1 }
+      markDirty()
+      render()
+    })
+  })
+
+  form.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-source-index]').forEach((element) => {
+    element.addEventListener('change', () => {
+      if (!wledDraft) return
+      const index = Number(element.dataset.sourceIndex)
+      const source = wledDraft.sources[index]
+      if (!source) return
+      wledDraft.sources[index] = { ...source, index: Number(element.value) }
+      markDirty()
+    })
+  })
+
+  form.querySelectorAll<HTMLButtonElement>('[data-source-up]').forEach((button) => {
+    button.addEventListener('click', () => {
+      if (!wledDraft) return
+      const index = Number(button.dataset.sourceUp)
+      if (index <= 0) return
+      const [source] = wledDraft.sources.splice(index, 1)
+      wledDraft.sources.splice(index - 1, 0, source)
+      markDirty()
+      render()
+    })
+  })
+
+  form.querySelectorAll<HTMLButtonElement>('[data-source-down]').forEach((button) => {
+    button.addEventListener('click', () => {
+      if (!wledDraft) return
+      const index = Number(button.dataset.sourceDown)
+      if (index < 0 || index >= wledDraft.sources.length - 1) return
+      const [source] = wledDraft.sources.splice(index, 1)
+      wledDraft.sources.splice(index + 1, 0, source)
+      markDirty()
+      render()
+    })
+  })
+
+  form.querySelectorAll<HTMLButtonElement>('[data-source-remove]').forEach((button) => {
+    button.addEventListener('click', () => {
+      if (!wledDraft) return
+      wledDraft.sources.splice(Number(button.dataset.sourceRemove), 1)
+      markDirty()
+      render()
+    })
+  })
+
+  document.getElementById('wled-add-source')?.addEventListener('click', () => {
+    if (!wledDraft) return
+    wledDraft.sources.push({ kind: 'channel', index: 1 })
+    markDirty()
+    render()
+  })
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault()
+    void saveWled()
+  })
+
+  document.getElementById('wled-test')?.addEventListener('click', () => {
+    void testWled()
+  })
+}
+
+async function saveWled(): Promise<void> {
+  if (!wledDraft) return
+  try {
+    const response = await request<{ config: WledConfig; status: WledStatus }>('/proxy/api/wled', {
+      method: 'PUT',
+      body: JSON.stringify(wledDraft),
+    })
+    wledDraft = cloneWled(response.config)
+    wledStatus = response.status
+    wledDirty = false
+    wledNotice = 'Saved'
+  } catch (problem) {
+    wledNotice = text(problem)
+  }
+  render()
+}
+
+async function testWled(): Promise<void> {
+  if (wledDirty) {
+    wledNotice = 'Save changes before testing'
+    render()
+    return
+  }
+  try {
+    await request('/proxy/api/wled/test', { method: 'POST' })
+    wledNotice = 'Test pattern sent'
+  } catch (problem) {
+    wledNotice = text(problem)
+  }
+  render()
+}
+
+function cloneWled(config: WledConfig): WledConfig {
+  return {
+    ...config,
+    gradient: [...config.gradient],
+    sources: config.sources.map((source) => ({ ...source })),
+  }
 }
 
 async function reconnect(mode: 'demo' | 'live', host?: string, port?: number): Promise<void> {
@@ -267,14 +576,19 @@ function remainingSeconds(retry: Status['retry']): number {
 
 async function load(): Promise<void> {
   try {
-    const [statusData, clientData, policyData] = await Promise.all([
+    const [statusData, clientData, policyData, wledData] = await Promise.all([
       request<{ status: Status }>('/proxy/api/status'),
       request<{ clients: Client[] }>('/proxy/api/clients'),
       request<Policy>('/proxy/api/policy'),
+      request<{ config: WledConfig; status: WledStatus }>('/proxy/api/wled'),
     ])
     status = statusData.status
     clients = clientData.clients
     policy = policyData
+    wledStatus = wledData.status
+    if (!wledDirty) {
+      wledDraft = cloneWled(wledData.config)
+    }
     const deskData = await request<DesksResponse>('/proxy/api/desks')
     desks = deskData.desks
     now = Date.now()
@@ -282,7 +596,7 @@ async function load(): Promise<void> {
   } catch (problem) {
     error = text(problem)
   }
-  render()
+  if (!wledDirty) render()
 }
 
 async function request<T>(url: string, init: RequestInit = {}): Promise<T> {

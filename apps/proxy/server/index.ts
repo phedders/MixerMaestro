@@ -15,6 +15,7 @@ import { Auth, type AuthUser } from './auth.ts'
 import {
   loadConfig,
   saveDeskHistory,
+  saveWled,
   type LogLevel,
   type XRemoteConfig,
 } from './config.ts'
@@ -502,6 +503,49 @@ async function handleRequest(
         return sendJson(res, { ok: true })
       }
       return methodNotAllowed(res)
+    }
+
+    if (pathname === `${API}/wled`) {
+      if (!requireAdmin(user.role, res)) return
+      if (req.method === 'GET') {
+        return sendJson(res, {
+          config: proxy.wledConfig(),
+          status: proxy.wledStatus(),
+        })
+      }
+      if (req.method === 'PUT') {
+        const body = await readJson(req)
+        try {
+          const config = proxy.setWledConfig(body)
+          saveWled(configPath, config)
+          return sendJson(res, {
+            config,
+            status: proxy.wledStatus(),
+          })
+        } catch (error) {
+          return sendJson(
+            res,
+            { error: errorMessage(error) },
+            statusFor(error),
+          )
+        }
+      }
+      return methodNotAllowed(res)
+    }
+
+    if (pathname === `${API}/wled/test`) {
+      if (req.method !== 'POST') return methodNotAllowed(res)
+      if (!requireAdmin(user.role, res)) return
+      try {
+        proxy.testWled()
+        return sendJson(res, { ok: true })
+      } catch (error) {
+        return sendJson(
+          res,
+          { error: errorMessage(error) },
+          statusFor(error),
+        )
+      }
     }
 
     if (pathname === `${API}/policy`) {

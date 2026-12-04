@@ -245,7 +245,11 @@ function settingsSummary(config: XRemoteConfig, userCount: number): unknown {
       port: config.deskPort,
     },
     web: { host: config.webHost, port: config.webPort },
-    osc: { host: config.oscHost, port: config.oscPort },
+    osc: {
+      host: config.oscHost,
+      port: config.oscPort,
+      listeners: config.oscListeners,
+    },
     defaultRole: config.defaultRole,
     acl: config.acl.map((rule) => ({
       cidr: rule.cidr,
@@ -253,6 +257,12 @@ function settingsSummary(config: XRemoteConfig, userCount: number): unknown {
       label: rule.label ?? '',
     })),
     meterBanks: config.meterBanks,
+    wled: {
+      enabled: config.wled.enabled,
+      protocol: config.wled.protocol,
+      host: config.wled.host,
+      leds: config.wled.leds,
+    },
     clientTtlSeconds: config.clientTtlSeconds,
     snapshotOnStart: config.snapshotOnStart,
     logLevel: config.logLevel,

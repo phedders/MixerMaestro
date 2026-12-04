@@ -257,3 +257,32 @@ test('parses multiple OSC listener addresses', (t) => {
     '[::1]:12346',
   ])
 })
+
+test('parses WLED output settings', (t) => {
+  const fixture = withConfig(
+    JSON.stringify({
+      desk: 'demo',
+      wled: {
+        enabled: true,
+        host: '192.0.2.50',
+        protocol: 'ddp',
+        leds: 120,
+        sources: [
+          { kind: 'channel', index: 4 },
+          { kind: 'bus', index: 2 },
+        ],
+        gradient: ['#00ff00', '#ff0000'],
+      },
+    }),
+  )
+  t.after(fixture.cleanup)
+  const { config } = loadConfig(fixture.file)
+  assert.equal(config.wled.enabled, true)
+  assert.equal(config.wled.protocol, 'ddp')
+  assert.equal(config.wled.port, 4048)
+  assert.equal(config.wled.leds, 120)
+  assert.deepEqual(config.wled.sources, [
+    { kind: 'channel', index: 4 },
+    { kind: 'bus', index: 2 },
+  ])
+})

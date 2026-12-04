@@ -201,3 +201,107 @@
 
 .sm-icon:hover { color: var(--rose); border-color: rgba(240, 108, 155, 0.4); }
 .sm-hint { margin-top: 9px; color: var(--text-dim); font-size: 10.5px; line-height: 1.5; }
+
+/* WLED output */
+.sm-wled-live {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 11px;
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+
+.sm-wled-meter {
+  flex: 1;
+  height: 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  background: #080c0e;
+  overflow: hidden;
+}
+
+.sm-wled-meter i {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), var(--amber), var(--rose));
+  transition: width 0.08s linear;
+}
+
+.sm-wled-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sm-wled-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  gap: 9px;
+}
+
+.sm-wled-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-muted);
+  font-size: 10.5px;
+}
+
+.sm-wled-grid label.sm-check {
+  flex-direction: row;
+  align-items: center;
+  align-self: end;
+  padding-bottom: 7px;
+}
+
+.sm-wled-grid input,
+.sm-wled-grid select,
+.sm-wled-source input,
+.sm-wled-source select {
+  padding: 7px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #0a0f12;
+  color: var(--text);
+  font-size: 11.5px;
+}
+
+.sm-wled-grid small {
+  color: var(--text-dim);
+  font-size: 9px;
+  line-height: 1.3;
+}
+
+.sm-wled-sources {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sm-wled-source {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sm-wled-source select {
+  min-width: 92px;
+}
+
+.sm-wled-source input[type='number'] {
+  width: 72px;
+}
+
+.sm-wled-source .sm-icon:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.sm-wled-source .sm-icon:hover:not(:disabled) {
+  color: var(--accent);
+  border-color: var(--accent-border);
+}

@@ -50,6 +50,12 @@ import {
   isLocalAddress,
 } from './policy.ts'
 import { ParamStore } from './state.ts'
+import {
+  WledOutput,
+  normalizeWledConfig,
+  type WledConfig,
+  type WledStatus,
+} from './wled.ts'
 
 const VERSION = process.env.npm_package_version ?? '0.4.0'
 // Mixing Station's initial sync can briefly exceed 1,000 OSC packets/s.
@@ -150,6 +156,7 @@ export class XRemoteProxy {
   private readonly auth: Auth
   private readonly events: ProxyEvents
   private readonly adapter: MixerAdapter
+  private readonly wled: WledOutput
   private readonly clients = new Map<string, UdpClient>()
   private readonly showDumpTargets = new Map<string, ShowDumpTarget>()
   private readonly overrides = new Map<string, Role>()
@@ -190,6 +197,10 @@ export class XRemoteProxy {
     this.events = events
     this.options = options
     this.adapter = createMixerAdapter(config.mixer)
+    this.wled = new WledOutput(config.wled, {
+      profile: this.adapter.profile,
+      onLog: (level, message) => this.events.onLog?.(level, message),
+    })
     this.deskHistory = (config.deskHistory ?? []).map((entry) => ({ ...entry }))
 
     this.aclMatchers = config.acl.map((rule) => {
@@ -203,6 +214,7 @@ export class XRemoteProxy {
 
   async start(): Promise<void> {
     await this.bindUdp()
+    this.wled.start()
     this.sweepTimer = setInterval(() => this.sweepClients(), 30_000)
     await this.connectInitialDesk()
   }
@@ -213,6 +225,7 @@ export class XRemoteProxy {
     this.generation += 1
     this.clearTimers()
     this.stopDesk()
+    this.wled.stop()
     for (const id of [...this.showDumpTargets.keys()]) this.clearShowDump(id)
     for (const client of this.clients.values()) client.meters.clear()
     this.clients.clear()
@@ -667,6 +680,26 @@ export class XRemoteProxy {
     return this.adapter.toCanonical(message) ?? message
   }
 
+  wledConfig(): WledConfig {
+    return this.wled.configValue()
+  }
+
+  wledStatus(): WledStatus {
+    return this.wled.status()
+  }
+
+  setWledConfig(value: unknown): WledConfig {
+    const config = normalizeWledConfig(value)
+    this.config.wled = config
+    const applied = this.wled.setConfig(config)
+    this.syncMeterBanks()
+    return applied
+  }
+
+  testWled(): void {
+    this.wled.test()
+  }
+
   refresh(): { started: boolean; message: string } {
     if (this.refreshRunning) {
       return { started: false, message: 'a refresh is already running' }
@@ -947,6 +980,7 @@ export class XRemoteProxy {
   }
 
   private handleMeter(bank: number, values: number[], raw: Uint8Array): void {
+    this.wled.update(bank, values)
     this.events.onMeter({ bank, values })
 
     let packet: Uint8Array | null = null
@@ -1407,6 +1441,7 @@ export class XRemoteProxy {
   /** Keep the desk subscription equal to the union of UI and client banks. */
   private syncMeterBanks(): void {
     const banks = new Set<number>(this.config.meterBanks)
+    for (const bank of this.wled.requiredBanks()) banks.add(bank)
     for (const client of this.clients.values()) {
       for (const bank of client.meters) banks.add(bank)
     }

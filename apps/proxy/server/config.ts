@@ -15,6 +15,7 @@ import {
   profileForMixer,
   type MixerId,
 } from '../../../packages/core/mixers.ts'
+import { normalizeWledConfig, type WledConfig } from './wled.ts'
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 
@@ -46,6 +47,7 @@ export interface XRemoteConfig {
   deskMode: DeskMode
   mixer?: MixerId
   deskHistory: DeskHistoryEntry[]
+  wled: WledConfig
   defaultRole: Role
   acl: AclRule[]
   users: UserConfig[]
@@ -133,6 +135,7 @@ export function loadConfig(
     defaultRole: parseRole(raw.defaultRole, 'defaultRole') ?? 'viewer',
     acl: parseAcl(raw.acl),
     users: parseUsers(raw.users),
+    wled: normalizeWledConfig(raw.wled),
     sessionTtlHours: optionalNumber(raw.sessionTtlHours) ?? 12,
     sessionSecret: optionalString(raw.sessionSecret) ?? '',
     clientTtlSeconds: optionalNumber(raw.clientTtlSeconds) ?? 60,
@@ -210,6 +213,10 @@ export function loadConfig(
 
   validate(config)
   return { config, source, generatedAdminToken, warnings }
+}
+
+export function saveWled(pathname: string, wled: WledConfig): void {
+  saveConfigValues(pathname, { wled })
 }
 
 export function saveDeskHistory(
@@ -450,6 +457,7 @@ function validate(config: XRemoteConfig): void {
   for (const listener of config.oscListeners) {
     parseHostPort(listener, config.oscPort)
   }
+  normalizeWledConfig(config.wled)
   if (config.users.length > 64) {
     throw new Error('at most 64 users are supported')
   }
