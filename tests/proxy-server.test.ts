@@ -629,3 +629,89 @@ test('forwards NaN FX parameter replies to third-party clients', async (t) => {
   assert.equal(reply.message.types, 'f')
   assert.equal(Number.isNaN(reply.message.args[0]), true)
 })
+
+test('mirrors writes into the store without waiting for a desk echo', async (t) => {
+  const config = makeConfig()
+  let status: XRemoteStatus | null = null
+  const proxy = new XRemoteProxy(
+    config,
+    new Auth(config.users, config.sessionSecret, 1),
+    {
+      onParam: () => {},
+      onMeter: () => {},
+      onStatus: (next) => {
+        status = next
+      },
+      onClients: () => {},
+    },
+  )
+
+  await proxy.start()
+  t.after(() => proxy.stop())
+  await waitFor(() => status?.state === 'ready')
+
+  await proxy.execute(
+    'admin',
+    '/ch/01/mix/fader',
+    [{ type: 'f', value: 0.42 }],
+    false,
+  )
+
+  const entry = proxy.storeEntries('/ch/01/mix/fader')[0]
+  assert.ok(entry)
+  assert.ok(Math.abs(Number(entry.args[0].value) - 0.42) < 1e-6)
+})
+
+test('meter subscribers receive parameter fan-out', async (t) => {
+  const config = makeConfig()
+  let status: XRemoteStatus | null = null
+  let clients: ClientInfo[] = []
+  const proxy = new XRemoteProxy(
+    config,
+    new Auth(config.users, config.sessionSecret, 1),
+    {
+      onParam: () => {},
+      onMeter: () => {},
+      onStatus: (next) => {
+        status = next
+      },
+      onClients: (next) => {
+        clients = next
+      },
+    },
+  )
+
+  await proxy.start()
+  t.after(() => proxy.stop())
+  await waitFor(() => status?.state === 'ready')
+  const udp = proxy.udpAddress()
+  assert.ok(udp)
+
+  const harness = new UdpHarness()
+  const clientPort = await harness.open()
+  t.after(() => harness.close())
+  const clientId = `127.0.0.1:${clientPort}`
+
+  harness.send(udp.port, {
+    address: '/meters',
+    args: ['/meters/4'],
+    types: 's',
+  })
+  await waitFor(
+    () => clients.find((client) => client.id === clientId)?.subscribed === true,
+  )
+
+  await proxy.execute(
+    'admin',
+    '/ch/01/mix/fader',
+    [{ type: 'f', value: 0.37 }],
+    false,
+  )
+  const update = await harness.next(
+    (message) =>
+      message.address === '/ch/01/mix/fader' &&
+      Math.abs(Number(message.args[0]) - 0.37) < 1e-6,
+    2500,
+  )
+  assert.ok(update)
+})

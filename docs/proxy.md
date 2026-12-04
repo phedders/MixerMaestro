@@ -264,6 +264,13 @@ access.
 - **Show dump**: `/showdump` returns a burst of legacy bare `node` lines under
   `/-show/`. The proxy collects the burst and forwards it to the requesting
   client; it does not wait for a single matching `/showdump` reply.
+- **Write fan-out**: the X32 does not echo a write back to the socket that sent
+  it, so single-value parameter writes are mirrored into the store and fanned
+  out immediately. Web Mixer and UDP controllers stay in step without waiting
+  for an echo. Action commands (scene load, save, transport) are not mirrored.
+- **Meter subscribers**: a client that subscribes to `/meters` is also marked as
+  a parameter subscriber. Mixing Station on some platforms streams meters
+  without sending `/xremote`, and still needs fader/mute updates.
 - **Verbatim reads**: third-party reads return the desk's OSC message unchanged,
   including NaN floats for unused FX parameters. The UI/store still omits
   values it cannot represent.

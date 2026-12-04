@@ -43,6 +43,7 @@ import {
   accessFor,
   checkAccess,
   explainDenied,
+  isAction,
   isLocalAddress,
 } from './policy.ts'
 import { ParamStore } from './state.ts'
@@ -524,6 +525,18 @@ export class XRemoteProxy {
 
     const desk = this.requireDesk()
     desk.send(native.address, native.args, native.types ?? types)
+
+    // The X32 does not echo a write back to the socket that sent it. Mirror
+    // single-value setters into the store immediately so web clients and other
+    // downstream controllers see the change without waiting for an echo.
+    // Action commands (scene load, save, transport) have no parameter value.
+    if (
+      this.adapter.profile.id === 'x32' &&
+      oscArgs.length === 1 &&
+      !isAction(address, [])
+    ) {
+      this.handleParam({ address, args: [...oscArgs], types })
+    }
     return null
   }
 
@@ -1217,6 +1230,10 @@ export class XRemoteProxy {
     }
 
     client.meters.add(bank)
+    // A controller that asks for meter streams is an active client; let it
+    // receive parameter fan-out too. Mixing Station uses /meters without
+    // sending /xremote on some platforms.
+    client.subscribed = true
     this.desk?.addMeterBank(bank)
     this.emitClientsSoon()
   }
