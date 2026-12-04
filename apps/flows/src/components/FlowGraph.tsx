@@ -56,6 +56,8 @@ interface FlowGraphProps {
   showMeters: boolean
   dcaLayer: boolean
   activeDca: number | null
+  /** Horizontal separation between signal-flow columns. */
+  spread: number
   emptyHint?: string
 }
 
@@ -100,6 +102,7 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
     showMeters,
     dcaLayer,
     activeDca,
+    spread,
     emptyHint,
   }: FlowGraphProps,
   ref: Ref<FlowGraphHandle>,
@@ -118,7 +121,10 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
     target: EventTarget | null
   } | null>(null)
 
-  const layout = useMemo(() => layoutGraph(nodes, edges), [nodes, edges])
+  const layout = useMemo(
+    () => layoutGraph(nodes, edges, { spread }),
+    [nodes, edges, spread],
+  )
 
   const stereoGroups = useMemo(() => {
     const groups = new Map<string, typeof layout.nodes>()

@@ -2194,3 +2194,40 @@ button:focus-visible {
     animation: none;
   }
 }
+
+/* ---------- layout spread ---------- */
+
+.range-field {
+  display: block;
+  padding: 2px 4px 2px;
+}
+
+.range-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 7px;
+}
+
+.range-row input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+  cursor: ew-resize;
+}
+
+.range-row output {
+  min-width: 38px;
+  text-align: right;
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.range-field small {
+  display: block;
+  margin-top: 6px;
+  color: var(--text-dim);
+  font-size: 10px;
+  line-height: 1.45;
+}

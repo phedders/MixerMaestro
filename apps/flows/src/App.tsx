@@ -43,6 +43,15 @@ const STATE_LABELS: Record<string, string> = {
   error: 'Error',
 }
 
+function loadSpread(): number {
+  try {
+    const value = Number(window.localStorage.getItem('x32-layout-spread'))
+    return Number.isFinite(value) ? Math.max(1, Math.min(2.5, value)) : 1
+  } catch {
+    return 1
+  }
+}
+
 function loadIoConfig(): IoConfig {
   try {
     const stored = window.localStorage.getItem('x32-io-names')
@@ -81,6 +90,7 @@ function App() {
   const [activeFlows, setActiveFlows] = useState(false)
   const [activeWindow, setActiveWindow] = useState(10)
   const [dcaLayer, setDcaLayer] = useState(false)
+  const [spread, setSpread] = useState(loadSpread)
   const [zen, setZen] = useState(embedded)
   const [maximized, setMaximized] = useState(false)
   const [activeDcaId, setActiveDcaId] = useState<number | null>(null)
@@ -110,6 +120,10 @@ function App() {
   useEffect(() => {
     window.localStorage.setItem('x32-via', connectionVia)
   }, [connectionVia])
+
+  useEffect(() => {
+    window.localStorage.setItem('x32-layout-spread', String(spread))
+  }, [spread])
 
   useEffect(() => {
     if (!maximized) return
@@ -282,6 +296,7 @@ function App() {
     setActiveFlows(false)
     setDcaLayer(false)
     setActiveDcaId(null)
+    setSpread(1)
   }
 
   function connectLive(target?: string) {
@@ -850,6 +865,8 @@ function App() {
               }}
               activeDca={activeDca}
               onSelectDca={setActiveDcaId}
+              spread={spread}
+              onSpread={setSpread}
               onReset={resetFilters}
             />
           ) : null}
@@ -1018,6 +1035,7 @@ function App() {
                 showMeters={showMeters}
                 dcaLayer={dcaLayer}
                 activeDca={activeDca}
+                spread={spread}
                 emptyHint={
                   activeFilter
                     ? `No sound detected in the last ${activeWindow} s`

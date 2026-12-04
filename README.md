@@ -378,6 +378,9 @@ client disconnects or the source is no longer a live console.
   The links come from the desk's `/config/chlink`, `/config/buslink` and
   `/config/mtxlink` state, so they follow the console without manual setup.
   Focusing or selecting either half also keeps its partner visible.
+- **Horizontal spread** (Layout, `1.00×`–`2.50×`) widens the gap between signal
+  columns. Use it when many routes cross the same area; the graph re-fits and
+  the value is remembered in the browser.
 
 ## Exporting for documentation
 
@@ -412,7 +415,7 @@ decides what to show.
 | `bun run build:all` | Type-check, build UIs and compile the combined binary |
 | `bun run build` | Type-check and build the web pages |
 | `bun run start:binary` | Run `dist-bin/mixer-maestro` |
-| `bun test` | 107 tests across Flows, Proxy, Surfaces and shared core |
+| `bun test` | 108 tests across Flows, Proxy, Surfaces and shared core |
 | `bun run lint` | Oxlint |
 | `bun run dev:web` / `dev:flows` / `dev:proxy` | Run one side only |
 

@@ -86,6 +86,11 @@ export interface GraphLayout {
   height: number
 }
 
+export interface LayoutOptions {
+  /** Horizontal breathing room between signal-flow columns. 1 = compact. */
+  spread?: number
+}
+
 /**
  * Dagre orders nodes by its own crossing heuristic. For linked stereo pairs we
  * keep both halves consecutive inside their rank without changing the rank
@@ -170,12 +175,19 @@ function keepStereoPairsAdjacent(nodes: LayoutNode[]): void {
   }
 }
 
-export function layoutGraph(nodes: FlowNode[], edges: FlowEdge[]): GraphLayout {
+export function layoutGraph(
+  nodes: FlowNode[],
+  edges: FlowEdge[],
+  options: LayoutOptions = {},
+): GraphLayout {
+  const spread = Number.isFinite(options.spread)
+    ? Math.max(1, Math.min(2.5, options.spread ?? 1))
+    : 1
   const graph = new graphlib.Graph()
   graph.setGraph({
     rankdir: 'LR',
     nodesep: 14,
-    ranksep: 48,
+    ranksep: 48 * spread,
     marginx: 36,
     marginy: 36,
     ranker: 'network-simplex',

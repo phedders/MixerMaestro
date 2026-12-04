@@ -61,7 +61,9 @@ stable Flows node id (`ch:1`, `bus:2`, `mtx:1`, `main:st`, `fx:3`, `out:1`).
 Stereo-linked channels, buses and matrices are read from `/config/chlink`,
 `/config/buslink` and `/config/mtxlink`. Each pair is laid out next to its
 partner and gets a coloured glow plus a small link connector in the flow graph.
-Selecting or focusing either half keeps the partner in view.
+Selecting or focusing either half keeps the partner in view. The **Horizontal
+spread** control in Layout (1.00×–2.50×) increases the distance between flow
+columns when many routes overlap, and is persisted in browser storage.
 
 Embedded apps drop their own navigation/header (`embed=1`): Main, Proxy and
 Surfaces hide their top bars, Mixer hides the rail and compacts its status

@@ -40,6 +40,8 @@ interface FilterPanelProps {
   onToggleDcaLayer: () => void
   activeDca: number | null
   onSelectDca: (id: number | null) => void
+  spread: number
+  onSpread: (value: number) => void
   onReset: () => void
 }
 
@@ -64,6 +66,8 @@ export function FilterPanel({
   onToggleDcaLayer,
   activeDca,
   onSelectDca,
+  spread,
+  onSpread,
   onReset,
 }: FilterPanelProps) {
   const countedGraph = (() => {
@@ -131,6 +135,29 @@ export function FilterPanel({
             )
           })}
         </ul>
+      </section>
+
+      <section className="filter-group">
+        <h3 className="filter-title">Layout</h3>
+        <label className="range-field">
+          <span className="field-label">Horizontal spread</span>
+          <div className="range-row">
+            <input
+              type="range"
+              min={1}
+              max={2.5}
+              step={0.05}
+              value={spread}
+              onChange={(event) => onSpread(Number(event.target.value))}
+              aria-label="Horizontal spacing between signal-flow columns"
+            />
+            <output>{spread.toFixed(2)}×</output>
+          </div>
+          <small>
+            Add room between columns when routes overlap. The graph re-fits
+            automatically.
+          </small>
+        </label>
       </section>
 
       <section className="filter-group">
