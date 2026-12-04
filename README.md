@@ -453,9 +453,8 @@ meter over DRGB/DNRGB, DDP, E1.31 or Art-Net. A priority list chooses which
 source is active, with bar/solid/dot styles and a configurable gradient. Use
 **Proxy → WLED output** or the `wled` config block.
 
-For spectrum/beat effects, route the selected channel's audio into LedFx and
-let LedFx drive WLED over DDP. See [docs/wled.md](docs/wled.md) for both paths,
-transport settings and the LedFx audio routing guide.
+See [docs/wled.md](docs/wled.md) for the config block, source priority,
+LED styles and transport settings.
 
 ## Flows
 
@@ -572,7 +571,7 @@ a Linux host need the service user in the `audio` group and access to `/dev/snd`
 - [Development and architecture](DEVELOPMENT.md)
 - [Packaging, GHCR, APT/RPM repositories](docs/packaging.md)
 - [Proxy API, policy and desk control](docs/proxy.md)
-- [WLED and LedFx output](docs/wled.md)
+- [WLED output](docs/wled.md)
 - [Control surfaces](docs/surfaces.md)
 - [Mixer families: X32, X-Air, WING, SQ](docs/mixers.md)
 - [Product architecture](docs/mixer-maestro.md)
