@@ -77,6 +77,16 @@ if [ ${#rpms[@]} -gt 0 ]; then
   fi
 fi
 
+if [ -n "${GPG_KEY_ID:-}" ]; then
+  apt_source="curl -fsSL ${PAGES_URL}/apt/mixer-maestro.gpg | sudo gpg --dearmor -o /usr/share/keyrings/mixer-maestro.gpg
+echo \"deb [signed-by=/usr/share/keyrings/mixer-maestro.gpg] ${PAGES_URL}/apt stable main\" | sudo tee /etc/apt/sources.list.d/mixer-maestro.list"
+  rpm_check="gpgcheck=1
+gpgkey=${PAGES_URL}/rpm/RPM-GPG-KEY-mixer-maestro"
+else
+  apt_source="echo \"deb [trusted=yes] ${PAGES_URL}/apt stable main\" | sudo tee /etc/apt/sources.list.d/mixer-maestro.list"
+  rpm_check="gpgcheck=0"
+fi
+
 cat > "$SITE_DIR/index.html" <<HTML
 <!doctype html>
 <html lang="en">
@@ -104,19 +114,16 @@ cat > "$SITE_DIR/index.html" <<HTML
   <pre>docker pull ${GHCR_IMAGE}:latest</pre>
 
   <h2>Debian / Ubuntu</h2>
-  <pre>curl -fsSL ${PAGES_URL}/apt/mixer-maestro.gpg | sudo gpg --dearmor -o /usr/share/keyrings/mixer-maestro.gpg
-echo "deb [signed-by=/usr/share/keyrings/mixer-maestro.gpg] ${PAGES_URL}/apt stable main" | sudo tee /etc/apt/sources.list.d/mixer-maestro.list
+  <pre>${apt_source}
 sudo apt update
 sudo apt install mixer-maestro</pre>
-  <p class="muted">Unsigned test builds omit the signed-by/key steps and use <code>[trusted=yes]</code>.</p>
 
   <h2>Fedora / RHEL / openSUSE</h2>
   <pre>[mixer-maestro]
 name=Mixer Maestro
 baseurl=${PAGES_URL}/rpm/
 enabled=1
-gpgcheck=0</pre>
-  <p class="muted">Set <code>gpgcheck=1</code> and import the repository key when releases are signed.</p>
+${rpm_check}</pre>
 
   <h2>Links</h2>
   <ul>
