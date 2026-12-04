@@ -181,8 +181,8 @@ export function layoutGraph(
   options: LayoutOptions = {},
 ): GraphLayout {
   const spread = Number.isFinite(options.spread)
-    ? Math.max(1, Math.min(2.5, options.spread ?? 1))
-    : 1
+    ? Math.max(1, Math.min(4, options.spread ?? 2))
+    : 2
   const graph = new graphlib.Graph()
   graph.setGraph({
     rankdir: 'LR',

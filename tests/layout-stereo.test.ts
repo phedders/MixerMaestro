@@ -28,6 +28,18 @@ test('layout spread increases horizontal separation', () => {
   assert.ok(wide.width > base.width * 1.2)
 })
 
+test('layout spread defaults to 2 and caps at 4', () => {
+  const graph = buildGraph(demoSnapshot())
+  const fallback = layoutGraph(graph.nodes, graph.edges)
+  const two = layoutGraph(graph.nodes, graph.edges, { spread: 2 })
+  const four = layoutGraph(graph.nodes, graph.edges, { spread: 4 })
+  const oversized = layoutGraph(graph.nodes, graph.edges, { spread: 10 })
+
+  assert.equal(fallback.width, two.width)
+  assert.equal(oversized.width, four.width)
+  assert.ok(four.width > two.width)
+})
+
 test('layout keeps linked stereo nodes next to each other', () => {
   const nodes = [bus('bus:1', 'bus:1-2'), bus('bus:2'), bus('bus:3', 'bus:1-2')]
   const layout = layoutGraph(nodes, [])

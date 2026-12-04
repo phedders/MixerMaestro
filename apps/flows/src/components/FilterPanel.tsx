@@ -145,7 +145,7 @@ export function FilterPanel({
             <input
               type="range"
               min={1}
-              max={2.5}
+              max={4}
               step={0.05}
               value={spread}
               onChange={(event) => onSpread(Number(event.target.value))}

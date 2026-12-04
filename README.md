@@ -591,8 +591,8 @@ time.
 - Mouse wheel zooms, drag pans, **Fit** re-frames the graph.
 - **Expand** hides side panels; **Maximise** fills the window with the canvas.
 - **Stereo-linked pairs** are kept adjacent with a glow and link connector.
-- **Horizontal spread** (`1.00×`–`2.50×`) adds room between columns when routes
-  overlap.
+- **Horizontal spread** (`1.00×`–`4.00×`, default `2.00×`) adds room between
+  columns when routes overlap.
 
 ### Exporting
 

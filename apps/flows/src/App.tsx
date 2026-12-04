@@ -45,10 +45,19 @@ const STATE_LABELS: Record<string, string> = {
 
 function loadSpread(): number {
   try {
-    const value = Number(window.localStorage.getItem('x32-layout-spread'))
-    return Number.isFinite(value) ? Math.max(1, Math.min(2.5, value)) : 1
+    const stored = Number(window.localStorage.getItem('x32-layout-spread-v2'))
+    if (Number.isFinite(stored) && stored > 0) {
+      return Math.max(1, Math.min(4, stored))
+    }
+    // Keep a deliberate spread from the old 1.00–2.50 control, but move the
+    // old default (1) to the new default (2).
+    const legacy = Number(window.localStorage.getItem('x32-layout-spread'))
+    if (Number.isFinite(legacy) && legacy > 1) {
+      return Math.max(1, Math.min(4, legacy))
+    }
+    return 2
   } catch {
-    return 1
+    return 2
   }
 }
 
@@ -122,7 +131,7 @@ function App() {
   }, [connectionVia])
 
   useEffect(() => {
-    window.localStorage.setItem('x32-layout-spread', String(spread))
+    window.localStorage.setItem('x32-layout-spread-v2', String(spread))
   }, [spread])
 
   useEffect(() => {
