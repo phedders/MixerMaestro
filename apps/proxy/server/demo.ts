@@ -126,6 +126,23 @@ export class DemoDesk implements DeskTransport {
 
   send(address: string, args: OscArgument[], types?: string): void {
     if (this.stopped) return
+
+    if (address === '/showdump') {
+      const lines = [
+        '/-show/showfile/show "Demo Show" 0 0 0 0 0 0 0 0 0 0 "4.13"\n',
+        '/-show/showfile/scene/000 "Opening" "" %000000000 1\n',
+        '/-show/showfile/scene/001 "Set 1" "" %000000000 1\n',
+      ]
+      for (const text of lines) {
+        setTimeout(() => {
+          if (!this.stopped) {
+            this.callbacks.onParam({ address: 'node', args: [text], types: 's' })
+          }
+        }, 5).unref?.()
+      }
+      return
+    }
+
     if (
       address === '/xremote' ||
       address === '/meters' ||

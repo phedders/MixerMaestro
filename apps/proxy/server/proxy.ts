@@ -94,6 +94,12 @@ interface UdpClient {
   lastRateWarn: number
 }
 
+interface ShowDumpTarget {
+  client: UdpClient
+  quietTimer: NodeJS.Timeout
+  hardTimer: NodeJS.Timeout
+}
+
 interface AclMatcher {
   rule: AclRule
   list: BlockList
@@ -133,6 +139,7 @@ export class XRemoteProxy {
   private readonly events: ProxyEvents
   private readonly adapter: MixerAdapter
   private readonly clients = new Map<string, UdpClient>()
+  private readonly showDumpTargets = new Map<string, ShowDumpTarget>()
   private readonly overrides = new Map<string, Role>()
   private readonly aclMatchers: AclMatcher[]
   private readonly paramListeners = new Set<(entry: ParamEntry) => void>()
@@ -192,6 +199,7 @@ export class XRemoteProxy {
     this.generation += 1
     this.clearTimers()
     this.stopDesk()
+    for (const id of [...this.showDumpTargets.keys()]) this.clearShowDump(id)
     for (const client of this.clients.values()) client.meters.clear()
     this.clients.clear()
 
@@ -737,6 +745,10 @@ export class XRemoteProxy {
 
   private handleParam(message: OscMessage): void {
     if (message.address.startsWith('/meters')) return
+    if (message.address === 'node' || message.address === '/node') {
+      this.forwardShowDump(message)
+      return
+    }
     if (!this.store.set(message)) return
 
     const entry = toParamEntry(message)
@@ -888,6 +900,11 @@ export class XRemoteProxy {
     message: OscMessage,
   ): Promise<void> {
     const address = message.address
+
+    if (address === '/showdump' && this.adapter.profile.id === 'x32') {
+      this.handleShowDump(client)
+      return
+    }
 
     // /node is a read-only text query even though it carries a string path.
     // Mixing Station and X32-Edit use it heavily during their initial sync.
@@ -1043,6 +1060,67 @@ export class XRemoteProxy {
         }
       }),
     )
+  }
+
+  private handleShowDump(client: UdpClient): void {
+    const desk = this.desk
+    if (this.linkState !== 'ready' || !desk) {
+      this.sendError(client, 'the desk is not connected')
+      return
+    }
+
+    this.clearShowDump(client.id)
+    const quietTimer = setTimeout(() => this.clearShowDump(client.id), 350)
+    quietTimer.unref?.()
+    const hardTimer = setTimeout(() => this.clearShowDump(client.id), 3000)
+    hardTimer.unref?.()
+    this.showDumpTargets.set(client.id, { client, quietTimer, hardTimer })
+    this.events.onLog?.('debug', `show dump requested by ${client.id}`)
+
+    try {
+      desk.send('/showdump', [], '')
+    } catch (error) {
+      this.clearShowDump(client.id)
+      this.sendError(client, errorMessage(error))
+    }
+  }
+
+  private clearShowDump(id: string): void {
+    const target = this.showDumpTargets.get(id)
+    if (!target) return
+    clearTimeout(target.quietTimer)
+    clearTimeout(target.hardTimer)
+    this.showDumpTargets.delete(id)
+  }
+
+  /** `/showdump` is a burst of legacy bare "node" lines showing the showfile. */
+  private forwardShowDump(message: OscMessage): boolean {
+    if (message.address !== 'node' && message.address !== '/node') return false
+    const text = message.args.find(
+      (arg): arg is string => typeof arg === 'string',
+    )
+    if (typeof text !== 'string' || !text.startsWith('/-show/')) return false
+    if (this.showDumpTargets.size === 0) return false
+
+    let packet: Uint8Array
+    try {
+      packet = encodeMessage(message, {
+        allowBareAddress: message.address === 'node',
+      })
+    } catch {
+      return false
+    }
+
+    for (const target of this.showDumpTargets.values()) {
+      this.udpSend(target.client, packet)
+      clearTimeout(target.quietTimer)
+      target.quietTimer = setTimeout(
+        () => this.clearShowDump(target.client.id),
+        350,
+      )
+      target.quietTimer.unref?.()
+    }
+    return true
   }
 
   private async answerIdentity(client: UdpClient): Promise<boolean> {
@@ -1272,6 +1350,7 @@ export class XRemoteProxy {
     let changed = false
     for (const [id, client] of this.clients) {
       if (client.lastSeen >= cutoff) continue
+      this.clearShowDump(id)
       this.clients.delete(id)
       changed = true
       this.events.onLog?.('info', `UDP client ${id} timed out`)

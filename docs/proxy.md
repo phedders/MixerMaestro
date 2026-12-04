@@ -261,6 +261,9 @@ access.
   intercepted, the bank is added to the proxy's subscription set, and only that
   client receives the resulting `/meters/N` packets. Banks `0`–`15` are accepted;
   a bare `/meters` means bank `0`.
+- **Show dump**: `/showdump` returns a burst of legacy bare `node` lines under
+  `/-show/`. The proxy collects the burst and forwards it to the requesting
+  client; it does not wait for a single matching `/showdump` reply.
 - **Node queries**: `/node` with a path (or `/node/<path>`) is a read-only text
   query. The proxy serializes them so replies cannot be mismatched, and forwards
   the console's legacy bare `node` reply address unchanged. Mixing Station uses

@@ -543,3 +543,54 @@ test('resolves header queries to the console first leaf', async (t) => {
   )
   assert.equal(typeof reply.message.args[0], 'number')
 })
+
+test('streams /showdump node lines to the requesting client', async (t) => {
+  const config = makeConfig()
+  let status: XRemoteStatus | null = null
+  const proxy = new XRemoteProxy(
+    config,
+    new Auth(config.users, config.sessionSecret, 1),
+    {
+      onParam: () => {},
+      onMeter: () => {},
+      onStatus: (next) => {
+        status = next
+      },
+      onClients: () => {},
+    },
+  )
+
+  await proxy.start()
+  t.after(() => proxy.stop())
+  await waitFor(() => status?.state === 'ready')
+  const udp = proxy.udpAddress()
+  assert.ok(udp)
+
+  const harness = new UdpHarness()
+  await harness.open()
+  t.after(() => harness.close())
+
+  harness.send(udp.port, { address: '/showdump', args: [] })
+  const show = await harness.next(
+    (message) =>
+      message.address === 'node' &&
+      String(message.args[0]).startsWith('/-show/showfile/show'),
+    2500,
+  )
+  const scene = await harness.next(
+    (message) =>
+      message.address === 'node' &&
+      String(message.args[0]).startsWith('/-show/showfile/scene/'),
+    2500,
+  )
+  assert.ok(show)
+  assert.ok(scene)
+
+  await new Promise((resolve) => setTimeout(resolve, 120))
+  assert.equal(
+    harness
+      .queued()
+      .some((message) => message.address === '/mixer-maestro/error'),
+    false,
+  )
+})

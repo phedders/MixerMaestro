@@ -310,11 +310,10 @@ export class Desk implements DeskTransport {
       // queries can be in flight, so match the longest requested path; replies
       // only arrive for paths this proxy asked for.
       if (message.address === 'node' || message.address === '/node') {
-        if (this.nodeWaiters.size > 0) {
-          this.resolveNodeReply(message)
+        if (this.nodeWaiters.size > 0 && this.resolveNodeReply(message)) {
           continue
         }
-        // No pending query: treat it as ordinary console data.
+        // Unmatched node lines belong to /showdump; let onParam route them.
       }
 
       const meter = meterFromMessage(message)
@@ -336,13 +335,13 @@ export class Desk implements DeskTransport {
     }
   }
 
-  private resolveNodeReply(message: OscMessage): void {
+  private resolveNodeReply(message: OscMessage): boolean {
     let best: NodeWaiter | null = null
     for (const waiter of this.nodeWaiters) {
       if (!nodeReplyMatches(waiter.path, message)) continue
       if (!best || waiter.path.length > best.path.length) best = waiter
     }
-    if (!best) return
+    if (!best) return false
 
     for (const waiter of [...this.nodeWaiters]) {
       if (waiter.path !== best.path) continue
@@ -350,6 +349,7 @@ export class Desk implements DeskTransport {
       clearTimeout(waiter.timer)
       waiter.resolve(message)
     }
+    return true
   }
 
   private resolve(message: OscMessage): void {
