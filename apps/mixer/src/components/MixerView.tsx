@@ -57,9 +57,11 @@ export function MixerView({
     null,
   )
   const [spill, setSpill] = useState<{ kind: SpillKind; id: number } | null>(null)
-  const [eqOpen, setEqOpen] = useState<{ kind: 'channel' | 'aux'; id: number } | null>(
-    null,
-  )
+  const [eqOpen, setEqOpen] = useState<{
+    kind: 'channel' | 'bus' | 'aux'
+    id: number
+    panel: 'eq' | 'lowcut' | 'gate' | 'comp'
+  } | null>(null)
   const [docked, setDocked] = useState(() => {
     try {
       return window.localStorage.getItem('mixer-detail-docked') === '1'
@@ -202,7 +204,7 @@ export function MixerView({
                     )
                   }
                   onOpen={() => open('channel', id)}
-                  onEq={() => setEqOpen({ kind: 'channel', id })}
+                  onEq={() => setEqOpen({ kind: 'channel', id, panel: 'eq' })}
                   flowsId={`ch:${id}`}
                   flowsLabel={channelName(params, id)}
                 />
@@ -244,7 +246,7 @@ export function MixerView({
                     )
                   }
                     onOpen={() => open('aux', id)}
-                    onEq={() => setEqOpen({ kind: 'aux', id })}
+                    onEq={() => setEqOpen({ kind: 'aux', id, panel: 'eq' })}
                   />
                   )
                 })}
@@ -444,6 +446,9 @@ export function MixerView({
           ready={ready}
           docked={docked}
           onToggleDock={() => setDocked((value) => !value)}
+          onOpenEditor={(panel) =>
+            setEqOpen({ kind: selected.kind, id: selected.id, panel })
+          }
           onClose={() => setSelected(null)}
           send={send}
         />
@@ -453,11 +458,20 @@ export function MixerView({
         <ChannelEqModal
           kind={eqOpen.kind}
           id={eqOpen.id}
-          base={eqOpen.kind === 'channel' ? channelBase(eqOpen.id) : auxBase(eqOpen.id)}
+          initialPanel={eqOpen.panel}
+          base={
+            eqOpen.kind === 'channel'
+              ? channelBase(eqOpen.id)
+              : eqOpen.kind === 'bus'
+                ? busBase(eqOpen.id)
+                : auxBase(eqOpen.id)
+          }
           name={
             eqOpen.kind === 'channel'
               ? channelName(params, eqOpen.id)
-              : auxName(params, eqOpen.id)
+              : eqOpen.kind === 'bus'
+                ? busName(params, eqOpen.id)
+                : auxName(params, eqOpen.id)
           }
           params={params}
           canMix={role === 'operator' || role === 'admin'}

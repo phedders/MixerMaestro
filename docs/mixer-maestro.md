@@ -69,6 +69,10 @@ threshold handle horizontally, the gate range handle vertically, or the
 compressor ratio handle vertically. Attack/hold/release and fine range/ratio
 controls remain below each graph.
 
+The channel/bus side panel adds **Graph ↗** actions to its Gate, Dynamics and EQ
+sections. They open the same processing window directly on that panel (or with
+the panel visible in the wide layout).
+
 DCA, bus and matrix strips carry a **spill** icon. It switches to the related
 view and filters it to the connected strips:
 - DCA → input channels whose DCA membership bit is set;

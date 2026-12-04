@@ -31,6 +31,7 @@ interface DetailPanelProps {
   ready: boolean
   docked: boolean
   onToggleDock(): void
+  onOpenEditor(panel: 'eq' | 'gate' | 'comp'): void
   onClose(): void
   send(address: string, args: ParamArg[], immediate?: boolean): void
 }
@@ -44,6 +45,7 @@ export function DetailPanel({
   ready,
   docked,
   onToggleDock,
+  onOpenEditor,
   onClose,
   send,
 }: DetailPanelProps) {
@@ -296,6 +298,7 @@ export function DetailPanel({
           params={params}
           canMix={canMix}
           ready={ready}
+          onOpenEditor={onOpenEditor}
           send={send}
         />
 

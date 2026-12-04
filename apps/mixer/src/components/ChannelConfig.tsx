@@ -16,6 +16,7 @@ interface ChannelConfigProps {
   params: ParamMap
   canMix: boolean
   ready: boolean
+  onOpenEditor?(panel: 'eq' | 'gate' | 'comp'): void
   send(address: string, args: ParamArg[], immediate?: boolean): void
 }
 
@@ -186,6 +187,7 @@ export function ChannelConfig({
   params,
   canMix,
   ready,
+  onOpenEditor,
   send,
 }: ChannelConfigProps) {
   const [config, setConfig] = useState<Map<string, ParamEntry>>(
@@ -346,14 +348,26 @@ export function ChannelConfig({
       <section className="detail-section">
         <div className="config-head">
           <p className="eyebrow">Gate</p>
-          <button
-            type="button"
-            className={`chip${gateOn ? ' is-on' : ''}`}
+          <div className="config-head-actions">
+            {onOpenEditor ? (
+              <button
+                type="button"
+                className="config-open"
+                onClick={() => onOpenEditor('gate')}
+                title="Open graphical gate editor"
+              >
+                Graph ↗
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className={`chip${gateOn ? ' is-on' : ''}`}
             disabled={!writable}
-            onClick={() => toggle(`${base}/gate/on`)}
-          >
-            {gateOn ? 'ON' : 'OFF'}
-          </button>
+              onClick={() => toggle(`${base}/gate/on`)}
+            >
+              {gateOn ? 'ON' : 'OFF'}
+            </button>
+          </div>
         </div>
         <div className="config-grid">
           <ConfigRow
@@ -402,14 +416,26 @@ export function ChannelConfig({
       <section className="detail-section">
         <div className="config-head">
           <p className="eyebrow">Dynamics</p>
-          <button
-            type="button"
-            className={`chip${dynOn ? ' is-on' : ''}`}
+          <div className="config-head-actions">
+            {onOpenEditor ? (
+              <button
+                type="button"
+                className="config-open"
+                onClick={() => onOpenEditor('comp')}
+                title="Open graphical compressor editor"
+              >
+                Graph ↗
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className={`chip${dynOn ? ' is-on' : ''}`}
             disabled={!writable}
-            onClick={() => toggle(`${base}/dyn/on`)}
-          >
-            {dynOn ? 'ON' : 'OFF'}
-          </button>
+              onClick={() => toggle(`${base}/dyn/on`)}
+            >
+              {dynOn ? 'ON' : 'OFF'}
+            </button>
+          </div>
         </div>
         <div className="config-grid">
           <ConfigRow
@@ -502,14 +528,26 @@ export function ChannelConfig({
       <section className="detail-section">
         <div className="config-head">
           <p className="eyebrow">EQ</p>
-          <button
-            type="button"
-            className={`chip${eqOn ? ' is-on' : ''}`}
+          <div className="config-head-actions">
+            {onOpenEditor ? (
+              <button
+                type="button"
+                className="config-open"
+                onClick={() => onOpenEditor('eq')}
+                title="Open graphical EQ editor"
+              >
+                Graph ↗
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className={`chip${eqOn ? ' is-on' : ''}`}
             disabled={!writable}
-            onClick={() => toggle(`${base}/eq/on`)}
-          >
-            {eqOn ? 'ON' : 'OFF'}
-          </button>
+              onClick={() => toggle(`${base}/eq/on`)}
+            >
+              {eqOn ? 'ON' : 'OFF'}
+            </button>
+          </div>
         </div>
         <div className="eq-list">
           {Array.from({ length: bands }, (_, index) => {

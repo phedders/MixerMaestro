@@ -2791,3 +2791,25 @@ input[type='range']:disabled {
 .dyn-graph-compressor {
   color: var(--cyan);
 }
+
+.config-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.config-open {
+  padding: 3px 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.config-open:hover {
+  color: var(--cyan);
+  border-color: rgba(87, 199, 212, 0.32);
+  background: rgba(87, 199, 212, 0.08);
+}

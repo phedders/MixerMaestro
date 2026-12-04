@@ -16,7 +16,14 @@ const MAX_GAIN = 15
 const MIN_Q = 0.3
 const MAX_Q = 10
 
-const BAND_COLORS = ['#f06c9b', '#f2b544', '#b08cf0', '#57c7d4']
+const BAND_COLORS = [
+  '#f06c9b',
+  '#f2b544',
+  '#b08cf0',
+  '#57c7d4',
+  '#8fd14f',
+  '#f28b44',
+]
 
 const GRAPH_WIDTH = 1000
 const GRAPH_HEIGHT = 440
@@ -36,8 +43,11 @@ interface EqBand {
   q: number
 }
 
+export type EqEditorPanel = 'eq' | 'lowcut' | 'gate' | 'comp'
+
 interface ChannelEqModalProps {
-  kind: 'channel' | 'aux'
+  kind: 'channel' | 'bus' | 'aux'
+  initialPanel?: EqEditorPanel
   id: number
   base: string
   name: string
@@ -279,17 +289,24 @@ export function ChannelEqModal({
   params,
   canMix,
   ready,
+  initialPanel = 'eq',
   onClose,
   send,
 }: ChannelEqModalProps) {
   const [config, setConfig] = useState<Map<string, ParamEntry>>(() => new Map())
   const [loading, setLoading] = useState(true)
   const [epoch, setEpoch] = useState(0)
-  const [panel, setPanel] = useState<'eq' | 'lowcut' | 'gate' | 'comp'>('eq')
+  const [panel, setPanel] = useState<EqEditorPanel>(initialPanel)
   const [selectedBand, setSelectedBand] = useState(0)
   const [wide, setWide] = useState(false)
   const writable = canMix && ready
-  const hasExtras = kind === 'channel'
+  const hasLowCut = kind === 'channel'
+  const hasDynamics = kind !== 'aux'
+  const bandCount = kind === 'bus' ? 6 : 4
+
+  useEffect(() => {
+    setPanel(initialPanel)
+  }, [initialPanel])
 
   useEffect(() => {
     const query = window.matchMedia('(min-width: 1120px)')
@@ -375,7 +392,7 @@ export function ChannelEqModal({
 
   const bands = useMemo<EqBand[]>(
     () =>
-      Array.from({ length: 4 }, (_, index) => {
+      Array.from({ length: bandCount }, (_, index) => {
         const band = index + 1
         const type = Math.round(readRaw(merged, `${base}/eq/${band}/type`, 2))
         return {
@@ -387,7 +404,7 @@ export function ChannelEqModal({
           q: rawToLog(readRaw(merged, `${base}/eq/${band}/q`, 0.5), MIN_Q, MAX_Q),
         }
       }),
-    [merged, base],
+    [merged, base, bandCount],
   )
 
   const eqOn = readBool(merged, `${base}/eq/on`)
@@ -425,7 +442,7 @@ export function ChannelEqModal({
     }
   }
 
-  const panels = hasExtras && wide
+  const panels = hasDynamics && wide
 
   return (
     <div
@@ -441,7 +458,12 @@ export function ChannelEqModal({
         <header className="eq-modal-head">
           <div>
             <p className="eyebrow">
-              {kind === 'aux' ? 'Aux input' : 'Channel'} {pad2(id)}
+              {kind === 'aux'
+                ? 'Aux input'
+                : kind === 'bus'
+                  ? 'Mix bus'
+                  : 'Channel'}{' '}
+              {pad2(id)}
             </p>
             <h2>{name}</h2>
           </div>
@@ -481,15 +503,17 @@ export function ChannelEqModal({
             >
               EQ
             </button>
-            {hasExtras ? (
+            {hasLowCut ? (
+              <button
+                type="button"
+                className={panel === 'lowcut' ? 'is-active' : ''}
+                onClick={() => setPanel('lowcut')}
+              >
+                Low cut
+              </button>
+            ) : null}
+            {hasDynamics ? (
               <>
-                <button
-                  type="button"
-                  className={panel === 'lowcut' ? 'is-active' : ''}
-                  onClick={() => setPanel('lowcut')}
-                >
-                  Low cut
-                </button>
                 <button
                   type="button"
                   className={panel === 'gate' ? 'is-active' : ''}
@@ -577,13 +601,13 @@ export function ChannelEqModal({
             </div>
           ) : null}
 
-          {panels || panel === 'lowcut' ? (
+          {hasLowCut && (panels || panel === 'lowcut') ? (
             <section className="eq-side-card">
               <div className="eq-card-head">
                 <h3>Low cut</h3>
                 <ToggleChip
                   on={lowCutOn}
-                  disabled={!writable || !hasExtras}
+                  disabled={!writable || !hasLowCut}
                   onClick={() => toggle(`${base}/preamp/hpon`, lowCutOn)}
                 >
                   {lowCutOn ? 'ON' : 'OFF'}
@@ -595,14 +619,14 @@ export function ChannelEqModal({
                 display={formatHz(
                   rawToLog(readRaw(merged, `${base}/preamp/hpf`, 0.5), 20, 400),
                 )}
-                disabled={!writable || !hasExtras}
+                disabled={!writable || !hasLowCut}
                 onChange={(value) => setRaw(`${base}/preamp/hpf`, value)}
               />
               <label className="eq-select">
                 <span>Slope</span>
                 <select
                   value={Math.round(readRaw(merged, `${base}/preamp/hpslope`, 2))}
-                  disabled={!writable || !hasExtras}
+                  disabled={!writable || !hasLowCut}
                   onChange={(event) =>
                     setInt(`${base}/preamp/hpslope`, Number(event.target.value))
                   }
@@ -620,13 +644,13 @@ export function ChannelEqModal({
             </section>
           ) : null}
 
-          {panels || panel === 'gate' ? (
+          {hasDynamics && (panels || panel === 'gate') ? (
             <section className="eq-side-card">
               <div className="eq-card-head">
                 <h3>Gate</h3>
                 <ToggleChip
                   on={gateOn}
-                  disabled={!writable || !hasExtras}
+                  disabled={!writable || !hasDynamics}
                   onClick={() => toggle(`${base}/gate/on`, gateOn)}
                 >
                   {gateOn ? 'ON' : 'OFF'}
@@ -638,7 +662,7 @@ export function ChannelEqModal({
                 range={gateRange}
                 ratioIndex={ratioIndex}
                 ratios={RATIOS}
-                disabled={!writable || !hasExtras}
+                disabled={!writable || !hasDynamics}
                 onChange={(patch) => {
                   if (patch.threshold !== undefined) {
                     setRaw(
@@ -661,40 +685,40 @@ export function ChannelEqModal({
                 label="Range"
                 value={readRaw(merged, `${base}/gate/range`, 0.5)}
                 display={`${formatDb(gateRange)} dB`}
-                disabled={!writable || !hasExtras}
+                disabled={!writable || !hasDynamics}
                 onChange={(value) => setRaw(`${base}/gate/range`, value)}
               />
               <ParamSlider
                 label="Attack"
                 value={readRaw(merged, `${base}/gate/attack`, 0.5)}
                 display={formatMs(rawToLinear(readRaw(merged, `${base}/gate/attack`, 0.5), 0, 120))}
-                disabled={!writable || !hasExtras}
+                disabled={!writable || !hasDynamics}
                 onChange={(value) => setRaw(`${base}/gate/attack`, value)}
               />
               <ParamSlider
                 label="Hold"
                 value={readRaw(merged, `${base}/gate/hold`, 0.5)}
                 display={formatMs(rawToLog(readRaw(merged, `${base}/gate/hold`, 0.5), 0.02, 2000))}
-                disabled={!writable || !hasExtras}
+                disabled={!writable || !hasDynamics}
                 onChange={(value) => setRaw(`${base}/gate/hold`, value)}
               />
               <ParamSlider
                 label="Release"
                 value={readRaw(merged, `${base}/gate/release`, 0.5)}
                 display={formatMs(rawToLog(readRaw(merged, `${base}/gate/release`, 0.5), 5, 4000))}
-                disabled={!writable || !hasExtras}
+                disabled={!writable || !hasDynamics}
                 onChange={(value) => setRaw(`${base}/gate/release`, value)}
               />
             </section>
           ) : null}
 
-          {panels || panel === 'comp' ? (
+          {hasDynamics && (panels || panel === 'comp') ? (
             <section className="eq-side-card">
               <div className="eq-card-head">
                 <h3>Compressor</h3>
                 <ToggleChip
                   on={compOn}
-                  disabled={!writable || !hasExtras}
+                  disabled={!writable || !hasDynamics}
                   onClick={() => toggle(`${base}/dyn/on`, compOn)}
                 >
                   {compOn ? 'ON' : 'OFF'}
@@ -706,7 +730,7 @@ export function ChannelEqModal({
                 range={0}
                 ratioIndex={ratioIndex}
                 ratios={RATIOS}
-                disabled={!writable || !hasExtras}
+                disabled={!writable || !hasDynamics}
                 onChange={(patch) => {
                   if (patch.threshold !== undefined) {
                     setRaw(
@@ -726,7 +750,7 @@ export function ChannelEqModal({
                 <span>Ratio</span>
                 <select
                   value={ratioIndex}
-                  disabled={!writable || !hasExtras}
+                  disabled={!writable || !hasDynamics}
                   onChange={(event) =>
                     setInt(`${base}/dyn/ratio`, Number(event.target.value))
                   }
@@ -742,21 +766,21 @@ export function ChannelEqModal({
                 label="Attack"
                 value={readRaw(merged, `${base}/dyn/attack`, 0.5)}
                 display={formatMs(rawToLinear(readRaw(merged, `${base}/dyn/attack`, 0.5), 0, 120))}
-                disabled={!writable || !hasExtras}
+                disabled={!writable || !hasDynamics}
                 onChange={(value) => setRaw(`${base}/dyn/attack`, value)}
               />
               <ParamSlider
                 label="Release"
                 value={readRaw(merged, `${base}/dyn/release`, 0.5)}
                 display={formatMs(rawToLog(readRaw(merged, `${base}/dyn/release`, 0.5), 5, 4000))}
-                disabled={!writable || !hasExtras}
+                disabled={!writable || !hasDynamics}
                 onChange={(value) => setRaw(`${base}/dyn/release`, value)}
               />
               <ParamSlider
                 label="Mix"
                 value={readRaw(merged, `${base}/dyn/mix`, 1)}
                 display={`${Math.round(rawToLinear(readRaw(merged, `${base}/dyn/mix`, 1), 0, 100))}%`}
-                disabled={!writable || !hasExtras}
+                disabled={!writable || !hasDynamics}
                 onChange={(value) => setRaw(`${base}/dyn/mix`, value)}
               />
             </section>
