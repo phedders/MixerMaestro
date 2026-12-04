@@ -22,6 +22,29 @@ binary with all web UIs embedded.
 
 ![Mixer surface](docs/mixer.png)
 
+## Running with Service Maestro
+
+Mixer Maestro focuses on the audio desk. For service planning, lyrics, set lists and
+projector/stage displays, pair it with its sibling project
+**[Service Maestro](https://github.com/phedders/ServiceMaestro)**.
+
+Run both when the same team plans the service and mixes the sound:
+
+- Build the service plan, song library and set lists in Service Maestro; keep desk
+  control, routing, signal flow and surfaces in Mixer Maestro.
+- Embed Mixer Maestro in the Service Maestro menu with `SM_MIXER_MAESTRO_URL`, giving
+  operators one browser workspace for the service and the mix.
+- Use one sign-in: Service Maestro issues short-lived assertions with per-user
+  Mixer Maestro grants (`main`, `flows`, `mixer`, `proxy`, `surfaces`).
+- Deploy either project on its own. The integration is optional and the projects do
+  not share a database.
+
+Service Maestro documentation, including the assertion contract and reverse-proxy
+recipe, is at <https://github.com/phedders/ServiceMaestro>, with the integration notes
+in [docs/mixer-maestro-integration.md](https://github.com/phedders/ServiceMaestro/blob/main/docs/mixer-maestro-integration.md).
+Service Maestro packages are at <https://github.com/phedders/ServiceMaestro/releases>
+and <https://phedders.github.io/ServiceMaestro-Packages/apt>.
+
 ## Install
 
 Release artifacts are published from `v*` tags:
