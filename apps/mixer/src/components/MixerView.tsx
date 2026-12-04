@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ParamArg, Role } from '../../../../packages/core/xremote.ts'
 import { OSC } from '../api.ts'
 import {
@@ -60,11 +60,26 @@ export function MixerView({
   const [eqOpen, setEqOpen] = useState<{ kind: 'channel' | 'aux'; id: number } | null>(
     null,
   )
+  const [docked, setDocked] = useState(() => {
+    try {
+      return window.localStorage.getItem('mixer-detail-docked') === '1'
+    } catch {
+      return false
+    }
+  })
   const spillView = useMemo(
     () => (spill ? resolveSpill(spill.kind, spill.id, params) : null),
     [spill, params],
   )
   const canMix = (role === 'operator' || role === 'admin') && ready
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('mixer-detail-docked', docked ? '1' : '0')
+    } catch {
+      // Storage can be disabled by the browser.
+    }
+  }, [docked])
   const channelMeters = meters[4] ?? []
   const busMeters = meters[2] ?? []
 
@@ -97,8 +112,9 @@ export function MixerView({
   )
 
   return (
-    <div className="mixer-view">
-      <div className="section-head">
+    <div className={`mixer-view${selected && docked ? ' has-docked-detail' : ''}`}>
+      <div className="mixer-main">
+        <div className="section-head">
         <div>
           <h2>Mix surface</h2>
           <p>
@@ -416,6 +432,8 @@ export function MixerView({
         </div>
       ) : null}
 
+      </div>
+
       {selected ? (
         <DetailPanel
           kind={selected.kind}
@@ -424,6 +442,8 @@ export function MixerView({
           role={role}
           canMix={role === 'operator' || role === 'admin'}
           ready={ready}
+          docked={docked}
+          onToggleDock={() => setDocked((value) => !value)}
           onClose={() => setSelected(null)}
           send={send}
         />

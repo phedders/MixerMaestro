@@ -52,6 +52,11 @@ from `/auxin/01…08`. AUX strips have the same fader, mute, name, colour, bus
 sends and configuration popup; their popup shows the AUX-specific input trim,
 invert and 4-band EQ instead of controls the desk does not expose for AUX.
 
+The channel/bus detail panel can be toggled between a floating right-hand
+overlay and a docked panel that becomes part of the page layout. Docked mode
+shrinks the strip area so the grid reflows into more rows instead of hiding
+strips underneath the panel; the choice is remembered in browser storage.
+
 Input and AUX channel strips also carry an **EQ** icon. It opens a centred
 processing window with a draggable graphical EQ, band type selection and a live
 response curve. On wide screens the Low cut, Gate and Compressor panels sit

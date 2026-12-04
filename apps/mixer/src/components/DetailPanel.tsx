@@ -29,6 +29,8 @@ interface DetailPanelProps {
   role: Role
   canMix: boolean
   ready: boolean
+  docked: boolean
+  onToggleDock(): void
   onClose(): void
   send(address: string, args: ParamArg[], immediate?: boolean): void
 }
@@ -40,6 +42,8 @@ export function DetailPanel({
   role,
   canMix,
   ready,
+  docked,
+  onToggleDock,
   onClose,
   send,
 }: DetailPanelProps) {
@@ -106,7 +110,10 @@ export function DetailPanel({
   const dcaMask = numberAt(params, `${channelBase(id)}/grp/dca`, 0)
 
   return (
-    <aside className="detail" aria-label={`${fallback} details`}>
+    <aside
+      className={`detail${docked ? ' is-docked' : ''}`}
+      aria-label={`${fallback} details`}
+    >
       <div className="detail-head">
         <div>
           <p className="eyebrow">
@@ -120,6 +127,14 @@ export function DetailPanel({
           <h2>{name || fallback}</h2>
         </div>
         <div className="detail-head-tools">
+          <button
+            type="button"
+            className="ghost detail-dock"
+            onClick={onToggleDock}
+            title={docked ? 'Float panel over the mixer' : 'Dock panel into the page'}
+          >
+            {docked ? 'Float' : 'Dock'}
+          </button>
           {kind !== 'aux' ? (
             <FlowsButton
               nodeId={kind === 'channel' ? `ch:${id}` : `bus:${id}`}

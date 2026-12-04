@@ -2713,3 +2713,48 @@ input[type='range']:disabled {
     grid-template-columns: 64px minmax(0, 1fr) 66px;
   }
 }
+
+/* Inline / docked detail panel */
+.mixer-main {
+  min-width: 0;
+}
+
+.mixer-view.has-docked-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
+  align-items: start;
+  gap: 16px;
+}
+
+.detail.is-docked {
+  position: sticky;
+  top: 12px;
+  right: auto;
+  bottom: auto;
+  width: auto;
+  height: calc(100svh - 24px);
+  max-height: 900px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: none;
+  z-index: 1;
+  animation: none;
+}
+
+
+.detail-dock {
+  font-size: 10.5px;
+  padding: 5px 9px;
+}
+
+@media (max-width: 760px) {
+  .mixer-view.has-docked-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .detail.is-docked {
+    position: static;
+    height: auto;
+    max-height: none;
+  }
+}
