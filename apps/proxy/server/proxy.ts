@@ -46,7 +46,7 @@ import {
 } from './policy.ts'
 import { ParamStore } from './state.ts'
 
-const VERSION = process.env.npm_package_version ?? '0.1.0'
+const VERSION = process.env.npm_package_version ?? '0.2.0'
 const CLIENT_RATE = 400
 const CLIENT_BURST = 800
 const SNAPSHOT_BUNDLE = 32

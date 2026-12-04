@@ -103,9 +103,9 @@ is added to the build matrix.
 unit, sysusers/tmpfiles entries and docs:
 
 ```bash
-VERSION=0.1.0 ARCH=amd64 \
+VERSION=0.2.0 ARCH=amd64 \
   nfpm package -f packaging/nfpm.yaml -p deb -t dist-pkg
-VERSION=0.1.0 ARCH=amd64 \
+VERSION=0.2.0 ARCH=amd64 \
   nfpm package -f packaging/nfpm.yaml -p rpm -t dist-pkg
 ```
 

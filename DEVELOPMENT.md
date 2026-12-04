@@ -168,9 +168,9 @@ transports, graph filters, stereo layout, MCU surfaces, auth, policy and config.
 `docs/packaging.md` contains the full packaging notes. Common commands:
 
 ```bash
-VERSION=0.1.0 bun run package:portable
-VERSION=0.1.0 ARCH=amd64 nfpm package -f packaging/nfpm.yaml -p deb -t dist-pkg
-VERSION=0.1.0 ARCH=amd64 nfpm package -f packaging/nfpm.yaml -p rpm -t dist-pkg
+VERSION=0.2.0 bun run package:portable
+VERSION=0.2.0 ARCH=amd64 nfpm package -f packaging/nfpm.yaml -p deb -t dist-pkg
+VERSION=0.2.0 ARCH=amd64 nfpm package -f packaging/nfpm.yaml -p rpm -t dist-pkg
 docker build -f Dockerfile -t mixer-maestro:local .
 ```
 

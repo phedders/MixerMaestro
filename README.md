@@ -172,6 +172,53 @@ podman run -d --name mixer-maestro --restart unless-stopped \
   ghcr.io/phedders/mixermaestro:latest
 ```
 
+#### Incus OCI application container
+
+Incus 6.3+ can run the GHCR image directly as an OCI application container, with
+no Docker daemon. `skopeo` and `umoci` must be installed on the Incus host.
+
+```bash
+incus remote add ghcr https://ghcr.io --protocol=oci
+incus launch ghcr:phedders/mixermaestro:latest mixer-maestro
+```
+
+OCI instances are volatile, so attach persistent config and data directories
+before putting the instance into use:
+
+```bash
+sudo mkdir -p /srv/mixer-maestro/etc /srv/mixer-maestro/data
+sudo cp mixer-maestro.config.json /srv/mixer-maestro/etc/config.json
+incus config device add mixer-maestro config disk source=/srv/mixer-maestro/etc path=/etc/mixer-maestro shift=true
+incus config device add mixer-maestro data disk source=/srv/mixer-maestro/data path=/var/lib/mixer-maestro shift=true
+incus config set mixer-maestro environment.MIXER_MAESTRO_CONFIG=/etc/mixer-maestro/config.json
+```
+
+Publish the web UI and downstream OSC ports:
+
+```bash
+incus config device add mixer-maestro web proxy listen=tcp:0.0.0.0:8091 connect=tcp:127.0.0.1:8091
+incus config device add mixer-maestro osc proxy listen=udp:0.0.0.0:10023 connect=udp:127.0.0.1:10023
+incus restart mixer-maestro
+```
+
+Then open <http://localhost:8091/>. The proxy devices do not forward the RTP-MIDI
+range; for RTP-MIDI or X32 broadcast discovery, attach the instance to a bridged
+or macvlan network so it has a LAN address.
+
+```bash
+incus config set mixer-maestro boot.autostart true
+```
+
+Update with the new image tag; disk devices survive the rebuild:
+
+```bash
+incus rebuild ghcr:phedders/mixermaestro:latest mixer-maestro
+```
+
+Incus does not use Docker's `HEALTHCHECK` or restart-policy fields; boot autostart
+and an external uptime check are the equivalent controls. Private GHCR packages
+need Incus 6.15+ with a credentials helper, or make the package public.
+
 #### Docker Desktop on macOS and Windows
 
 Docker Desktop does not support `--network host` in the same way as Linux. Publish
