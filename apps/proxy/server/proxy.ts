@@ -83,6 +83,8 @@ interface UdpClient {
   blocked: number
   subscribed: boolean
   meters: Set<number>
+  /** Named /batchsubscribe meter groups for unsubscribe cleanup. */
+  batchMeters: Map<string, Set<number>>
   aclRole: Role
   aclLabel?: string
   tokenRole?: Role
@@ -723,6 +725,7 @@ export class XRemoteProxy {
 
       this.identity = identity
       this.linkState = 'ready'
+      this.syncMeterBanks()
       this.connectedAt = Date.now()
       this.retryAttempt = 0
       this.retryDelayMs = 0
@@ -929,6 +932,7 @@ export class XRemoteProxy {
       blocked: 0,
       subscribed: false,
       meters: new Set(),
+      batchMeters: new Map(),
       aclRole: acl?.role ?? this.config.defaultRole,
       aclLabel: acl?.label,
       role: acl?.role ?? this.config.defaultRole,
@@ -972,6 +976,7 @@ export class XRemoteProxy {
     // Answer identity from the cached desk identity. Discovery clients use a
     // short timeout and must not wait for another desk round-trip.
     if (address === '/xinfo' && (await this.answerIdentity(client))) return
+    if (address === '/status' && (await this.answerStatus(client))) return
 
     if (address === '/meters' || address.startsWith('/meters/')) {
       this.handleMeterSubscription(client, message)
@@ -1000,13 +1005,21 @@ export class XRemoteProxy {
       const banks = meterBanksIn(message.args)
       if (address === '/unsubscribe') {
         for (const bank of banks) client.meters.delete(bank)
+        for (const name of subscriptionNames(message.args)) {
+          const named = client.batchMeters.get(name)
+          if (!named) continue
+          for (const bank of named) client.meters.delete(bank)
+          client.batchMeters.delete(name)
+        }
       } else {
         client.subscribed = true
-        for (const bank of banks) {
-          client.meters.add(bank)
-          this.desk.addMeterBank(bank)
+        for (const bank of banks) client.meters.add(bank)
+        const name = subscriptionNames(message.args)[0]
+        if (name && banks.length > 0) {
+          client.batchMeters.set(name, new Set(banks))
         }
       }
+      this.syncMeterBanks()
       this.emitClientsSoon()
       return
     }
@@ -1161,25 +1174,51 @@ export class XRemoteProxy {
     const identity = this.identity
     if (this.linkState !== 'ready' || !identity) return false
 
-    const host = await localAddressFor(client.ip)
+    const host =
+      this.config.advertiseHost || (await localAddressFor(client.ip))
     this.sendMessage(
       client,
       entryToMessage({
         address: '/xinfo',
         args: [
           { type: 's', value: host ?? identity.host },
+          { type: 's', value: this.advertisedName(identity.name) },
           {
             type: 's',
-            value: identity.name
-              ? `${identity.name} (Proxy)`
-              : 'Mixer Maestro (Proxy)',
+            value: this.config.advertiseModel || identity.model,
           },
-          { type: 's', value: identity.model },
           { type: 's', value: identity.firmware },
         ],
       }),
     )
     return true
+  }
+
+  private async answerStatus(client: UdpClient): Promise<boolean> {
+    if (this.adapter.profile.id !== 'x32') return false
+    const identity = this.identity
+    if (this.linkState !== 'ready' || !identity) return false
+
+    let message: OscMessage
+    try {
+      message = await this.queryDesk('/status', { timeoutMs: 1200 })
+    } catch {
+      return false
+    }
+
+    const host =
+      this.config.advertiseHost || (await localAddressFor(client.ip))
+    this.sendMessage(
+      client,
+      rewriteStatus(message, host, this.advertisedName(identity.name)),
+    )
+    return true
+  }
+
+  private advertisedName(deskName: string): string {
+    const configured = (this.config.advertiseName ?? '').trim()
+    if (configured) return configured
+    return deskName ? `${deskName} (Proxy)` : 'Mixer Maestro (Proxy)'
   }
 
   private subscribeClient(client: UdpClient): void {
@@ -1234,8 +1273,17 @@ export class XRemoteProxy {
     // receive parameter fan-out too. Mixing Station uses /meters without
     // sending /xremote on some platforms.
     client.subscribed = true
-    this.desk?.addMeterBank(bank)
+    this.syncMeterBanks()
     this.emitClientsSoon()
+  }
+
+  /** Keep the desk subscription equal to the union of UI and client banks. */
+  private syncMeterBanks(): void {
+    const banks = new Set<number>(this.config.meterBanks)
+    for (const client of this.clients.values()) {
+      for (const bank of client.meters) banks.add(bank)
+    }
+    this.desk?.setMeterBanks(banks)
   }
 
   private handleLocal(client: UdpClient, message: OscMessage): void {
@@ -1392,7 +1440,10 @@ export class XRemoteProxy {
       changed = true
       this.events.onLog?.('info', `UDP client ${id} timed out`)
     }
-    if (changed) this.emitClients()
+    if (changed) {
+      this.syncMeterBanks()
+      this.emitClients()
+    }
   }
 
   private async runRefresh(): Promise<void> {
@@ -1531,6 +1582,36 @@ function meterBanksIn(args: OscArgument[]): number[] {
     if (bank >= 0 && bank <= MAX_METER_BANK) banks.add(bank)
   }
   return [...banks]
+}
+
+/** Rewrite the desk address (and optional name) in an X32 /status reply. */
+function rewriteStatus(
+  message: OscMessage,
+  host: string | null,
+  name: string,
+): OscMessage {
+  const args = [...message.args]
+  const ipIndex = args.findIndex(
+    (arg) => typeof arg === 'string' && /^\d{1,3}(\.\d{1,3}){3}$/.test(arg),
+  )
+  if (ipIndex < 0) return message
+  if (host) args[ipIndex] = host
+  if (name && typeof args[ipIndex + 1] === 'string') {
+    args[ipIndex + 1] = name
+  }
+  return { address: message.address, args, types: message.types }
+}
+
+/** Named batch subscription labels (e.g. "mtrs") in a subscription message. */
+function subscriptionNames(args: OscArgument[]): string[] {
+  const names: string[] = []
+  for (const arg of args) {
+    if (typeof arg !== 'string') continue
+    const value = arg.trim()
+    if (!value || value === '*' || value.startsWith('/meters/')) continue
+    names.push(value)
+  }
+  return names
 }
 
 /**

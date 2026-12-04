@@ -144,6 +144,10 @@ export class SqDesk implements DeskTransport {
     )
   }
 
+  setMeterBanks(): void {
+    // SQ metering is not mapped yet.
+  }
+
   addMeterBank(): void {
     // The SQ MIDI profile does not expose the X32 meter blob.
   }

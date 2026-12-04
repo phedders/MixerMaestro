@@ -33,6 +33,12 @@ export interface XRemoteConfig {
   webPort: number
   oscHost: string
   oscPort: number
+  /** Address advertised in /xinfo and /status; empty means the route source. */
+  advertiseHost: string
+  /** Display name advertised to controllers; empty appends " (Proxy)". */
+  advertiseName: string
+  /** Model string advertised in /xinfo; empty keeps the console model. */
+  advertiseModel: string
   deskHost: string
   deskPort: number
   deskMode: DeskMode
@@ -111,6 +117,9 @@ export function loadConfig(
     webPort: optionalNumber(raw.webPort) ?? 8091,
     oscHost: optionalString(raw.oscHost) ?? '0.0.0.0',
     oscPort: optionalNumber(raw.oscPort) ?? 10023,
+    advertiseHost: optionalString(raw.advertiseHost) ?? '',
+    advertiseName: optionalString(raw.advertiseName) ?? '',
+    advertiseModel: optionalString(raw.advertiseModel) ?? '',
     deskHost: '',
     deskPort: profileForMixer(mixer).defaultPort,
     deskMode: 'live',
@@ -322,6 +331,15 @@ function applyEnv(config: XRemoteConfig): void {
 
   const oscHost = env('OSC_HOST')?.trim()
   if (oscHost) config.oscHost = oscHost
+
+  const advertiseHost = env('ADVERTISE_HOST')?.trim()
+  if (advertiseHost) config.advertiseHost = advertiseHost
+
+  const advertiseName = env('ADVERTISE_NAME')?.trim()
+  if (advertiseName) config.advertiseName = advertiseName
+
+  const advertiseModel = env('ADVERTISE_MODEL')?.trim()
+  if (advertiseModel) config.advertiseModel = advertiseModel
 
   const secret = env('SESSION_SECRET')?.trim()
   if (secret) config.sessionSecret = secret

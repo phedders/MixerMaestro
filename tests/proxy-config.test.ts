@@ -216,3 +216,19 @@ test('accepts the full X32 meter bank range', (t) => {
   t.after(invalid.cleanup)
   assert.throws(() => loadConfig(invalid.file), /0 to 15/)
 })
+
+test('parses advertised identity overrides', (t) => {
+  const fixture = withConfig(
+    JSON.stringify({
+      desk: 'demo',
+      advertiseHost: '192.0.2.55',
+      advertiseName: 'FOH Proxy',
+      advertiseModel: 'X32-PROXY',
+    }),
+  )
+  t.after(fixture.cleanup)
+  const { config } = loadConfig(fixture.file)
+  assert.equal(config.advertiseHost, '192.0.2.55')
+  assert.equal(config.advertiseName, 'FOH Proxy')
+  assert.equal(config.advertiseModel, 'X32-PROXY')
+})

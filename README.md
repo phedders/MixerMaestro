@@ -329,6 +329,9 @@ Common settings:
 | `desk` | `demo` or `host[:port]`; port defaults per mixer family |
 | `webPort` | public web/API port, default `8091` |
 | `oscPort` | downstream OSC/UDP port, default `10023` |
+| `advertiseHost` | IP advertised in `/xinfo` and `/status`; empty uses the route source |
+| `advertiseName` | display name advertised to controllers; empty appends `(Proxy)` |
+| `advertiseModel` | model string advertised in `/xinfo`; empty keeps the console model |
 | `users` | local token users and roles |
 | `acl` | CIDR → role rules for UDP client access |
 | `sessionSecret` | cookie signing key |
@@ -343,6 +346,9 @@ Environment variables:
 | `MIXER_MAESTRO_DESK` | demo | console `host[:port]` or `demo` |
 | `MIXER_MAESTRO_WEB_PORT` | `8091` | web/API port |
 | `MIXER_MAESTRO_OSC_PORT` | `10023` | downstream OSC/UDP port |
+| `MIXER_MAESTRO_ADVERTISE_HOST` | auto | IP advertised in `/xinfo` and `/status` |
+| `MIXER_MAESTRO_ADVERTISE_NAME` | console + `(Proxy)` | display name advertised to controllers |
+| `MIXER_MAESTRO_ADVERTISE_MODEL` | console model | model advertised in `/xinfo` |
 | `MIXER_MAESTRO_ADMIN_TOKEN` | generated | initial admin token |
 | `MIXER_MAESTRO_SESSION_SECRET` | generated | cookie signing key |
 

@@ -29,6 +29,9 @@ function makeConfig(): XRemoteConfig {
     webPort: 0,
     oscHost: '127.0.0.1',
     oscPort: 0,
+    advertiseHost: '',
+    advertiseName: '',
+    advertiseModel: '',
     deskHost: '',
     deskPort: 10023,
     deskMode: 'demo',
@@ -308,6 +311,13 @@ test('supports polling and batch subscriptions from third-party X32 clients', as
   assert.equal(info.message.args[0], '127.0.0.1')
   assert.equal(info.message.args[2], 'X32')
 
+  harness.send(udp.port, { address: '/status', args: [] })
+  const statusReply = await harness.next(
+    (message) => message.address === '/status',
+  )
+  assert.equal(statusReply.message.args[1], '127.0.0.1')
+  assert.equal(statusReply.message.args[2], 'XREMOTE DEMO (Proxy)')
+
   // Mixing Station style event subscription.
   harness.raw(udp.port, untagged('/xremote'))
   const cached = await harness.next(
@@ -379,8 +389,8 @@ test('supports polling and batch subscriptions from third-party X32 clients', as
   )
   harness.send(udp.port, {
     address: '/unsubscribe',
-    args: ['mtrs', '/meters/1', 0, 0, 0],
-    types: 'ssiii',
+    args: ['mtrs'],
+    types: 's',
   })
   await waitFor(
     () =>
@@ -714,4 +724,51 @@ test('meter subscribers receive parameter fan-out', async (t) => {
     2500,
   )
   assert.ok(update)
+})
+
+test('rewrites /status and honours advertised identity overrides', async (t) => {
+  const config = makeConfig()
+  config.advertiseHost = '192.0.2.55'
+  config.advertiseName = 'FOH Proxy'
+  config.advertiseModel = 'X32-PROXY'
+
+  let status: XRemoteStatus | null = null
+  const proxy = new XRemoteProxy(
+    config,
+    new Auth(config.users, config.sessionSecret, 1),
+    {
+      onParam: () => {},
+      onMeter: () => {},
+      onStatus: (next) => {
+        status = next
+      },
+      onClients: () => {},
+    },
+  )
+
+  await proxy.start()
+  t.after(() => proxy.stop())
+  await waitFor(() => status?.state === 'ready')
+  const udp = proxy.udpAddress()
+  assert.ok(udp)
+
+  const harness = new UdpHarness()
+  await harness.open()
+  t.after(() => harness.close())
+
+  harness.send(udp.port, { address: '/xinfo', args: [] })
+  const info = await harness.next((message) => message.address === '/xinfo')
+  assert.deepEqual(info.message.args.slice(0, 3), [
+    '192.0.2.55',
+    'FOH Proxy',
+    'X32-PROXY',
+  ])
+
+  harness.send(udp.port, { address: '/status', args: [] })
+  const reply = await harness.next((message) => message.address === '/status')
+  assert.deepEqual(reply.message.args, [
+    'active',
+    '192.0.2.55',
+    'FOH Proxy',
+  ])
 })

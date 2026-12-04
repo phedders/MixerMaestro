@@ -221,6 +221,9 @@ common fields.
 | --- | --- | --- |
 | `webHost` / `webPort` | `0.0.0.0` / `8091` | Web/API listener |
 | `oscHost` / `oscPort` | `0.0.0.0` / `10023` | Listener for downstream OSC clients |
+| `advertiseHost` | auto | IP written into `/xinfo` and `/status`; empty uses the route source |
+| `advertiseName` | console + `(Proxy)` | Display name advertised to controllers |
+| `advertiseModel` | console model | Model string in `/xinfo` |
 | `mixer` | `x32` | Console family: `x32`, `wing` or `sq` (experimental) |
 | `desk` | — | Initial `host:port`, or `"demo"`; port defaults per mixer family |
 | `deskHistory` | `[]` | Runtime-managed remembered desks and auto-connect flags |
@@ -270,7 +273,10 @@ access.
   for an echo. Action commands (scene load, save, transport) are not mirrored.
 - **Meter subscribers**: a client that subscribes to `/meters` is also marked as
   a parameter subscriber. Mixing Station on some platforms streams meters
-  without sending `/xremote`, and still needs fader/mute updates.
+  without sending `/xremote`, and still needs fader/mute updates. Meter banks
+  are reference-counted across clients (plus the configured UI banks) and are
+  released when no client needs them, so the desk is not asked to stream
+  unused banks forever.
 - **Verbatim reads**: third-party reads return the desk's OSC message unchanged,
   including NaN floats for unused FX parameters. The UI/store still omits
   values it cannot represent.
@@ -281,7 +287,9 @@ access.
 - **Discovery**: `/xinfo` is answered from the cached desk identity, not with a
   new desk query. The first payload field is the proxy address that routes to
   the requesting client, and the name ends in `(Proxy)` so it is distinct from
-  the console's own broadcast reply.
+  the console's own broadcast reply. `/status` is fetched from the desk and its
+  address/name fields are rewritten the same way. `advertiseHost`,
+  `advertiseName` and `advertiseModel` override the automatic values.
 - **Snapshot replay**: a client that sends `/xremote` is sent the cached
   parameters as bundles, then live changes. New clients catch up immediately
   instead of waiting for the next desk change. Cached reads are answered

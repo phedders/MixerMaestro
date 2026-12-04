@@ -187,6 +187,14 @@ export class DemoDesk implements DeskTransport {
       })
     }
 
+    if (address === '/status') {
+      return Promise.resolve({
+        address,
+        args: ['active', '192.0.2.10', 'XREMOTE DEMO'],
+        types: 'sss',
+      })
+    }
+
     if (address === '/fx/3/par/16') {
       return Promise.resolve({ address, args: [Number.NaN], types: 'f' })
     }
@@ -243,8 +251,16 @@ export class DemoDesk implements DeskTransport {
   }
 
   addMeterBank(bank: number): void {
-    if (!Number.isInteger(bank) || bank < 0 || bank > 15) return
-    this.meterBanks.add(bank)
+    this.setMeterBanks([...this.meterBanks, bank])
+  }
+
+  setMeterBanks(banks: Iterable<number>): void {
+    this.meterBanks.clear()
+    for (const bank of banks) {
+      if (Number.isInteger(bank) && bank >= 0 && bank <= 15) {
+        this.meterBanks.add(bank)
+      }
+    }
   }
 
   stop(): void {

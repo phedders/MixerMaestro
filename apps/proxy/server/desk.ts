@@ -47,6 +47,8 @@ export interface DeskTransport {
   /** X32 `/node` text query, serialized so replies cannot be mismatched. */
   queryNode(path: string, options?: QueryOptions): Promise<OscMessage>
   addMeterBank(bank: number): void
+  /** Replace the set of meter banks the desk should stream. */
+  setMeterBanks(banks: Iterable<number>): void
   stop(): void
 }
 
@@ -253,11 +255,30 @@ export class Desk implements DeskTransport {
   }
 
   addMeterBank(bank: number): void {
+    this.setMeterBanks([...this.meterBanks, bank])
+  }
+
+  setMeterBanks(banks: Iterable<number>): void {
     if (this.options.supportsMeters === false) return
-    if (!Number.isInteger(bank) || bank < 0 || bank > 15) return
-    if (this.meterBanks.has(bank)) return
-    this.meterBanks.add(bank)
-    this.subscribeMeters()
+    const next = new Set<number>()
+    for (const bank of banks) {
+      if (Number.isInteger(bank) && bank >= 0 && bank <= 15) next.add(bank)
+    }
+
+    let changed = false
+    for (const bank of [...this.meterBanks]) {
+      if (!next.has(bank)) {
+        this.meterBanks.delete(bank)
+        changed = true
+      }
+    }
+    for (const bank of next) {
+      if (!this.meterBanks.has(bank)) {
+        this.meterBanks.add(bank)
+        changed = true
+      }
+    }
+    if (changed) this.subscribeMeters()
   }
 
   stop(): void {
