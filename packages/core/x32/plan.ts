@@ -151,5 +151,9 @@ export function planAddresses(): string[] {
     addresses.add(path)
   }
 
+  for (let input = 1; input <= 32; input += 1) {
+    addresses.add(`/config/userrout/in/${pad2(input)}`)
+  }
+
   return [...addresses]
 }

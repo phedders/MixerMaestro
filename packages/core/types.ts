@@ -53,6 +53,8 @@ export type InputBankId =
   | 'card'
   | 'aux'
   | 'usb'
+  | 'user'
+  | 'talkback'
   | 'fx'
   | 'bus'
   | 'p16'

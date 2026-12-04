@@ -89,6 +89,59 @@ test('input routing resolves AES50 A/B sources', () => {
   assert.equal(aux.sourceLabel, 'Aux 1')
 })
 
+test('user input blocks resolve through the user routing table', () => {
+  const userRoutes = Array.from({ length: 32 }, (_, index) => 33 + index).join(
+    ' ',
+  )
+  const routed = fixture
+    .replace(
+      '/config/routing/IN AN1-8 AN9-16 AN17-24 AN25-32 AUX1-4',
+      '/config/routing/IN UIN1-8 UIN9-16 UIN17-24 UIN25-32 UIN1-4',
+    )
+    .replace(
+      '/config/routing REC',
+      `/config/userrout/in ${userRoutes}\n/config/routing REC`,
+    )
+    .replace('/ch/02/config "Vox" 1 BL 7', '/ch/02/config "Vox" 1 BL 33')
+  const { snapshot } = parseScene(routed)
+
+  const first = snapshot.channels[0]
+  assert.equal(first.sourceBank, 'aes50a')
+  assert.equal(first.sourceNumber, 1)
+  assert.equal(first.sourceKey, 'aes50a:1')
+  assert.equal(first.sourceLabel, 'AES50 A 1')
+
+  const ninth = snapshot.channels[8]
+  assert.equal(ninth.sourceBank, 'aes50a')
+  assert.equal(ninth.sourceNumber, 9)
+  assert.equal(ninth.sourceLabel, 'AES50 A 9')
+
+  const twentyFifth = snapshot.channels[24]
+  assert.equal(twentyFifth.sourceBank, 'aes50a')
+  assert.equal(twentyFifth.sourceNumber, 25)
+  assert.equal(twentyFifth.sourceLabel, 'AES50 A 25')
+
+  const aux = snapshot.channels[1]
+  assert.equal(aux.sourceIndex, 33)
+  assert.equal(aux.sourceBank, 'aes50a')
+  assert.equal(aux.sourceNumber, 1)
+  assert.equal(aux.sourceLabel, 'AES50 A 1')
+})
+
+test('user input blocks fall back to User In labels without a routing table', () => {
+  const routed = fixture.replace(
+    '/config/routing/IN AN1-8 AN9-16 AN17-24 AN25-32 AUX1-4',
+    '/config/routing/IN UIN1-8 UIN9-16 UIN17-24 UIN25-32 UIN1-4',
+  )
+  const { snapshot } = parseScene(routed)
+  const first = snapshot.channels[0]
+
+  assert.equal(first.sourceBank, 'user')
+  assert.equal(first.sourceNumber, 1)
+  assert.equal(first.sourceKey, 'user:1')
+  assert.equal(first.sourceLabel, 'User In 1')
+})
+
 test('buses, mains, matrices, DCAs and outputs are parsed', () => {
   const { snapshot } = parseScene(fixture)
   const bus = snapshot.buses[0]

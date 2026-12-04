@@ -364,5 +364,15 @@ function applyConfig(raw: Raw, parts: string[], args: string[]) {
         if (args[index] !== undefined) raw.set(path, [args[index]])
       })
     }
+    return
+  }
+
+  if (parts[1] === 'userrout' && parts[2] === 'in') {
+    for (let input = 1; input <= 32; input += 1) {
+      const value = args[input - 1]
+      if (value !== undefined) {
+        raw.set(`/config/userrout/in/${pad2(input)}`, [number(value)])
+      }
+    }
   }
 }

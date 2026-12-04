@@ -102,6 +102,8 @@ function sends(raw: Raw, base: string, count: number): SendState[] {
 interface InputRouting {
   blocks: Array<{ bank: InputBankId; start: number } | null>
   aux: { bank: InputBankId; start: number } | null
+  /** `/config/userrout/in/01…32`, 0..168, one entry per user-input slot. */
+  user: Array<number | undefined>
 }
 
 function blockName(raw: Raw, address: string): string {
@@ -132,7 +134,7 @@ function parseRoutingToken(token: string | undefined): { bank: InputBankId; star
               : prefix === 'P16'
                 ? 'p16'
                 : prefix === 'UIN'
-                  ? 'usb'
+                  ? 'user'
                   : prefix === 'OUT' || prefix === 'UOUT'
                     ? 'out'
                     : 'unknown'
@@ -142,11 +144,98 @@ function parseRoutingToken(token: string | undefined): { bank: InputBankId; star
 
 function readInputRouting(raw: Raw): InputRouting {
   const paths = ['1-8', '9-16', '17-24', '25-32']
+  const user = Array.from({ length: 32 }, (_, index) => {
+    const value = first(raw, `/config/userrout/in/${pad2(index + 1)}`)
+    if (typeof value === 'number') return value
+    if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
+      return Number(value.trim())
+    }
+    return undefined
+  })
+
   return {
     blocks: paths.map((path) =>
       parseRoutingToken(blockName(raw, `/config/routing/IN/${path}`)),
     ),
     aux: parseRoutingToken(blockName(raw, '/config/routing/IN/AUX')),
+    user,
+  }
+}
+
+interface ResolvedInput {
+  bank: InputBankId
+  number: number
+  key: string
+  label: string
+}
+
+function userRouteSource(value: number): ResolvedInput | null {
+  if (value <= 0) return null
+  if (value <= 32) {
+    return {
+      bank: 'local',
+      number: value,
+      key: `local:${value}`,
+      label: inputSourceLabel('local', value),
+    }
+  }
+  if (value <= 80) {
+    const number = value - 32
+    return {
+      bank: 'aes50a',
+      number,
+      key: `aes50a:${number}`,
+      label: inputSourceLabel('aes50a', number),
+    }
+  }
+  if (value <= 128) {
+    const number = value - 80
+    return {
+      bank: 'aes50b',
+      number,
+      key: `aes50b:${number}`,
+      label: inputSourceLabel('aes50b', number),
+    }
+  }
+  if (value <= 160) {
+    const number = value - 128
+    return {
+      bank: 'card',
+      number,
+      key: `card:${number}`,
+      label: inputSourceLabel('card', number),
+    }
+  }
+  if (value <= 166) {
+    const number = value - 160
+    return {
+      bank: 'aux',
+      number,
+      key: `aux:${number}`,
+      label: inputSourceLabel('aux', number),
+    }
+  }
+  if (value === 167 || value === 168) {
+    const number = value - 166
+    return {
+      bank: 'talkback',
+      number,
+      key: `talkback:${number}`,
+      label: inputSourceLabel('talkback', number),
+    }
+  }
+  return null
+}
+
+function resolveUserSlot(slot: number, routing: InputRouting): ResolvedInput {
+  const value = routing.user[slot - 1]
+  const mapped = typeof value === 'number' ? userRouteSource(value) : null
+  if (mapped) return mapped
+  return {
+    bank: 'user',
+    number: slot,
+    key: `user:${slot}`,
+    label: inputSourceLabel('user', slot),
   }
 }
 
@@ -164,6 +253,10 @@ function inputSourceLabel(bank: InputBankId, number: number): string {
       return `Aux ${number}`
     case 'usb':
       return `USB In ${number}`
+    case 'user':
+      return `User In ${number}`
+    case 'talkback':
+      return number === 1 ? 'TB Internal' : 'TB External'
     case 'p16':
       return `P16 ${number}`
     case 'out':
@@ -193,6 +286,7 @@ function resolveInputSource(
     const block = routing.blocks[Math.floor((sourceIndex - 1) / 8)]
     if (block) {
       const number = block.start + ((sourceIndex - 1) % 8)
+      if (block.bank === 'user') return resolveUserSlot(number, routing)
       return {
         bank: block.bank,
         number,
@@ -212,6 +306,9 @@ function resolveInputSource(
     const number = sourceIndex - 32
     if (routing.aux) {
       const physical = routing.aux.start + number - 1
+      if (routing.aux.bank === 'user') {
+        return resolveUserSlot(physical, routing)
+      }
       return {
         bank: routing.aux.bank,
         number: physical,
