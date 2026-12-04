@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { pad2, stripColor } from '../params.ts'
-import { formatDb, levelToDb } from '../../../../packages/core/level.ts'
+import { dbToLevel, formatDb, levelToDb } from '../../../../packages/core/level.ts'
 import { Meter } from './Meter.tsx'
 import { FlowsButton } from '../flows/FlowsContext.tsx'
 
@@ -206,6 +206,8 @@ function ConfigIcon() {
   )
 }
 
+const UNITY_LEVEL = dbToLevel(0)
+
 function VerticalFader({
   value,
   disabled,
@@ -270,6 +272,12 @@ function VerticalFader({
       }}
     >
       <span className="vfader-rail" />
+      <span
+        className="vfader-unity"
+        style={{ bottom: `${UNITY_LEVEL * 100}%` }}
+        title="0 dB"
+        aria-hidden="true"
+      />
       <span
         className="vfader-fill"
         style={{ bottom: '0%', height: `${value * 100}%` }}
