@@ -154,23 +154,86 @@ There is no ALSA on Windows/macOS. The transport plan is:
 
 ## Release matrix and CI
 
-Suggested matrix:
+## GitHub releases, GHCR and package repositories
 
-| Target | Runner | Artifacts |
-| --- | --- | --- |
-| linux x64/arm64 | Ubuntu | binaries, .deb, .rpm, OCI images |
-| windows x64 | Windows | zip, MSI/EXE |
-| darwin arm64/x64 | macOS | pkg/dmg |
+`.github/workflows/release.yml` runs on `v*` tags:
 
-Every job should smoke-test the compiled binary:
+1. test (`bun run check`, `bun test`),
+2. build native/cross-target binaries and portable archives,
+3. build amd64/arm64 `.deb` and `.rpm` packages,
+4. push multi-arch images to GHCR,
+5. attach packages and `SHA256SUMS` to the GitHub release,
+6. regenerate the APT and RPM repositories on the `gh-pages` branch.
 
-1. start in demo mode,
-2. `GET /proxy/api/health`,
-3. login and open the WebSocket,
-4. send one UDP `/xinfo` to the demo Proxy.
+Tag format is `v<semver>`:
 
-Then publish checksums, an SBOM, signatures (GPG for packages, cosign for OCI),
-and container images tagged by version and commit.
+```bash
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+Published URLs:
+
+- Container: `ghcr.io/phedders/mixermaestro`
+- APT: `https://phedders.github.io/MixerMaestro/apt`
+- RPM: `https://phedders.github.io/MixerMaestro/rpm`
+- Releases: `https://github.com/phedders/MixerMaestro/releases`
+
+### One-time GitHub setup
+
+1. Allow Actions to run for the repository.
+2. After the first release creates the `gh-pages` branch, open
+   **Settings → Pages**, choose **Deploy from a branch**, branch `gh-pages`,
+   folder `/`, and save.
+3. For private GHCR packages, open the package settings and set visibility to
+   public if unauthenticated pulls are wanted.
+4. Optional package signing:
+   - create a signing key,
+   - export the armored private key,
+   - add repository secrets `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`.
+
+Without the GPG secret the workflow publishes **unsigned** APT/RPM repositories
+and the generated index explains the `[trusted=yes]` / `gpgcheck=0` alternative.
+
+### Package signing key
+
+```bash
+gpg --quick-generate-key "Mixer Maestro Packages <packages@example.com>" rsa4096 sign 0
+gpg --armor --export-secret-keys "Mixer Maestro Packages" > mixer-maestro-signing-key.asc
+```
+
+Add the file contents as `GPG_PRIVATE_KEY`; keep it out of the repository.
+
+### Repository layout
+
+```text
+gh-pages/
+  index.html
+  apt/
+    pool/main/m/mixer-maestro/*.deb
+    dists/stable/main/binary-amd64/Packages.gz
+    dists/stable/main/binary-arm64/Packages.gz
+    dists/stable/Release
+    dists/stable/InRelease        # when signed
+  rpm/
+    *.rpm
+    repodata/
+    RPM-GPG-KEY-mixer-maestro     # when signed
+```
+
+The repository job downloads the previous `gh-pages` content, copies new
+packages into the pool, regenerates metadata and republishes the whole site, so
+older versions remain installable.
+
+### Container tags
+
+Each release publishes:
+
+- `<version>` (without the leading `v`)
+- `latest`
+
+Images are multi-arch `linux/amd64` and `linux/arm64` and include OCI source,
+version, title and description labels.
 
 ## Notes
 

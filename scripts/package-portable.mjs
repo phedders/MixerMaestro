@@ -57,6 +57,7 @@ const docs = [
   'docs/surfaces.md',
   'docs/packaging.md',
   'docs/mixer-maestro.md',
+  'docs/mixers.md',
 ]
 
 for (const target of targets) {

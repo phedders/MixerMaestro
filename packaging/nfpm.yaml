@@ -77,6 +77,13 @@ contents:
       owner: root
       group: root
 
+  - src: docs/mixers.md
+    dst: /usr/share/doc/mixer-maestro/mixers.md
+    file_info:
+      mode: 0644
+      owner: root
+      group: root
+
 scripts:
   postinstall: packaging/postinstall.sh
   preremove: packaging/preremove.sh

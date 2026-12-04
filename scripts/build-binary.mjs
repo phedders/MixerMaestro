@@ -35,6 +35,13 @@ const args = [
   outfile,
 ]
 if (target) args.push('--target', target)
+const version = process.env.VERSION
+if (version) {
+  args.push(
+    '--define',
+    `process.env.npm_package_version=${JSON.stringify(version)}`,
+  )
+}
 
 const build = spawnSync('bun', args, {
   stdio: 'inherit',
