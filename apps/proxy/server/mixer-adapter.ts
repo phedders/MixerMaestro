@@ -180,13 +180,6 @@ export class XAirAdapter implements MixerAdapter {
         address: `/bus/${pad2(Number(bus[1]))}${bus[2] ?? ''}`,
       }
     }
-    const fx = /^\/fx\/(\d+)(\/.*)?$/.exec(message.address)
-    if (fx) {
-      return {
-        ...message,
-        address: `/fx/${pad2(Number(fx[1]))}${fx[2] ?? ''}`,
-      }
-    }
     return message
   }
 
@@ -195,10 +188,6 @@ export class XAirAdapter implements MixerAdapter {
     const bus = /^\/bus\/(\d{2})(\/.*)?$/.exec(address)
     if (bus) {
       return { address: `/bus/${Number(bus[1])}${bus[2] ?? ''}`, args }
-    }
-    const fx = /^\/fx\/(\d{2})(\/.*)?$/.exec(address)
-    if (fx) {
-      return { address: `/fx/${Number(fx[1])}${fx[2] ?? ''}`, args }
     }
     return { address, args }
   }

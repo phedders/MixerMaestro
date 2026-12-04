@@ -415,7 +415,7 @@ export function MixerView({
               values[index * 4 + 2] ?? 0,
               values[index * 4 + 3] ?? 0,
             )
-            const type = stringAt(params, `/fx/${pad2(id)}/type`, 'Empty')
+            const type = stringAt(params, `/fx/${id}/type`, 'Empty')
             return (
               <article className="fx-card" key={id}>
                 <div className="fx-card-head">

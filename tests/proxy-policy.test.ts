@@ -11,7 +11,7 @@ test('queries without arguments are reads', () => {
   assert.equal(accessFor('/ch/01/mix/fader', []), 'read')
   assert.equal(accessFor('/bus/02/mix/on', []), 'read')
   assert.equal(accessFor('/config/routing/IN/1-8', []), 'read')
-  assert.equal(accessFor('/fx/01/type', []), 'read')
+  assert.equal(accessFor('/fx/1/type', []), 'read')
   assert.equal(accessFor('/ch/01/config/name', []), 'read')
 })
 
@@ -41,7 +41,7 @@ test('mixing writes are separated from console settings', () => {
   assert.equal(accessFor('/ch/01/config/name', ['Kick']), 'admin')
   assert.equal(accessFor('/ch/01/config/source', [4]), 'admin')
   assert.equal(accessFor('/preamp/01/gain', [0.5]), 'admin')
-  assert.equal(accessFor('/fx/01/type', ['Hall']), 'admin')
+  assert.equal(accessFor('/fx/1/type', ['Hall']), 'admin')
   assert.equal(accessFor('/config/routing/IN/1-8', ['A1-8']), 'admin')
   assert.equal(accessFor('/outputs/main/01/src', [3]), 'admin')
 })

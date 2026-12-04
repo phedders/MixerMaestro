@@ -212,7 +212,7 @@ function applyLine(raw: Raw, address: string, args: string[]) {
   }
 
   if (family === 'fx') {
-    const id = pad2(number(parts[1]))
+    const id = number(parts[1])
     if (parts.length === 2) raw.set(`/fx/${id}/type`, [args[0] ?? ''])
     return
   }

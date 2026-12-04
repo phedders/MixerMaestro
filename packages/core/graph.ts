@@ -92,7 +92,7 @@ function fxNode(id: number, type: string): FlowNode {
     muted: false,
     badges: [],
     dcas: [],
-    address: `/fx/${pad2(id)}/type`,
+    address: `/fx/${id}/type`,
   }
 }
 

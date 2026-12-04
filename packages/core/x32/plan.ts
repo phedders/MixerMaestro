@@ -114,7 +114,7 @@ export function planAddresses(): string[] {
   }
 
   for (let fx = 1; fx <= 8; fx += 1) {
-    addresses.add(`/fx/${pad2(fx)}/type`)
+    addresses.add(`/fx/${fx}/type`)
   }
 
   for (let dca = 1; dca <= 8; dca += 1) {

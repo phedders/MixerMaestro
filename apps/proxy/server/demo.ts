@@ -384,7 +384,7 @@ export class DemoDesk implements DeskTransport {
     }
 
     for (let fx = 1; fx <= 8; fx += 1) {
-      this.set(`/fx/${pad2(fx)}`, '/type', [FX_TYPES[fx - 1] ?? 'Empty'], 's')
+      this.set(`/fx/${fx}`, '/type', [FX_TYPES[fx - 1] ?? 'Empty'], 's')
     }
 
     for (let out = 1; out <= 16; out += 1) {

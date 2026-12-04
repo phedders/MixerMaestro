@@ -25,7 +25,7 @@ test('X-Air adapter translates unpadded bus and FX indices', () => {
   assert.equal(bus?.address, '/bus/3/mix/fader')
   assert.deepEqual(bus?.args, [0.5])
 
-  const fx = adapter.toNative('/fx/03/type', [1])
+  const fx = adapter.toNative('/fx/3/type', [1])
   assert.equal(fx?.address, '/fx/3/type')
 
   assert.equal(adapter.toNative('/mtx/01/mix/fader', [0.5]), null)
@@ -42,7 +42,7 @@ test('X-Air adapter translates unpadded bus and FX indices', () => {
     args: [7],
     types: 'i',
   })
-  assert.equal(canonicalFx.address, '/fx/01/type')
+  assert.equal(canonicalFx.address, '/fx/1/type')
 })
 
 test('decodes X-Air int16 dBFS meter blobs', () => {
