@@ -387,6 +387,7 @@ Common settings:
 | `acl` | CIDR → role rules for UDP client access |
 | `sessionSecret` | cookie signing key |
 | `serviceMaestroSecret` | shared HS256 key for signed Service Maestro assertions; empty disables |
+| `tlsCertFile` / `tlsKeyFile` | optional certificate/key; set both to serve HTTPS directly |
 | `deskHistory` | managed automatically from the Proxy page |
 
 Environment variables:

@@ -57,6 +57,9 @@ export interface XRemoteConfig {
   serviceMaestroSecret: string
   /** Origins allowed to embed Mixer Maestro; empty means same-origin only. */
   frameAncestors: string[]
+  /** Optional TLS certificate/key. Both must be set to enable HTTPS. */
+  tlsCertFile?: string
+  tlsKeyFile?: string
   clientTtlSeconds: number
   maxUdpClients: number
   meterBanks: number[]
@@ -144,6 +147,8 @@ export function loadConfig(
     sessionSecret: optionalString(raw.sessionSecret) ?? '',
     serviceMaestroSecret: optionalString(raw.serviceMaestroSecret) ?? '',
     frameAncestors: parseFrameAncestors(raw.frameAncestors),
+    tlsCertFile: optionalString(raw.tlsCertFile) ?? '',
+    tlsKeyFile: optionalString(raw.tlsKeyFile) ?? '',
     clientTtlSeconds: optionalNumber(raw.clientTtlSeconds) ?? 60,
     maxUdpClients: optionalNumber(raw.maxUdpClients) ?? 64,
     meterBanks: parseMeterBanks(raw.meterBanks),
@@ -396,6 +401,11 @@ function applyEnv(config: XRemoteConfig): void {
       .filter(Boolean)
   }
 
+  const tlsCertFile = env('TLS_CERT_FILE')?.trim()
+  if (tlsCertFile) config.tlsCertFile = tlsCertFile
+  const tlsKeyFile = env('TLS_KEY_FILE')?.trim()
+  if (tlsKeyFile) config.tlsKeyFile = tlsKeyFile
+
   const role = env('DEFAULT_ROLE')?.trim()
   if (role) {
     if (!isRole(role)) {
@@ -429,6 +439,9 @@ function applyNumberEnv(config: XRemoteConfig, warnings: string[]): void {
 
   if (config.sessionSecret.length > 0 && config.sessionSecret.length < 16) {
     warnings.push('sessionSecret is short; use at least 32 random characters')
+  }
+  if (Boolean(config.tlsCertFile) !== Boolean(config.tlsKeyFile)) {
+    throw new Error('tlsCertFile and tlsKeyFile must both be set to enable HTTPS')
   }
   if (
     config.serviceMaestroSecret.length > 0 &&

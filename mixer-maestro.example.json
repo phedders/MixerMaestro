@@ -46,5 +46,7 @@
   "refreshIntervalSeconds": 0,
   "logLevel": "info",
   "serviceMaestroSecret": "same-value-as-SM_MIXER_MAESTRO_SECRET",
-  "frameAncestors": []
+  "frameAncestors": [],
+  "tlsCertFile": "",
+  "tlsKeyFile": ""
 }

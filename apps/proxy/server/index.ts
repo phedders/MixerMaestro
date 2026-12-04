@@ -1,5 +1,6 @@
-import { createReadStream, existsSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { createServer as createHttpsServer } from 'node:https'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { WebSocketServer, type RawData } from 'ws'
@@ -149,7 +150,7 @@ async function main(): Promise<void> {
     const result = auth.login(token, req.socket.remoteAddress ?? 'unknown')
     return result.ok ? result.user : null
   }
-  const server = createServer((req, res) => {
+  const requestListener = (req: IncomingMessage, res: ServerResponse) => {
     void handleRequest(req, res).catch((error) => {
       const status = statusFor(error)
       if (status >= 500) log('error', `request failed: ${errorMessage(error)}`)
@@ -159,7 +160,17 @@ async function main(): Promise<void> {
         res.end()
       }
     })
-  })
+  }
+  const server =
+    config.tlsCertFile && config.tlsKeyFile
+      ? createHttpsServer(
+          {
+            cert: readFileSync(config.tlsCertFile),
+            key: readFileSync(config.tlsKeyFile),
+          },
+          requestListener,
+        )
+      : createServer(requestListener)
 
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url ?? '/', 'http://localhost')
@@ -247,7 +258,9 @@ async function main(): Promise<void> {
 
   console.log('')
   console.log('  Mixer Maestro — Proxy')
-  console.log(`  Web     http://${displayHost(config.webHost)}:${boundPort}/`)
+  console.log(
+    `  Web     ${config.tlsCertFile && config.tlsKeyFile ? 'https' : 'http'}://${displayHost(config.webHost)}:${boundPort}/`,
+  )
   console.log(`  OSC     udp://${displayHost(config.oscHost)}:${config.oscPort}`)
   console.log(
     `  Desk    ${
