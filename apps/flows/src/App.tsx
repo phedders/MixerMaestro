@@ -112,6 +112,8 @@ function App() {
   )
   const [proxyStatus, setProxyStatus] = useState<ProxyStatus | null>(null)
   const autoProxyTried = useRef(false)
+  const wasActiveFlows = useRef(false)
+  const autoMeters = useRef(false)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const pendingFile = useRef<File | null>(null)
   const [sceneChoices, setSceneChoices] = useState<string[] | null>(null)
@@ -185,6 +187,22 @@ function App() {
     autoProxyTried.current = true
     send({ type: 'connect', mode: 'live', via: 'proxy' })
   }, [connectionVia, proxyStatus, send, status.state])
+
+  useEffect(() => {
+    if (activeFlows && !wasActiveFlows.current) {
+      wasActiveFlows.current = true
+      if (!showMeters) {
+        autoMeters.current = true
+        setShowMeters(true)
+      }
+    } else if (!activeFlows && wasActiveFlows.current) {
+      wasActiveFlows.current = false
+      if (autoMeters.current) {
+        autoMeters.current = false
+        setShowMeters(false)
+      }
+    }
+  }, [activeFlows, showMeters])
 
   useEffect(() => {
     send({
@@ -869,7 +887,10 @@ function App() {
               onToggleMuted={() => setShowMuted((value) => !value)}
               showMeters={showMeters}
               isLive={status.mode === 'live' && status.state === 'ready'}
-              onToggleMeters={() => setShowMeters((value) => !value)}
+              onToggleMeters={() => {
+                autoMeters.current = false
+                setShowMeters((value) => !value)
+              }}
               mainView={namedGraph.mainView}
               onMainView={(mode) => send({ type: 'mainView', mode })}
               dcaLayer={dcaLayer}
