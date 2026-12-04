@@ -22,6 +22,8 @@ export interface IoConfig {
   name: string
   inputs: Record<IoInputBank, IoBank>
   outputs: Record<IoOutputBank, IoBank>
+  /** Per-socket implementation flags for the patch plan and PDF report. */
+  done: Record<string, boolean>
 }
 
 export interface BankDef {
@@ -92,7 +94,7 @@ export function createDefaultIoConfig(name = 'Untitled I/O sheet'): IoConfig {
     outputs[def.id as IoOutputBank] = createBank(def)
   }
 
-  return { version: 1, name, inputs, outputs }
+  return { version: 1, name, inputs, outputs, done: {} }
 }
 
 function createBank(def: BankDef): IoBank {
@@ -103,6 +105,47 @@ function createBank(def: BankDef): IoBank {
       channels: Array.from({ length: unit.end - unit.start + 1 }, () => ''),
     })),
   }
+}
+
+/** Stable key for an input or output socket in the patch plan. */
+export function ioDoneKey(
+  kind: IoKind,
+  bankId: string,
+  channel: number,
+): string {
+  return `${kind === 'inputs' ? 'input' : 'output'}:${bankId}:${channel}`
+}
+
+export function isIoDone(
+  config: IoConfig,
+  kind: IoKind,
+  bankId: string,
+  channel: number,
+): boolean {
+  return config.done[ioDoneKey(kind, bankId, channel)] === true
+}
+
+export function setIoDone(
+  config: IoConfig,
+  kind: IoKind,
+  bankId: string,
+  channel: number,
+  done: boolean,
+): IoConfig {
+  const key = ioDoneKey(kind, bankId, channel)
+  const next = { ...config.done }
+  if (done) next[key] = true
+  else delete next[key]
+  return { ...config, done: next }
+}
+
+function doneMap(value: unknown): Record<string, boolean> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const done: Record<string, boolean> = {}
+  for (const [key, flag] of Object.entries(value)) {
+    if (flag === true) done[key] = true
+  }
+  return done
 }
 
 function text(value: unknown, fallback = ''): string {
@@ -127,6 +170,7 @@ export function normalizeIoConfig(value: unknown): IoConfig {
   }
 
   config.name = text(source.name, config.name)
+  config.done = doneMap((source as { done?: unknown }).done)
 
   for (const kind of ['inputs', 'outputs'] as const) {
     const defs = kind === 'inputs' ? INPUT_BANKS : OUTPUT_BANKS

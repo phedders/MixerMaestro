@@ -6,13 +6,16 @@ import {
   channelPlaceholder,
   createDefaultIoConfig,
   ioUsage,
+  isIoDone,
   normalizeIoConfig,
+  setIoDone,
   unitsFor,
   type BankDef,
   type IoBank,
   type IoConfig,
   type IoKind,
 } from '../lib/io.ts'
+import { buildIoReport, renderIoReportHtml } from '../lib/io-report.ts'
 
 interface IoConfigPageProps {
   config: IoConfig
@@ -31,6 +34,23 @@ function downloadJson(config: IoConfig) {
   anchor.download = `${name || 'x32-io-names'}.json`
   anchor.click()
   URL.revokeObjectURL(url)
+}
+
+function printIoReport(config: IoConfig, graph: FlowGraph | null, onError: (message: string) => void) {
+  const report = buildIoReport(config, graph)
+  if (report.totalCount === 0) {
+    onError('Add at least one I/O name or used connection before printing.')
+    return
+  }
+  const win = window.open('', '_blank', 'width=1100,height=820')
+  if (!win) {
+    onError('Allow pop-ups to open the PDF report window.')
+    return
+  }
+  win.document.write(renderIoReportHtml(report))
+  win.document.close()
+  win.focus()
+  window.setTimeout(() => win.print(), 350)
 }
 
 export function IoConfigPage({ config, onChange, graph }: IoConfigPageProps) {
@@ -178,6 +198,20 @@ export function IoConfigPage({ config, onChange, graph }: IoConfigPageProps) {
           <button
             type="button"
             className="ghost-button"
+            onClick={() => printIoReport(config, graph, setError)}
+          >
+            Print / PDF
+          </button>
+          <button
+            type="button"
+            className="ghost-button"
+            onClick={() => onChange({ ...config, done: {} })}
+          >
+            Clear plan
+          </button>
+          <button
+            type="button"
+            className="ghost-button"
             onClick={() => {
               if (
                 window.confirm(
@@ -239,8 +273,8 @@ export function IoConfigPage({ config, onChange, graph }: IoConfigPageProps) {
         </div>
 
         <p className="io-hint">
-          Names are saved in this browser automatically. Use Save JSON to keep a
-          copy beside the show file.
+          Names and ticked connections are saved in this browser automatically.
+          Tick as ports are implemented, then use Print / PDF for the report.
         </p>
       </div>
 
@@ -328,8 +362,15 @@ export function IoConfigPage({ config, onChange, graph }: IoConfigPageProps) {
                             const key = `${kind === 'inputs' ? 'input' : 'output'}:${def.id}:${channel}`
                             const usedBy = usage.get(key)
 
+                            const done = isIoDone(
+                              config,
+                              kind,
+                              def.id,
+                              channel,
+                            )
+
                             return (
-                              <label className="io-channel" key={channel}>
+                              <div className="io-channel" key={channel}>
                                 <span className="io-channel-number">
                                   {channel}
                                 </span>
@@ -346,12 +387,30 @@ export function IoConfigPage({ config, onChange, graph }: IoConfigPageProps) {
                                     )
                                   }
                                 />
+                                <input
+                                  type="checkbox"
+                                  className="io-done"
+                                  checked={done}
+                                  aria-label={`${def.label} ${channel} implemented`}
+                                  title={done ? 'Implemented' : 'Mark implemented'}
+                                  onChange={(event) =>
+                                    onChange(
+                                      setIoDone(
+                                        config,
+                                        kind,
+                                        def.id,
+                                        channel,
+                                        event.target.checked,
+                                      ),
+                                    )
+                                  }
+                                />
                                 {usedBy && usedBy.length > 0 ? (
                                   <small className="io-usage">
                                     {usedBy.join(', ')}
                                   </small>
                                 ) : null}
-                              </label>
+                              </div>
                             )
                           })}
                         </div>

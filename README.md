@@ -407,6 +407,11 @@ exports.
 The sheet is **not stored on the desk**. It is kept in the browser automatically,
 and **Save JSON / Load JSON** let you keep a copy next to a show file.
 
+Each named socket has an implementation checkbox. Tick ports as they are
+patched/commissioned, then use **Print / PDF** to generate an I/O patch report
+with implemented/outstanding counts. Choose **Save as PDF** in the browser print
+dialog. **Clear plan** resets only the tick marks.
+
 ### Opening a scene file or desk backup
 
 No console is required for this path.
