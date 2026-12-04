@@ -400,6 +400,17 @@ Meter banks `0`–`15`, `/meters`, `/batchsubscribe` + `/renew` and
 `/formatsubscribe` are supported. See [docs/proxy.md](docs/proxy.md) for the
 protocol details.
 
+If an app cannot connect, confirm the listener is actually on `10023`:
+
+```bash
+ss -lunp | grep 10023
+```
+
+The startup banner also prints the real address, for example
+`OSC proxy listening on udp://0.0.0.0:10023`. If it shows another port, change
+`oscPort` in the config and restart. For a container, check the published UDP
+mapping with `docker port <container>` or `incus config device show`.
+
 ## Apps
 
 - **Main** — launcher, stats, local users and settings.
