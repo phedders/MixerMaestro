@@ -16,6 +16,8 @@ interface StripProps {
   onFader(value: number): void
   onToggle(): void
   onOpen?(): void
+  onEq?(): void
+  eqTitle?: string
   onSpill?(): void
   spillTitle?: string
   flowsId?: string
@@ -35,6 +37,8 @@ export function Strip({
   onFader,
   onToggle,
   onOpen,
+  onEq,
+  eqTitle,
   onSpill,
   spillTitle,
   flowsId,
@@ -71,6 +75,17 @@ export function Strip({
                 className="strip-flows"
                 title={`Open ${name} signal flow via Proxy`}
               />
+            ) : null}
+            {onEq ? (
+              <button
+                type="button"
+                className="strip-icon strip-eq"
+                title={eqTitle ?? `Open ${name} EQ`}
+                aria-label={eqTitle ?? `Open ${name} EQ`}
+                onClick={onEq}
+              >
+                <EqIcon />
+              </button>
             ) : null}
             {onOpen ? (
               <button
@@ -128,6 +143,26 @@ export function Strip({
         {on ? 'ON' : 'MUTE'}
       </button>
     </article>
+  )
+}
+
+function EqIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="13"
+      height="13"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 16c4 0 5-10 9-10s4 8 9 8" />
+      <circle cx="8" cy="10" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="13" r="1.4" fill="currentColor" stroke="none" />
+    </svg>
   )
 }
 

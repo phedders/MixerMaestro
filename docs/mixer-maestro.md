@@ -52,6 +52,13 @@ from `/auxin/01…08`. AUX strips have the same fader, mute, name, colour, bus
 sends and configuration popup; their popup shows the AUX-specific input trim,
 invert and 4-band EQ instead of controls the desk does not expose for AUX.
 
+Input and AUX channel strips also carry an **EQ** icon. It opens a centred
+processing window with a draggable graphical EQ, band type selection and a live
+response curve. On wide screens the Low cut, Gate and Compressor panels sit
+beside the graph; on narrower screens they become tabs. Dragging a band changes
+frequency and gain, and the mouse wheel over a band changes Q. The header
+contains EQ enable, Reload and Close.
+
 DCA, bus and matrix strips carry a **spill** icon. It switches to the related
 view and filters it to the connected strips:
 - DCA → input channels whose DCA membership bit is set;

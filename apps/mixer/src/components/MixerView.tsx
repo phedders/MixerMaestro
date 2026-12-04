@@ -23,6 +23,7 @@ import { DetailPanel, type DetailKind } from './DetailPanel.tsx'
 import { FlowsButton } from '../flows/FlowsContext.tsx'
 import { Meter } from './Meter.tsx'
 import { Strip } from './Strip.tsx'
+import { ChannelEqModal } from './ChannelEqModal.tsx'
 import { resolveSpill, type SpillKind } from '../spill.ts'
 
 type Tab = 'channels' | 'buses' | 'matrices' | 'mains' | 'dca' | 'fx'
@@ -56,6 +57,9 @@ export function MixerView({
     null,
   )
   const [spill, setSpill] = useState<{ kind: SpillKind; id: number } | null>(null)
+  const [eqOpen, setEqOpen] = useState<{ kind: 'channel' | 'aux'; id: number } | null>(
+    null,
+  )
   const spillView = useMemo(
     () => (spill ? resolveSpill(spill.kind, spill.id, params) : null),
     [spill, params],
@@ -182,6 +186,7 @@ export function MixerView({
                     )
                   }
                   onOpen={() => open('channel', id)}
+                  onEq={() => setEqOpen({ kind: 'channel', id })}
                   flowsId={`ch:${id}`}
                   flowsLabel={channelName(params, id)}
                 />
@@ -223,6 +228,7 @@ export function MixerView({
                     )
                   }
                     onOpen={() => open('aux', id)}
+                    onEq={() => setEqOpen({ kind: 'aux', id })}
                   />
                   )
                 })}
@@ -419,6 +425,24 @@ export function MixerView({
           canMix={role === 'operator' || role === 'admin'}
           ready={ready}
           onClose={() => setSelected(null)}
+          send={send}
+        />
+      ) : null}
+
+      {eqOpen ? (
+        <ChannelEqModal
+          kind={eqOpen.kind}
+          id={eqOpen.id}
+          base={eqOpen.kind === 'channel' ? channelBase(eqOpen.id) : auxBase(eqOpen.id)}
+          name={
+            eqOpen.kind === 'channel'
+              ? channelName(params, eqOpen.id)
+              : auxName(params, eqOpen.id)
+          }
+          params={params}
+          canMix={role === 'operator' || role === 'admin'}
+          ready={ready}
+          onClose={() => setEqOpen(null)}
           send={send}
         />
       ) : null}

@@ -415,7 +415,7 @@ decides what to show.
 | `bun run build:all` | Type-check, build UIs and compile the combined binary |
 | `bun run build` | Type-check and build the web pages |
 | `bun run start:binary` | Run `dist-bin/mixer-maestro` |
-| `bun test` | 114 tests across Flows, Proxy, Surfaces and shared core |
+| `bun test` | 117 tests across Flows, Proxy, Surfaces and shared core |
 | `bun run lint` | Oxlint |
 | `bun run dev:web` / `dev:flows` / `dev:proxy` | Run one side only |
 
