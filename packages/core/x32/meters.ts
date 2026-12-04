@@ -5,6 +5,7 @@ export type MeterState = Omit<MeterFrame, 'at'>
 export function createMeterState(): MeterState {
   return {
     channels: Array.from({ length: 32 }, () => 0),
+    aux: Array.from({ length: 8 }, () => 0),
     buses: Array.from({ length: 16 }, () => 0),
     matrices: Array.from({ length: 6 }, () => 0),
     mainL: 0,
@@ -100,6 +101,9 @@ export function applyMeterPacket(
     for (let index = 0; index < 32; index += 1) {
       setMeter(state.channels, index, values[index] ?? 0)
     }
+    for (let index = 0; index < 8; index += 1) {
+      setMeter(state.aux, index, values[32 + index] ?? 0)
+    }
     for (let index = 0; index < 16; index += 1) {
       setMeter(state.outputs, index, values[40 + index] ?? 0)
     }
@@ -141,6 +145,7 @@ export function meterSnapshot(state: MeterState, at = Date.now()): MeterFrame {
   return {
     at,
     channels: [...state.channels],
+    aux: [...state.aux],
     buses: [...state.buses],
     matrices: [...state.matrices],
     mainL: state.mainL,

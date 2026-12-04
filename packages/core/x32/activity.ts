@@ -20,6 +20,9 @@ export function updateActivity(
   meters.channels.forEach((value, index) =>
     levels.set(`ch:${index + 1}`, value),
   )
+  meters.aux.forEach((value, index) =>
+    levels.set(`auxin:${index + 1}`, value),
+  )
   meters.buses.forEach((value, index) =>
     levels.set(`bus:${index + 1}`, value),
   )

@@ -57,7 +57,7 @@ import {
   type WledStatus,
 } from './wled.ts'
 
-const VERSION = process.env.npm_package_version ?? '0.7.9'
+const VERSION = process.env.npm_package_version ?? '0.7.10'
 // Mixing Station's initial sync can briefly exceed 1,000 OSC packets/s.
 const CLIENT_RATE = 2000
 const CLIENT_BURST = 4000

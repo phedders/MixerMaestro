@@ -584,8 +584,9 @@ time.
 
 ### Filters and focus
 
-- Aux In 1–8 appear as input strips with their own fader, bus sends and main
-  route, read from `/auxin/*` rather than only when a channel uses an aux source.
+- Aux In 1–8 appear as input strips with their own fader, live meter, bus sends
+  and main route, read from `/auxin/*` rather than only when a channel uses an
+  aux source.
 - Selecting a node highlights it and every directly linked node and edge.
 - Toggle whole sections and flow types off to reduce noise.
 - **Show values** switches dB labels on edges and nodes.

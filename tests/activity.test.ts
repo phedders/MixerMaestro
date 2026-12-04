@@ -9,6 +9,7 @@ test('activity records every object that has signal', () => {
   const graph = buildGraph(demoSnapshot())
   const meters = createMeterState()
   meters.channels[0] = 0.1
+  meters.aux[0] = 0.1
   meters.buses[0] = 0.1
   meters.mainL = 0.1
   meters.mainR = 0.1
@@ -18,7 +19,14 @@ test('activity records every object that has signal', () => {
   const activity = new Map<string, number>()
   updateActivity(graph, meters, activity, 1000)
 
-  for (const id of ['ch:1', 'in:local:1', 'bus:1', 'main:st', 'out:1']) {
+  for (const id of [
+    'ch:1',
+    'in:local:1',
+    'auxin:1',
+    'bus:1',
+    'main:st',
+    'out:1',
+  ]) {
     assert.equal(activity.get(id), 1000, `${id} should be active`)
   }
   assert.equal(activity.get('ch:2'), undefined)

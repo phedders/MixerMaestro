@@ -56,6 +56,8 @@ test('meter banks map onto channels, buses, mains, outputs and fx', () => {
   const io = Array.from({ length: 82 }, (_, index) => index / 200)
   assert.equal(applyMeterPacket(state, '/meters/4', io), true)
   assert.equal(state.channels[7], 0.035)
+  assert.equal(state.aux[0], 0.16)
+  assert.equal(state.aux[7], 0.195)
   assert.equal(state.outputs[0], 0.2)
   assert.equal(state.outputs[15], 0.275)
 
@@ -68,5 +70,6 @@ test('meter banks map onto channels, buses, mains, outputs and fx', () => {
   assert.equal(snap.at, 1234)
   assert.equal(snap.mainSt, 0.9)
   assert.deepEqual(snap.fx, state.fx)
+  assert.deepEqual(snap.aux, state.aux)
   assert.notEqual(snap.channels, state.channels)
 })

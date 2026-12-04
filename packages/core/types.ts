@@ -294,6 +294,8 @@ export interface ProxyStatus {
 export interface MeterFrame {
   at: number
   channels: number[]
+  /** Aux In 1–8 levels. */
+  aux: number[]
   buses: number[]
   matrices: number[]
   mainL: number

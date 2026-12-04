@@ -173,6 +173,10 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
     meterFrame.channels.forEach((value, index) =>
       levels.set(`ch:${index + 1}`, value),
     )
+    const auxLevels = meterFrame.aux ?? []
+    auxLevels.forEach((value, index) =>
+      levels.set(`auxin:${index + 1}`, value),
+    )
     meterFrame.buses.forEach((value, index) =>
       levels.set(`bus:${index + 1}`, value),
     )
