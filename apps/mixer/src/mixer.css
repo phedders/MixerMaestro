@@ -911,7 +911,7 @@ code {
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
-  text-align: left;
+  text-align: center;
 }
 
 button.strip-name:hover {
