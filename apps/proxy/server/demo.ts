@@ -192,6 +192,22 @@ export class DemoDesk implements DeskTransport {
     )
   }
 
+  queryNode(path: string, _options: QueryOptions = {}): Promise<OscMessage> {
+    if (this.stopped) {
+      return Promise.reject(new Error('demo desk is stopped'))
+    }
+    const normalized = path.replace(/^\/+/, '').replace(/\/+$/, '')
+    if (!normalized) {
+      return Promise.reject(new Error('/node needs a non-empty path'))
+    }
+    return Promise.resolve({
+      // The real console uses a bare "node" reply address.
+      address: 'node',
+      args: [`/${normalized} 1\n`],
+      types: 's',
+    })
+  }
+
   addMeterBank(bank: number): void {
     if (!Number.isInteger(bank) || bank < 0 || bank > 15) return
     this.meterBanks.add(bank)

@@ -68,9 +68,15 @@ function resolveTypes(message: OscMessage): string {
   return message.types
 }
 
-export function encodeMessage(message: OscMessage): Uint8Array {
-  if (!message.address.startsWith('/')) {
+export function encodeMessage(
+  message: OscMessage,
+  options: { allowBareAddress?: boolean } = {},
+): Uint8Array {
+  if (!message.address.startsWith('/') && !options.allowBareAddress) {
     throw new Error(`OSC address must start with "/": ${message.address}`)
+  }
+  if (message.address.length === 0) {
+    throw new Error('OSC address must not be empty')
   }
 
   const tags = resolveTypes(message)
@@ -203,7 +209,7 @@ export interface OscBundle {
 }
 
 export function encodeBundle(messages: OscMessage[], timeTag = 0): Uint8Array {
-  const encoded = messages.map(encodeMessage)
+  const encoded = messages.map((message) => encodeMessage(message))
   const size =
     16 + encoded.reduce((total, msg) => total + 4 + align4(msg.length), 0)
 

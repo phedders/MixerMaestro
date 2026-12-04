@@ -114,3 +114,14 @@ test('decodes untagged no-argument messages used by some X32 clients', () => {
   })
   assert.throws(() => decodeMessage(packet('/xinfo', true).slice(0, 4)))
 })
+
+test('can encode the X32 legacy bare "node" reply address', () => {
+  const packet = encodeMessage(
+    { address: 'node', args: ['/ch/01/mix ON\n'], types: 's' },
+    { allowBareAddress: true },
+  )
+  const decoded = decodeMessage(packet)
+  assert.equal(decoded.address, 'node')
+  assert.deepEqual(decoded.args, ['/ch/01/mix ON\n'])
+  assert.throws(() => encodeMessage({ address: 'node', args: [] }))
+})

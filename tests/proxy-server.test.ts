@@ -438,3 +438,72 @@ test('a discovery probe that closes early does not take the proxy offline', asyn
   const info = await harness.next((message) => message.address === '/xinfo')
   assert.equal(info.message.args[2], 'X32')
 })
+
+test('answers /node text queries during a controller sync', async (t) => {
+  const config = makeConfig()
+  let status: XRemoteStatus | null = null
+  const proxy = new XRemoteProxy(
+    config,
+    new Auth(config.users, config.sessionSecret, 1),
+    {
+      onParam: () => {},
+      onMeter: () => {},
+      onStatus: (next) => {
+        status = next
+      },
+      onClients: () => {},
+    },
+  )
+
+  await proxy.start()
+  t.after(() => proxy.stop())
+  await waitFor(() => status?.state === 'ready')
+  const udp = proxy.udpAddress()
+  assert.ok(udp)
+
+  const harness = new UdpHarness()
+  await harness.open()
+  t.after(() => harness.close())
+
+  // A viewer can read node text; these are the queries Mixing Station sends
+  // while its sync percentage is climbing.
+  harness.send(udp.port, {
+    address: '/node',
+    args: ['outputs/rec/01'],
+    types: 's',
+  })
+  harness.send(udp.port, {
+    address: '/node',
+    args: ['ch/01/mix'],
+    types: 's',
+  })
+
+  const outputs = await harness.next(
+    (message) =>
+      message.address === 'node' &&
+      String(message.args[0]).startsWith('/outputs/rec/01'),
+    2500,
+  )
+  const channel = await harness.next(
+    (message) =>
+      message.address === 'node' &&
+      String(message.args[0]).startsWith('/ch/01/mix'),
+    2500,
+  )
+  assert.ok(outputs)
+  assert.ok(channel)
+
+  // Some clients put the path in the address instead of an argument.
+  harness.send(udp.port, {
+    address: '/node/outputs/rec/02',
+    args: [],
+    types: '',
+  })
+  const addressForm = await harness.next(
+    (message) =>
+      message.address === 'node' &&
+      String(message.args[0]).startsWith('/outputs/rec/02'),
+    2500,
+  )
+  assert.ok(addressForm)
+})

@@ -261,6 +261,10 @@ access.
   intercepted, the bank is added to the proxy's subscription set, and only that
   client receives the resulting `/meters/N` packets. Banks `0`–`15` are accepted;
   a bare `/meters` means bank `0`.
+- **Node queries**: `/node` with a path (or `/node/<path>`) is a read-only text
+  query. The proxy serializes them so replies cannot be mismatched, and forwards
+  the console's legacy bare `node` reply address unchanged. Mixing Station uses
+  this heavily while its sync percentage climbs.
 - **Discovery**: `/xinfo` is answered from the cached desk identity, not with a
   new desk query. The first payload field is the proxy address that routes to
   the requesting client, and the name ends in `(Proxy)` so it is distinct from

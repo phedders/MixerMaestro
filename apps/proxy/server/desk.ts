@@ -44,6 +44,8 @@ export interface DeskTransport {
   start(): Promise<DeskIdentity>
   send(address: string, args: OscArgument[], types?: string): void
   query(address: string, options?: QueryOptions): Promise<OscMessage>
+  /** X32 `/node` text query, serialized so replies cannot be mismatched. */
+  queryNode(path: string, options?: QueryOptions): Promise<OscMessage>
   addMeterBank(bank: number): void
   stop(): void
 }
@@ -52,6 +54,10 @@ interface Waiter {
   resolve(message: OscMessage): void
   reject(error: Error): void
   timer: NodeJS.Timeout
+}
+
+interface NodeWaiter extends Waiter {
+  path: string
 }
 
 const DEFAULT_QUERY_TIMEOUT_MS = 900
@@ -72,6 +78,7 @@ export class Desk implements DeskTransport {
   private socket: dgram.Socket | null = null
   private readonly pending = new Map<string, Waiter[]>()
   private readonly meterBanks = new Set<number>()
+  private readonly nodeWaiters = new Set<NodeWaiter>()
   private keepaliveTimer: NodeJS.Timeout | null = null
   private meterTimer: NodeJS.Timeout | null = null
   private healthTimer: NodeJS.Timeout | null = null
@@ -213,6 +220,38 @@ export class Desk implements DeskTransport {
     })
   }
 
+  queryNode(path: string, options: QueryOptions = {}): Promise<OscMessage> {
+    const normalized = path.replace(/^\/+/, '').replace(/\/+$/, '')
+    if (!normalized) {
+      return Promise.reject(new Error('/node needs a non-empty path'))
+    }
+    if (!this.socket || this.closed) {
+      return Promise.reject(new Error('desk connection is closed'))
+    }
+
+    const timeoutMs = options.timeoutMs ?? DEFAULT_QUERY_TIMEOUT_MS
+    return new Promise<OscMessage>((resolve, reject) => {
+      const waiter = {
+        path: normalized,
+        resolve,
+        reject,
+        timer: undefined as unknown as NodeJS.Timeout,
+      }
+      waiter.timer = setTimeout(() => {
+        this.nodeWaiters.delete(waiter)
+        reject(new Error(`timeout waiting for /node/${normalized}`))
+      }, timeoutMs)
+      this.nodeWaiters.add(waiter)
+      try {
+        this.send('/node', [normalized], 's')
+      } catch (error) {
+        clearTimeout(waiter.timer)
+        this.nodeWaiters.delete(waiter)
+        reject(error instanceof Error ? error : new Error(String(error)))
+      }
+    })
+  }
+
   addMeterBank(bank: number): void {
     if (this.options.supportsMeters === false) return
     if (!Number.isInteger(bank) || bank < 0 || bank > 15) return
@@ -241,6 +280,12 @@ export class Desk implements DeskTransport {
     }
     this.pending.clear()
 
+    for (const waiter of this.nodeWaiters) {
+      clearTimeout(waiter.timer)
+      waiter.reject(new Error('desk connection closed'))
+    }
+    this.nodeWaiters.clear()
+
     const socket = this.socket
     this.socket = null
     if (socket) {
@@ -261,6 +306,17 @@ export class Desk implements DeskTransport {
     }
 
     for (const message of messages) {
+      // The X32 replies with the non-standard bare address "node". Several
+      // queries can be in flight, so match the longest requested path; replies
+      // only arrive for paths this proxy asked for.
+      if (message.address === 'node' || message.address === '/node') {
+        if (this.nodeWaiters.size > 0) {
+          this.resolveNodeReply(message)
+          continue
+        }
+        // No pending query: treat it as ordinary console data.
+      }
+
       const meter = meterFromMessage(message)
       if (meter) {
         let values: number[]
@@ -277,6 +333,22 @@ export class Desk implements DeskTransport {
       if (message.address !== '/xinfo') {
         this.callbacks.onParam(message)
       }
+    }
+  }
+
+  private resolveNodeReply(message: OscMessage): void {
+    let best: NodeWaiter | null = null
+    for (const waiter of this.nodeWaiters) {
+      if (!nodeReplyMatches(waiter.path, message)) continue
+      if (!best || waiter.path.length > best.path.length) best = waiter
+    }
+    if (!best) return
+
+    for (const waiter of [...this.nodeWaiters]) {
+      if (waiter.path !== best.path) continue
+      this.nodeWaiters.delete(waiter)
+      clearTimeout(waiter.timer)
+      waiter.resolve(message)
     }
   }
 
@@ -344,6 +416,17 @@ export class Desk implements DeskTransport {
     this.callbacks.onFatal(message)
     this.stop()
   }
+}
+
+function nodeReplyMatches(path: string, message: OscMessage): boolean {
+  const text = message.args.find(
+    (arg): arg is string => typeof arg === 'string',
+  )
+  if (!text) return false
+  const prefix = `/${path}`
+  if (text === prefix) return true
+  const next = text.charAt(prefix.length)
+  return text.startsWith(prefix) && /[\s/]/.test(next)
 }
 
 function meterFromMessage(

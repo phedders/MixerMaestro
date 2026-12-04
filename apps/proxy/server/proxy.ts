@@ -889,6 +889,16 @@ export class XRemoteProxy {
   ): Promise<void> {
     const address = message.address
 
+    // /node is a read-only text query even though it carries a string path.
+    // Mixing Station and X32-Edit use it heavily during their initial sync.
+    if (
+      this.adapter.profile.id === 'x32' &&
+      (address === '/node' || address.startsWith('/node/'))
+    ) {
+      await this.handleNodeQuery(client, message)
+      return
+    }
+
     if (address === '/xremote') {
       if (!client.subscribed) this.subscribeClient(client)
       return
@@ -975,7 +985,12 @@ export class XRemoteProxy {
           this.sendMessage(client, entryToMessage(advertised))
         }
       } catch (error) {
-        this.sendError(client, errorMessage(error))
+        const reason = errorMessage(error)
+        this.events.onLog?.(
+          'warn',
+          `read ${address} for ${client.id} failed: ${reason}`,
+        )
+        this.sendError(client, reason)
       }
       return
     }
@@ -986,6 +1001,48 @@ export class XRemoteProxy {
     } catch (error) {
       this.sendError(client, errorMessage(error))
     }
+  }
+
+  private async handleNodeQuery(
+    client: UdpClient,
+    message: OscMessage,
+  ): Promise<void> {
+    const fromAddress = message.address.startsWith('/node/')
+      ? [message.address.slice('/node/'.length)]
+      : []
+    const fromArgs = message.args.filter(
+      (arg): arg is string => typeof arg === 'string',
+    )
+    const paths = (fromAddress.length > 0 ? fromAddress : fromArgs)
+      .map((path) => path.trim())
+      .filter(Boolean)
+
+    if (paths.length === 0) {
+      this.sendError(client, 'usage: /node <path>')
+      return
+    }
+
+    const desk = this.desk
+    if (this.linkState !== 'ready' || !desk) {
+      this.sendError(client, 'the desk is not connected')
+      return
+    }
+
+    await Promise.all(
+      paths.map(async (path) => {
+        try {
+          const reply = await desk.queryNode(path, { timeoutMs: 500 })
+          this.sendMessage(client, reply)
+        } catch (error) {
+          const reason = errorMessage(error)
+          this.events.onLog?.(
+            'warn',
+            `node query /node/${path} for ${client.id} failed: ${reason}`,
+          )
+          this.sendError(client, reason)
+        }
+      }),
+    )
   }
 
   private async answerIdentity(client: UdpClient): Promise<boolean> {
@@ -1133,7 +1190,13 @@ export class XRemoteProxy {
 
   private sendMessage(client: UdpClient, message: OscMessage): void {
     try {
-      this.udpSend(client, encodeMessage(message))
+      this.udpSend(
+        client,
+        encodeMessage(message, {
+          // X32 /node replies use the legacy bare address "node".
+          allowBareAddress: message.address === 'node',
+        }),
+      )
     } catch {
       // Response could not be encoded; the client will time out.
     }

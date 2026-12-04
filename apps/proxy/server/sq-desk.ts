@@ -138,6 +138,12 @@ export class SqDesk implements DeskTransport {
     })
   }
 
+  queryNode(): Promise<OscMessage> {
+    return Promise.reject(
+      new Error('/node is only available on the X32/M32 OSC transport'),
+    )
+  }
+
   addMeterBank(): void {
     // The SQ MIDI profile does not expose the X32 meter blob.
   }
