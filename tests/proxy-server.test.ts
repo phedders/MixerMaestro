@@ -108,6 +108,12 @@ class UdpHarness {
     })
   }
 
+  queued(): OscMessage[] {
+    const messages = this.queue
+    this.queue = []
+    return messages
+  }
+
   close(): void {
     for (const waiter of this.waiters) clearTimeout(waiter.timer)
     this.waiters = []
@@ -247,4 +253,124 @@ test('proxies queries, writes, roles, snapshots and meters', async (t) => {
 
   assert.equal(proxy.policyInfo().users.length, 2)
   assert.equal(proxy.storeEntries('/ch/01').length > 0, true)
+})
+
+test('supports polling and batch subscriptions from third-party X32 clients', async (t) => {
+  const config = makeConfig()
+  config.acl = [
+    { cidr: '127.0.0.1/32', role: 'operator', label: 'third-party controller' },
+  ]
+
+  let status: XRemoteStatus | null = null
+  let clients: ClientInfo[] = []
+  const proxy = new XRemoteProxy(
+    config,
+    new Auth(config.users, config.sessionSecret, 1),
+    {
+      onParam: () => {},
+      onMeter: () => {},
+      onStatus: (next) => {
+        status = next
+      },
+      onClients: (next) => {
+        clients = next
+      },
+    },
+  )
+
+  await proxy.start()
+  t.after(() => proxy.stop())
+  await waitFor(() => status?.state === 'ready')
+  const udp = proxy.udpAddress()
+  assert.ok(udp)
+
+  const harness = new UdpHarness()
+  const clientPort = await harness.open()
+  t.after(() => harness.close())
+  const clientId = `127.0.0.1:${clientPort}`
+
+  // Discovery and identity work exactly like a console on the LAN.
+  harness.send(udp.port, { address: '/xinfo', args: [] })
+  const info = await harness.next((message) => message.address === '/xinfo')
+  assert.equal(info.message.args[2], 'X32')
+
+  // Mixing Station style event subscription.
+  harness.send(udp.port, { address: '/xremote', args: [] })
+  const cached = await harness.next(
+    (message) => message.address === '/ch/01/config/name',
+  )
+  assert.equal(cached.message.args[0], 'Kick')
+
+  // X32-Mix style polling subscription; the meter path must start a stream.
+  harness.send(udp.port, {
+    address: '/formatsubscribe',
+    args: ['/meters/15'],
+    types: 's',
+  })
+  const rta = await harness.next(
+    (message) => message.address === '/meters/15',
+    3000,
+  )
+  assert.ok(rta.message.args[0] instanceof Uint8Array)
+
+  // /batchsubscribe carries the meter path as a string argument.
+  harness.send(udp.port, {
+    address: '/batchsubscribe',
+    args: ['mtrs', '/meters/1', 0, 0, 0],
+    types: 'ssiii',
+  })
+  const batchMeter = await harness.next(
+    (message) => message.address === '/meters/1',
+    3000,
+  )
+  assert.ok(batchMeter.message.args[0] instanceof Uint8Array)
+
+  // Renewing the batch subscription must not be treated as an admin write.
+  harness.send(udp.port, { address: '/renew', args: ['mtrs'], types: 's' })
+  await new Promise((resolve) => setTimeout(resolve, 180))
+  assert.equal(
+    harness
+      .queued()
+      .some((message) => message.address === '/mixer-maestro/error'),
+    false,
+  )
+
+  // Some clients ask with /meters/N and no argument.
+  harness.send(udp.port, { address: '/meters/3', args: [], types: '' })
+  const directMeter = await harness.next(
+    (message) => message.address === '/meters/3',
+    3000,
+  )
+  assert.ok(directMeter.message.args[0] instanceof Uint8Array)
+
+  // An ACL grants this address operator access, so app writes reach the desk.
+  harness.send(udp.port, {
+    address: '/ch/01/mix/fader',
+    args: [0.33],
+    types: 'f',
+  })
+  const changed = await harness.next(
+    (message) =>
+      message.address === '/ch/01/mix/fader' &&
+      Math.abs(Number(message.args[0]) - 0.33) < 1e-6,
+    2500,
+  )
+  assert.ok(changed)
+
+  // Unsubscribing a meter batch stops delivery to that client.
+  await waitFor(
+    () =>
+      clients.find((client) => client.id === clientId)?.meters.includes(1) ===
+      true,
+  )
+  harness.send(udp.port, {
+    address: '/unsubscribe',
+    args: ['mtrs', '/meters/1', 0, 0, 0],
+    types: 'ssiii',
+  })
+  await waitFor(
+    () =>
+      clients.find((client) => client.id === clientId)?.meters.includes(1) ===
+      false,
+  )
 })

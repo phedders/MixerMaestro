@@ -4,6 +4,7 @@ import {
   decodePacket,
   encodeBundle,
   encodeMessage,
+  type OscArgument,
   type OscMessage,
 } from '../../../packages/core/osc.ts'
 import {
@@ -50,6 +51,16 @@ const VERSION = process.env.npm_package_version ?? '0.2.0'
 const CLIENT_RATE = 400
 const CLIENT_BURST = 800
 const SNAPSHOT_BUNDLE = 32
+/** The X32 exposes meter banks 0-15. */
+const MAX_METER_BANK = 15
+/** Read-side subscription controls used by X32-Mix and similar clients. */
+const SUBSCRIPTION_CONTROLS = new Set([
+  '/batchsubscribe',
+  '/formatsubscribe',
+  '/renew',
+  '/subscribe',
+  '/unsubscribe',
+])
 
 export interface ProxyEvents {
   onParam(entry: ParamEntry): void
@@ -858,14 +869,11 @@ export class XRemoteProxy {
       return
     }
 
-    // Batch subscription is a read-side feature some controllers use instead
-    // of /xremote. It is safe for every role; keep the desk subscription on
-    // the proxy socket and let the normal /xremote fan-out deliver changes.
-    if (
-      address === '/batchsubscribe' ||
-      address === '/unsubscribe' ||
-      address === '/subscribe'
-    ) {
+    // Polling and batch subscriptions are read-side features used by X32-Mix
+    // and other controllers instead of /xremote. They are safe for every role;
+    // keep the console subscription on the proxy socket and let the normal
+    // /xremote fan-out deliver changes.
+    if (SUBSCRIPTION_CONTROLS.has(address)) {
       if (!this.desk) {
         this.sendError(client, 'the desk is not connected')
         return
@@ -876,10 +884,21 @@ export class XRemoteProxy {
         this.sendError(client, errorMessage(error))
         return
       }
-      if (address !== '/unsubscribe' && !client.subscribed) {
+
+      // /batchsubscribe and /formatsubscribe name meter paths explicitly, for
+      // example: /batchsubscribe "mtrs" "/meters/1" 0 0 0
+      // Route those banks to this client even though it never sent /meters.
+      const banks = meterBanksIn(message.args)
+      if (address === '/unsubscribe') {
+        for (const bank of banks) client.meters.delete(bank)
+      } else {
         client.subscribed = true
-        this.emitClientsSoon()
+        for (const bank of banks) {
+          client.meters.add(bank)
+          this.desk.addMeterBank(bank)
+        }
       }
+      this.emitClientsSoon()
       return
     }
 
@@ -958,10 +977,18 @@ export class XRemoteProxy {
       if (match) bank = Number(match[1])
     } else if (typeof first === 'number' && Number.isInteger(first)) {
       bank = first
+    } else if (message.args.length === 0) {
+      // Some controllers send /meters/4 with no argument instead of /meters
+      // "/meters/4"; a bare /meters means bank 0.
+      const match = /^\/meters\/(\d+)$/.exec(message.address)
+      bank = match ? Number(match[1]) : 0
     }
 
-    if (bank === null || bank < 0 || bank > 9) {
-      this.sendError(client, 'meter bank must be /meters/0 through /meters/9')
+    if (bank === null || bank < 0 || bank > MAX_METER_BANK) {
+      this.sendError(
+        client,
+        `meter bank must be /meters/0 through /meters/${MAX_METER_BANK}`,
+      )
       return
     }
 
@@ -1245,4 +1272,17 @@ export function errorMessage(error: unknown): string {
 
 function normalizeIp(ip: string): string {
   return ip.startsWith('::ffff:') ? ip.slice(7) : ip
+}
+
+/** Meter paths named inside /batchsubscribe or /formatsubscribe arguments. */
+function meterBanksIn(args: OscArgument[]): number[] {
+  const banks = new Set<number>()
+  for (const arg of args) {
+    if (typeof arg !== 'string') continue
+    const match = /^\/meters\/(\d+)$/.exec(arg)
+    if (!match) continue
+    const bank = Number(match[1])
+    if (bank >= 0 && bank <= MAX_METER_BANK) banks.add(bank)
+  }
+  return [...banks]
 }

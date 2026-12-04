@@ -131,6 +131,8 @@ export class DemoDesk implements DeskTransport {
       address === '/meters' ||
       address.startsWith('/meters/') ||
       address === '/batchsubscribe' ||
+      address === '/formatsubscribe' ||
+      address === '/renew' ||
       address === '/unsubscribe' ||
       address === '/subscribe'
     ) {
@@ -191,7 +193,7 @@ export class DemoDesk implements DeskTransport {
   }
 
   addMeterBank(bank: number): void {
-    if (!Number.isInteger(bank) || bank < 0 || bank > 9) return
+    if (!Number.isInteger(bank) || bank < 0 || bank > 15) return
     this.meterBanks.add(bank)
   }
 

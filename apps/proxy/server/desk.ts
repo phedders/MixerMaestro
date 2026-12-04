@@ -215,7 +215,7 @@ export class Desk implements DeskTransport {
 
   addMeterBank(bank: number): void {
     if (this.options.supportsMeters === false) return
-    if (!Number.isInteger(bank) || bank < 0 || bank > 9) return
+    if (!Number.isInteger(bank) || bank < 0 || bank > 15) return
     if (this.meterBanks.has(bank)) return
     this.meterBanks.add(bank)
     this.subscribeMeters()

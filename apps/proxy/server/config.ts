@@ -491,8 +491,8 @@ function parseMeterBanks(value: unknown): number[] {
   if (value === undefined) return [2, 4, 9]
   if (!Array.isArray(value)) throw new Error('meterBanks must be an array')
   const banks = value.map((bank) => {
-    if (typeof bank !== 'number' || !Number.isInteger(bank) || bank < 0 || bank > 9) {
-      throw new Error('meterBanks may only contain integers from 0 to 9')
+    if (typeof bank !== 'number' || !Number.isInteger(bank) || bank < 0 || bank > 15) {
+      throw new Error('meterBanks may only contain integers from 0 to 15')
     }
     return bank
   })

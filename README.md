@@ -361,6 +361,42 @@ WING and SQ currently use manual host/port configuration.
 See [docs/mixers.md](docs/mixers.md) for protocol coverage, limitations and
 hardware-test requirements.
 
+### Third-party X32 controllers
+
+The Proxy speaks ordinary X32 Xremote, so apps connect to the **Proxy machine's
+IP** on UDP `10023` exactly as they would connect to a console:
+
+- **Mixing Station** — `/xremote` events, periodic sync reads and RTA meters.
+- **X32-Mix / X32-Edit** — `/subscribe` and `/formatsubscribe` polling.
+- **Companion, QLab, ShowKontrol and custom OSC scripts**.
+- **X-LIVE card control** — transport and `/-urec` paths (admin role).
+
+No app needs to know the Proxy exists. Two things to check:
+
+1. **Give the app permission.** The default role is `viewer` (read-only) because
+   third-party apps cannot send the Mixer Maestro token login. Add an ACL rule
+   for the controller's subnet or address in the config:
+
+   ```json
+   "acl": [
+     { "cidr": "192.168.1.0/24", "role": "operator", "label": "controllers" }
+   ]
+   ```
+
+   Use `operator` for faders, mutes, pans and sends, or `admin` for names,
+   routing, scenes and X-LIVE transport. You can also pin a connected endpoint
+   temporarily from **Proxy → Clients & access**.
+
+2. **Choose the Proxy during discovery.** A broadcast `/xinfo` can list both the
+   real console and the Proxy. Select the Proxy entry; connecting straight to the
+   console bypasses policy and the parameter store. In Docker, Podman or Incus,
+   broadcast discovery usually stops at the container network — enter the Proxy
+   IP manually or use host/macvlan networking.
+
+Meter banks `0`–`15`, `/meters`, `/batchsubscribe` + `/renew` and
+`/formatsubscribe` are supported. See [docs/proxy.md](docs/proxy.md) for the
+protocol details.
+
 ## Apps
 
 - **Main** — launcher, stats, local users and settings.

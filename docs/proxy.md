@@ -87,6 +87,35 @@ writes, so every screen is usable offline.
    **proxy machine's IP**, UDP `10023`. They speak ordinary Xremote; nothing
    needs to know the proxy exists.
 
+### Third-party X32 clients
+
+The downstream listener is a normal X32 OSC endpoint. Supported client patterns:
+
+| Client family | Subscription | Notes |
+| --- | --- | --- |
+| Mixing Station | `/xremote` + periodic sync reads | RTA via meter banks |
+| X32-Mix / X32-Edit | `/subscribe`, `/formatsubscribe` | Polling replies are fanned out |
+| Meter clients | `/meters/N`, `/batchsubscribe` + `/renew` | Banks `0`–`15` |
+| X-LIVE apps | `/-prefs/card/*`, `/-urec/*` | Needs `admin` |
+
+The client's source address decides its role. Because these apps cannot send
+`/mixer-maestro/login`, give them an ACL rule:
+
+```json
+"acl": [
+  { "cidr": "192.168.1.0/24", "role": "operator", "label": "controllers" }
+]
+```
+
+`viewer` can read every parameter and receive meters but cannot write. Use
+`operator` for the live mixing surface and `admin` for names, routing, scenes and
+X-LIVE transport. A connected endpoint can also be pinned temporarily from
+**Clients & access**.
+
+Broadcast discovery may return both the real console and the proxy; choose the
+proxy entry. The proxy owns the console's Xremote subscription, so do not point
+the app at the console directly if you expect policy, history or I/O usage.
+
 ## Roles and policy
 
 | Role | Read / query | Mix: faders, mutes, pans, sends, DCA assign | Names, colours, routing, preamp, FX, inserts, scenes, actions |
@@ -220,16 +249,19 @@ access.
   re-subscribes meters every 7 s. Do not also run X32-Edit in Xremote mode from
   the same machine if you are close to the console's four-connection limit; the
   proxy does not stop other apps from subscribing directly.
-- **Meters are subscriptions**: `/meters` from a client is intercepted, the bank
-  is added to the proxy's subscription set, and only that client receives the
-  resulting `/meters/N` packets. Bank `0` is accepted if a client asks for it.
+- **Meters are subscriptions**: `/meters` or `/meters/N` from a client is
+  intercepted, the bank is added to the proxy's subscription set, and only that
+  client receives the resulting `/meters/N` packets. Banks `0`–`15` are accepted;
+  a bare `/meters` means bank `0`.
 - **Snapshot replay**: a client that sends `/xremote` is sent the cached
   parameters as bundles, then live changes. New clients catch up immediately
   instead of waiting for the next desk change.
-- **Batch subscription**: `/batchsubscribe`, `/subscribe` and `/unsubscribe`
-  are forwarded to the desk and treated as read-side operations, so every role
-  may use them. They are also marked as an Xremote subscriber so the normal
-  fan-out reaches the client.
+- **Batch and polling subscriptions**: `/batchsubscribe`, `/formatsubscribe`,
+  `/subscribe`, `/renew` and `/unsubscribe` are forwarded to the desk and treated
+  as read-side operations, so every role may use them. Meter paths named in
+  `/batchsubscribe` or `/formatsubscribe` are routed to that client, and
+  `/renew` extends the desk-side batch subscription. Clients are marked as
+  Xremote subscribers so the normal fan-out reaches them.
 - **Timeouts**: reads wait up to 1.2 s. A timeout returns
   `/mixer-maestro/error` to a UDP client or a `503` to the API.
 - **Reconnects**: a dropped desk is retried with exponential backoff

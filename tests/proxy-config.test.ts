@@ -202,3 +202,17 @@ test('a live configuration needs a desk address', (t) => {
   t.after(fixture.cleanup)
   assert.throws(() => loadConfig(fixture.file), /no desk configured/)
 })
+
+test('accepts the full X32 meter bank range', (t) => {
+  const fixture = withConfig(
+    JSON.stringify({ desk: 'demo', meterBanks: [0, 1, 15] }),
+  )
+  t.after(fixture.cleanup)
+  assert.deepEqual(loadConfig(fixture.file).config.meterBanks, [0, 1, 15])
+
+  const invalid = withConfig(
+    JSON.stringify({ desk: 'demo', meterBanks: [0, 16] }),
+  )
+  t.after(invalid.cleanup)
+  assert.throws(() => loadConfig(invalid.file), /0 to 15/)
+})
