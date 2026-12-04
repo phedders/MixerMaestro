@@ -29,13 +29,14 @@ Release artifacts are published from `v*` tags:
 - **Containers:** `ghcr.io/phedders/mixermaestro`
 - **Debian repository:** <https://phedders.github.io/MixerMaestro/apt>
 - **RPM repository:** <https://phedders.github.io/MixerMaestro/rpm>
-- **Portable archives and packages:** <https://github.com/phedders/MixerMaestro/releases>
+- **Portable archives, OpenWrt builds and packages:** <https://github.com/phedders/MixerMaestro/releases>
 
 | Platform | Recommended install |
 | --- | --- |
 | Debian / Ubuntu | APT repository |
 | Fedora / RHEL / openSUSE | RPM repository |
 | Other Linux | Portable `linux-amd64` / `linux-arm64` tar.gz |
+| OpenWrt / GL.iNet / Cudy (aarch64, x86_64) | OpenWrt tar.gz or `.ipk` |
 | macOS | `darwin-arm64` or `darwin-amd64` tar.gz |
 | Windows | `windows-amd64.zip` |
 | Any Docker/Podman host | GHCR container image |
@@ -147,6 +148,29 @@ Copy-Item mixer-maestro.example.json mixer-maestro.config.json
 Allow the firewall prompt for **TCP 8091** (web UI) and **UDP 10023** (X32 OSC) if
 you want other machines to reach it. The zip is the current Windows artifact; a
 signed MSI is planned.
+
+### OpenWrt / GL.iNet / Cudy
+
+OpenWrt builds are available for **aarch64** and **x86_64** devices. Bun does
+not produce armv7 or MIPS binaries, so older GL-B1300/AR750 and MIPS Cudy
+routers are not supported.
+
+The release provides `openwrt-aarch64`/`openwrt-x86_64` tarballs and `.ipk`
+packages. Install `libstdc++` first, extract the tarball at `/`, then enable the
+procd service:
+
+```sh
+opkg update && opkg install libstdc++   # OpenWrt 23.05/opkg
+# or: apk add libstdc++                 # OpenWrt 24.10/apk
+
+tar -xzf mixer-maestro-*-openwrt-aarch64.tar.gz -C /
+/etc/init.d/mixer-maestro enable
+/etc/init.d/mixer-maestro start
+```
+
+The binary is about 100 MB, so use a device with enough flash or extroot/USB
+storage. See [docs/openwrt.md](docs/openwrt.md) for supported devices, firewall
+rules and package details.
 
 ### Containers
 
@@ -573,6 +597,7 @@ a Linux host need the service user in the `audio` group and access to `/dev/snd`
 - [Packaging, GHCR, APT/RPM repositories](docs/packaging.md)
 - [Proxy API, policy and desk control](docs/proxy.md)
 - [WLED output](docs/wled.md)
+- [OpenWrt, GL.iNet and Cudy](docs/openwrt.md)
 - [Control surfaces](docs/surfaces.md)
 - [Mixer families: X32, X-Air, WING, SQ](docs/mixers.md)
 - [Product architecture](docs/mixer-maestro.md)

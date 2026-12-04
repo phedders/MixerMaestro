@@ -30,8 +30,8 @@ config and the optional surface/data files. Verified locally with Bun 1.4.5:
 - all UIs, both WebSockets, the Flows API and the Proxy API work from the
   compiled binary,
 - embedded `/assets/...` files are served without `dist/`,
-- all 98 tests pass under `bun test`,
-- Linux x64/arm64, Windows x64 and macOS x64/arm64 targets compile,
+- all 164 tests pass under `bun test`,
+- Linux glibc/musl x64/arm64, Windows x64 and macOS x64/arm64 targets compile,
 - the combined image builds with Docker and Podman and serves all apps,
 - the combined `.deb` and `.rpm` install and run all apps,
 - portable tar.gz/zip archives build for Linux, Windows and macOS.
@@ -49,6 +49,8 @@ Cross-target compile (combined):
 ```bash
 BUN_TARGET=bun-linux-x64    bun run build:all
 BUN_TARGET=bun-linux-arm64  bun run build:all
+BUN_TARGET=bun-linux-x64-musl   bun run build:all
+BUN_TARGET=bun-linux-arm64-musl bun run build:all
 BUN_TARGET=bun-darwin-x64   bun run build:all
 BUN_TARGET=bun-darwin-arm64 bun run build:all
 BUN_TARGET=bun-windows-x64  bun run build:all
@@ -93,9 +95,24 @@ transport; local USB is better on a host install or a system container with
 explicit device passthrough. Incus system containers need a `unix-char`/USB
 device entry and bridged networking for mDNS.
 
-Build multi-arch images with Buildx (`linux/amd64`, `linux/arm64`). The binary
-is glibc-linked; do not switch the runtime to Alpine/musl unless a musl target
-is added to the build matrix.
+Build multi-arch images with Buildx (`linux/amd64`, `linux/arm64`). The
+container runtime is glibc-based. Separate musl builds are available for
+OpenWrt; see [openwrt.md](openwrt.md).
+
+## OpenWrt packages
+
+`bun run package:openwrt` consumes the musl binaries built with
+`bun-linux-x64-musl` / `bun-linux-arm64-musl` and writes:
+
+- `mixer-maestro-<version>-openwrt-aarch64.tar.gz`
+- `mixer-maestro-<version>-openwrt-x86_64.tar.gz`
+- `mixer-maestro_<version>_aarch64_cortex-a53.ipk`
+- `mixer-maestro_<version>_aarch64_generic.ipk`
+- `mixer-maestro_<version>_x86_64.ipk`
+
+The tarballs contain `usr/bin/mixer-maestro`, a procd init script and the
+packaged config. The `.ipk` packages declare `Depends: libstdc++`. OpenWrt
+24.10+ uses `apk`; use the tarball there. See [openwrt.md](openwrt.md).
 
 ## Debian and RHEL packages
 
@@ -103,9 +120,9 @@ is added to the build matrix.
 unit, sysusers/tmpfiles entries and docs:
 
 ```bash
-VERSION=0.5.1 ARCH=amd64 \
+VERSION=0.6.0 ARCH=amd64 \
   nfpm package -f packaging/nfpm.yaml -p deb -t dist-pkg
-VERSION=0.5.1 ARCH=amd64 \
+VERSION=0.6.0 ARCH=amd64 \
   nfpm package -f packaging/nfpm.yaml -p rpm -t dist-pkg
 ```
 
@@ -160,7 +177,7 @@ There is no ALSA on Windows/macOS. The transport plan is:
 
 1. test (`bun run check`, `bun test`),
 2. build native/cross-target binaries and portable archives,
-3. build amd64/arm64 `.deb` and `.rpm` packages,
+3. build amd64/arm64 `.deb` and `.rpm` packages, plus OpenWrt musl archives and `.ipk` packages,
 4. push multi-arch images to GHCR,
 5. attach packages and `SHA256SUMS` to the GitHub release,
 6. regenerate the APT and RPM repositories on the `gh-pages` branch.
@@ -168,8 +185,8 @@ There is no ALSA on Windows/macOS. The transport plan is:
 Tag format is `v<semver>`:
 
 ```bash
-git tag v0.5.1
-git push origin v0.5.1
+git tag v0.6.0
+git push origin v0.6.0
 ```
 
 Published URLs:

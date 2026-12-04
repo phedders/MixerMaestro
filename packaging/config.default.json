@@ -7,7 +7,7 @@
   "defaultRole": "viewer",
   "users": [],
   "sessionTtlHours": 12,
-  "clientTtlSeconds": 600,
+  "clientTtlSeconds": 60,
   "maxUdpClients": 64,
   "meterBanks": [2, 4, 9],
   "logLevel": "info"

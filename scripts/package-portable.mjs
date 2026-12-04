@@ -8,7 +8,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-const version = process.env.VERSION ?? '0.5.1'
+const version = process.env.VERSION ?? '0.6.0'
 const outDir = process.env.PACKAGE_DIR ?? 'dist-pkg'
 mkdirSync(outDir, { recursive: true })
 
@@ -58,6 +58,8 @@ const docs = [
   'docs/packaging.md',
   'docs/mixer-maestro.md',
   'docs/mixers.md',
+  'docs/wled.md',
+  'docs/openwrt.md',
 ]
 
 for (const target of targets) {

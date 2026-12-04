@@ -50,11 +50,13 @@ jobs:
       - name: Build native and cross-target binaries
         run: |
           bun run build:all
-          for target in bun-linux-arm64 bun-windows-x64 bun-darwin-arm64 bun-darwin-x64; do
+          for target in bun-linux-arm64 bun-linux-x64-musl bun-linux-arm64-musl bun-windows-x64 bun-darwin-arm64 bun-darwin-x64; do
             BUN_TARGET="$target" bun run build:all
           done
       - name: Build portable archives
         run: bun run package:portable
+      - name: Build OpenWrt archives and packages
+        run: bun run package:openwrt
       - name: Install nfpm
         env:
           NFPM_VERSION: v2.49.0
@@ -84,7 +86,9 @@ jobs:
       - name: Checksums
         run: |
           cd dist-pkg
-          sha256sum -- ./*.deb ./*.rpm ./*.tar.gz ./*.zip > SHA256SUMS
+          find . -maxdepth 1 -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.tar.gz' -o -name '*.zip' -o -name '*.ipk' \) -printf '%f\n' \
+            | sort \
+            | while IFS= read -r file; do sha256sum -- "$file"; done > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: packages

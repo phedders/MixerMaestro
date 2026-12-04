@@ -1,7 +1,7 @@
 {
   "name": "mixer-maestro",
   "private": true,
-  "version": "0.5.1",
+  "version": "0.6.0",
   "type": "module",
   "scripts": {
     "dev": "NODE_ENV=development bun --hot server/all.ts",
@@ -16,6 +16,7 @@
     "build:proxy": "bun run build && bun scripts/build-binary.mjs",
     "build:web": "vite build",
     "package:portable": "bun scripts/package-portable.mjs",
+    "package:openwrt": "bun scripts/package-openwrt.mjs",
     "embed:proxy": "bun scripts/embed-assets.mjs",
     "start": "bun server/all.ts",
     "start:flows": "bun apps/flows/server.ts",
