@@ -23,7 +23,7 @@ map, and compiles `server/all.ts`. Flows is bundled by Bun from `index.html`;
 the Mixer page comes from `apps/proxy/server/embedded-assets.generated.ts`.
 
 The combined binary is about 107 MB. OpenWrt targets use Bun's musl builds
-(`bun-linux-x64-musl`, `bun-linux-arm64-musl`) and need `libstdc++` on the
+(`bun-linux-x64-musl`, `bun-linux-arm64-musl`) and need `libstdcpp6` on the
 router; see [openwrt.md](openwrt.md).
 
 ## Run

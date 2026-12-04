@@ -3,7 +3,8 @@
  * Package the musl builds for OpenWrt devices.
  *
  * Produces portable tarballs that extract at /, plus opkg .ipk packages for
- * common aarch64 and x86_64 OpenWrt package architectures.
+ * OpenWrt 23.05/24.10 and apk .apk packages for OpenWrt 25.12+ on common
+ * aarch64 and x86_64 package architectures. APK generation needs Docker.
  *
  * Run after:
  *   BUN_TARGET=bun-linux-x64-musl bun run build:all
@@ -22,9 +23,18 @@ import {
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-const version = process.env.VERSION ?? '0.7.2'
+const version = process.env.VERSION ?? '0.7.3'
 const outDir = process.env.PACKAGE_DIR ?? 'dist-pkg'
 mkdirSync(outDir, { recursive: true })
+
+const hasDocker =
+  spawnSync('docker', ['--version'], { stdio: 'ignore' }).status === 0
+if (!hasDocker && process.env.REQUIRE_APK === '1') {
+  throw new Error('Docker is required to build OpenWrt .apk packages')
+}
+if (!hasDocker) {
+  console.warn('skip OpenWrt .apk packages: Docker is not available')
+}
 
 const targets = [
   {
@@ -118,7 +128,8 @@ function buildIpk(target, packageArch) {
     [
       'Package: mixer-maestro',
       `Version: ${version}`,
-      'Depends: libstdc++',
+      'Depends: libstdcpp',
+      'License: AGPL-3.0-or-later',
       'Section: utils',
       'Priority: optional',
       'Maintainer: mixer-maestro contributors',
@@ -168,8 +179,111 @@ function buildIpk(target, packageArch) {
     outDir,
     `mixer-maestro_${version}_${packageArch}.ipk`,
   )
-  run('ar', ['rc', path.resolve(ipk), debianBinary, controlTar, dataTar])
+  // OpenWrt's opkg expects a gzipped tar (not an ar archive) containing
+  // debian-binary, data.tar.gz and control.tar.gz at the top level.
+  run('tar', [
+    '--owner=0',
+    '--group=0',
+    '-czf',
+    path.resolve(ipk),
+    '-C',
+    staging,
+    './debian-binary',
+    './data.tar.gz',
+    './control.tar.gz',
+  ])
   console.log(ipk)
+  rmSync(staging, { recursive: true, force: true })
+}
+
+function buildApk(target, packageArch) {
+  if (!existsSync(target.binary)) return
+  const staging = mkdtempSync(path.join(tmpdir(), 'mm-apk-'))
+  const root = path.join(staging, 'root')
+  const scripts = path.join(staging, 'scripts')
+  mkdirSync(path.join(root, 'usr/bin'), { recursive: true })
+  mkdirSync(path.join(root, 'etc/init.d'), { recursive: true })
+  mkdirSync(path.join(root, 'etc/mixer-maestro'), { recursive: true })
+  mkdirSync(path.join(root, 'lib/apk/packages'), { recursive: true })
+  mkdirSync(scripts, { recursive: true })
+  cpSync(target.binary, path.join(root, 'usr/bin/mixer-maestro'))
+  stage(root)
+  writeFileSync(
+    path.join(root, 'lib/apk/packages/mixer-maestro.conffiles'),
+    '/etc/mixer-maestro/config.json\n',
+  )
+  spawnSync('chmod', ['755', path.join(root, 'usr/bin/mixer-maestro')])
+  spawnSync('chmod', ['755', path.join(root, 'etc/init.d/mixer-maestro')])
+  spawnSync('chmod', ['600', path.join(root, 'etc/mixer-maestro/config.json')])
+  spawnSync('chmod', ['644', path.join(root, 'etc/mixer-maestro/config.example.json')])
+
+  const postInstall = path.join(scripts, 'post-install')
+  const preDeinstall = path.join(scripts, 'pre-deinstall')
+  writeFileSync(
+    postInstall,
+    [
+      '#!/bin/sh',
+      '[ -n "$IPKG_INSTROOT" ] && exit 0',
+      'mkdir -p /var/lib/mixer-maestro',
+      '/etc/init.d/mixer-maestro enable',
+      '/etc/init.d/mixer-maestro restart',
+      'exit 0',
+      '',
+    ].join('\n'),
+  )
+  writeFileSync(
+    preDeinstall,
+    [
+      '#!/bin/sh',
+      '[ -n "$IPKG_INSTROOT" ] && exit 0',
+      '/etc/init.d/mixer-maestro stop',
+      '/etc/init.d/mixer-maestro disable',
+      'exit 0',
+      '',
+    ].join('\n'),
+  )
+  spawnSync('chmod', ['755', postInstall])
+  spawnSync('chmod', ['755', preDeinstall])
+
+  const filename = `mixer-maestro_${version}_${packageArch}.apk`
+  const output = path.resolve(outDir)
+  const info = [
+    ['name', 'mixer-maestro'],
+    ['version', version],
+    ['description', 'X32/M32 signal flow, proxy and control surface'],
+    ['arch', packageArch],
+    ['license', 'AGPL-3.0-or-later'],
+    ['origin', 'mixer-maestro'],
+    ['maintainer', 'mixer-maestro contributors'],
+    ['url', 'https://github.com/phedders/MixerMaestro'],
+    ['depends', 'libstdcpp'],
+  ]
+  const args = ['mkpkg', '-F', '/work', '-o', `/out/${filename}`]
+  for (const [key, value] of info) args.push('-I', `${key}:${value}`)
+  args.push(
+    '-s',
+    'post-install:/scripts/post-install',
+    '-s',
+    'pre-deinstall:/scripts/pre-deinstall',
+  )
+  const quoted = args.map((value) => `'${value.replaceAll("'", `'\\''`)}'`).join(' ')
+  const uid = process.getuid?.() ?? 0
+  const gid = process.getgid?.() ?? 0
+  run('docker', [
+    'run',
+    '--rm',
+    '-v',
+    `${root}:/src:ro`,
+    '-v',
+    `${output}:/out`,
+    '-v',
+    `${scripts}:/scripts:ro`,
+    'alpine:3.23',
+    'sh',
+    '-c',
+    `cp -a /src /work && chown -R 0:0 /work && apk ${quoted} && chown ${uid}:${gid} /out/${filename}`,
+  ])
+  console.log(path.join(outDir, filename))
   rmSync(staging, { recursive: true, force: true })
 }
 
@@ -177,5 +291,6 @@ for (const target of targets) {
   buildTarball(target)
   for (const packageArch of target.packageArchs) {
     buildIpk(target, packageArch)
+    if (hasDocker) buildApk(target, packageArch)
   }
 }

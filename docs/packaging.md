@@ -109,10 +109,16 @@ OpenWrt; see [openwrt.md](openwrt.md).
 - `mixer-maestro_<version>_aarch64_cortex-a53.ipk`
 - `mixer-maestro_<version>_aarch64_generic.ipk`
 - `mixer-maestro_<version>_x86_64.ipk`
+- `mixer-maestro_<version>_aarch64_cortex-a53.apk`
+- `mixer-maestro_<version>_aarch64_generic.apk`
+- `mixer-maestro_<version>_x86_64.apk`
 
 The tarballs contain `usr/bin/mixer-maestro`, a procd init script and the
-packaged config. The `.ipk` packages declare `Depends: libstdc++`. OpenWrt
-24.10+ uses `apk`; use the tarball there. See [openwrt.md](openwrt.md).
+packaged config. The `.ipk` (opkg) and `.apk` (apk) packages declare
+`Depends: libstdcpp`, which `libstdcpp6` provides. The `.ipk` files are gzipped
+tar archives, as OpenWrt opkg expects; the `.apk` files use the apk v3 format
+and are generated with `apk mkpkg` in an Alpine container, so Docker is needed
+for `package:openwrt`. See [openwrt.md](openwrt.md).
 
 ## Debian and RHEL packages
 
@@ -120,9 +126,9 @@ packaged config. The `.ipk` packages declare `Depends: libstdc++`. OpenWrt
 unit, sysusers/tmpfiles entries and docs:
 
 ```bash
-VERSION=0.7.2 ARCH=amd64 \
+VERSION=0.7.3 ARCH=amd64 \
   nfpm package -f packaging/nfpm.yaml -p deb -t dist-pkg
-VERSION=0.7.2 ARCH=amd64 \
+VERSION=0.7.3 ARCH=amd64 \
   nfpm package -f packaging/nfpm.yaml -p rpm -t dist-pkg
 ```
 
@@ -177,7 +183,7 @@ There is no ALSA on Windows/macOS. The transport plan is:
 
 1. test (`bun run check`, `bun test`),
 2. build native/cross-target binaries and portable archives,
-3. build amd64/arm64 `.deb` and `.rpm` packages, plus OpenWrt musl archives and `.ipk` packages,
+3. build amd64/arm64 `.deb` and `.rpm` packages, plus OpenWrt musl archives, `.ipk` and `.apk` packages,
 4. push multi-arch images to GHCR,
 5. attach packages and `SHA256SUMS` to the GitHub release,
 6. regenerate the APT and RPM repositories on the `gh-pages` branch.
@@ -185,8 +191,8 @@ There is no ALSA on Windows/macOS. The transport plan is:
 Tag format is `v<semver>`:
 
 ```bash
-git tag v0.7.2
-git push origin v0.7.2
+git tag v0.7.3
+git push origin v0.7.3
 ```
 
 Published URLs:

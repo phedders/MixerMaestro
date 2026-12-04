@@ -59,7 +59,7 @@ Release artifacts are published from `v*` tags:
 | Debian / Ubuntu | APT repository |
 | Fedora / RHEL / openSUSE | RPM repository |
 | Other Linux | Portable `linux-amd64` / `linux-arm64` tar.gz |
-| OpenWrt / GL.iNet / Cudy (aarch64, x86_64) | OpenWrt tar.gz or `.ipk` |
+| OpenWrt / GL.iNet / Cudy (aarch64, x86_64) | OpenWrt tar.gz, `.ipk` (opkg) or `.apk` (apk) |
 | macOS | `darwin-arm64` or `darwin-amd64` tar.gz |
 | Windows | `windows-amd64.zip` |
 | Any Docker/Podman host | GHCR container image |
@@ -178,13 +178,13 @@ OpenWrt builds are available for **aarch64** and **x86_64** devices. Bun does
 not produce armv7 or MIPS binaries, so older GL-B1300/AR750 and MIPS Cudy
 routers are not supported.
 
-The release provides `openwrt-aarch64`/`openwrt-x86_64` tarballs and `.ipk`
-packages. Install `libstdc++` first, extract the tarball at `/`, then enable the
-procd service:
+The release provides `openwrt-aarch64`/`openwrt-x86_64` tarballs plus
+`.ipk` (opkg) and `.apk` (apk) packages. Install `libstdcpp6` first, extract the
+tarball at `/`, then enable the procd service:
 
 ```sh
-opkg update && opkg install libstdc++   # OpenWrt 23.05/opkg
-# or: apk add libstdc++                 # OpenWrt 24.10/apk
+opkg update && opkg install libstdcpp6   # OpenWrt 23.05/24.10, opkg
+# or: apk add libstdcpp6                 # OpenWrt 25.12+, apk
 
 tar -xzf mixer-maestro-*-openwrt-aarch64.tar.gz -C /
 /etc/init.d/mixer-maestro enable

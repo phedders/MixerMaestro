@@ -1,7 +1,7 @@
 # OpenWrt (GL.iNet, Cudy and similar)
 
 Mixer Maestro can run directly on 64-bit OpenWrt routers, including many
-GL.iNet and Cudy devices. It needs a **musl** build and the **libstdc++**
+GL.iNet and Cudy devices. It needs a **musl** build and the **libstdcpp6**
 runtime package.
 
 ## Supported architectures
@@ -25,8 +25,8 @@ GL-AR750/AR750S (MIPS), and MIPS-based Cudy routers, cannot run the Bun binary.
 
 ## Requirements
 
-- OpenWrt 23.05+ (opkg) or 24.10+ (apk)
-- `libstdc++` installed
+- OpenWrt 23.05/24.10 (opkg) or 25.12+ (apk)
+- `libstdcpp6` installed (it provides `libstdcpp`)
 - Roughly **100 MB free storage** for the binary
 - 256 MB RAM recommended; 512 MB+ for comfortable use
 - `aarch64` or `x86_64` CPU
@@ -45,13 +45,13 @@ The release provides:
 Install the runtime first:
 
 ```sh
-# OpenWrt 23.05 / opkg
+# OpenWrt 23.05/24.10 / opkg
 opkg update
-opkg install libstdc++
+opkg install libstdcpp6
 
-# OpenWrt 24.10 / apk
+# OpenWrt 25.12+ / apk
 apk update
-apk add libstdc++
+apk add libstdcpp6
 ```
 
 Then extract and start:
@@ -70,15 +70,27 @@ The release also includes `.ipk` packages for common OpenWrt package
 architectures:
 
 ```sh
-opkg install mixer-maestro_<version>_aarch64_cortex-a53.ipk
+opkg install ./mixer-maestro_<version>_aarch64_cortex-a53.ipk
 ```
 
 Use `aarch64_generic` instead if that is your device's package architecture.
-The package depends on `libstdc++`, enables the procd service and preserves
-`/etc/mixer-maestro/config.json` as a configuration file.
+The package depends on `libstdcpp`, enables the procd service and preserves
+`/etc/mixer-maestro/config.json` as a configuration file. OpenWrt `.ipk`
+packages are gzipped tar archives, not Debian-style `ar` archives.
 
-OpenWrt 24.10 uses `apk` rather than `opkg`; use the tarball there unless your
-image provides opkg compatibility.
+## Install from the apk package
+
+OpenWrt 25.12 and later use `apk`. The release includes `.apk` packages for the
+same package architectures:
+
+```sh
+apk add --allow-untrusted ./mixer-maestro_<version>_aarch64_cortex-a53.apk
+```
+
+The packages are not signed with an OpenWrt repository key, so
+`--allow-untrusted` is required. Use `aarch64_generic` if that is your device's
+package architecture. The apk package also depends on `libstdcpp`, enables the
+procd service and preserves `/etc/mixer-maestro/config.json`.
 
 ## Configuration
 
