@@ -42,22 +42,22 @@ Release artifacts are published from `v*` tags:
 
 ### Debian / Ubuntu
 
-Signed repository:
+The current repository is unsigned. Install it as trusted:
+
+```bash
+echo "deb [trusted=yes] https://phedders.github.io/MixerMaestro/apt stable main" \
+  | sudo tee /etc/apt/sources.list.d/mixer-maestro.list
+sudo apt update
+sudo apt install mixer-maestro
+```
+
+When the repository has a signing key configured, switch to the signed form:
 
 ```bash
 sudo install -d -m 0755 /etc/apt/keyrings
 curl -fsSL https://phedders.github.io/MixerMaestro/apt/mixer-maestro.gpg \
   | sudo gpg --dearmor -o /etc/apt/keyrings/mixer-maestro.gpg
 echo "deb [signed-by=/etc/apt/keyrings/mixer-maestro.gpg] https://phedders.github.io/MixerMaestro/apt stable main" \
-  | sudo tee /etc/apt/sources.list.d/mixer-maestro.list
-sudo apt update
-sudo apt install mixer-maestro
-```
-
-If the repository is not signed yet, use the trusted form:
-
-```bash
-echo "deb [trusted=yes] https://phedders.github.io/MixerMaestro/apt stable main" \
   | sudo tee /etc/apt/sources.list.d/mixer-maestro.list
 sudo apt update
 sudo apt install mixer-maestro
@@ -75,20 +75,26 @@ The package installs:
 
 ### Fedora / RHEL / openSUSE
 
+The current repository is unsigned. Set `gpgcheck=0`:
+
 ```bash
 sudo tee /etc/yum.repos.d/mixer-maestro.repo >/dev/null <<'REPO'
 [mixer-maestro]
 name=Mixer Maestro
 baseurl=https://phedders.github.io/MixerMaestro/rpm/
 enabled=1
-gpgcheck=1
-gpgkey=https://phedders.github.io/MixerMaestro/rpm/RPM-GPG-KEY-mixer-maestro
+gpgcheck=0
 REPO
 sudo dnf install mixer-maestro
 ```
 
-openSUSE can use the same repository with `zypper`/`rpm-md`. If the repository is
-not signed yet, set `gpgcheck=0` and omit `gpgkey`.
+When signing is configured, set `gpgcheck=1` and add:
+
+```ini
+gpgkey=https://phedders.github.io/MixerMaestro/rpm/RPM-GPG-KEY-mixer-maestro
+```
+
+openSUSE can use the same repository with `zypper`/`rpm-md`.
 
 ### Linux portable
 
@@ -148,6 +154,13 @@ The published image is Linux/multi-arch (`linux/amd64` and `linux/arm64`):
 
 ```bash
 docker pull ghcr.io/phedders/mixermaestro:latest
+```
+
+GHCR packages are private by default. If the pull returns `401 Unauthorized`,
+either make the package public in its GitHub package settings, or authenticate:
+
+```bash
+echo "$GHCR_TOKEN" | docker login ghcr.io -u YOUR_GITHUB_USER --password-stdin
 ```
 
 #### Linux with host networking
