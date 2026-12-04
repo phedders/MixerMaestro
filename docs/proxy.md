@@ -184,7 +184,8 @@ common fields.
 | --- | --- | --- |
 | `webHost` / `webPort` | `0.0.0.0` / `8091` | Web/API listener |
 | `oscHost` / `oscPort` | `0.0.0.0` / `10023` | Listener for downstream OSC clients |
-| `desk` | — | Initial `host:port`, or `"demo"` |
+| `mixer` | `x32` | Console family: `x32`, `wing` or `sq` (experimental) |
+| `desk` | — | Initial `host:port`, or `"demo"`; port defaults per mixer family |
 | `deskHistory` | `[]` | Runtime-managed remembered desks and auto-connect flags |
 | `demo` | `false` | Same as `"desk": "demo"` |
 | `defaultRole` | `viewer` | Role for endpoints with no ACL match |

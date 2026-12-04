@@ -6,7 +6,7 @@ import {
   type OscMessage,
 } from '../../../packages/core/osc.ts'
 import type { DeskIdentity } from '../../../packages/core/xremote.ts'
-import { parseIdentity } from '../../../packages/core/x32/identity.ts'
+import { parseIdentity, type ConsoleIdentity } from '../../../packages/core/x32/identity.ts'
 import { decodeMeterBlob } from '../../../packages/core/x32/meters.ts'
 
 export interface DeskOptions {
@@ -15,6 +15,16 @@ export interface DeskOptions {
   xremoteIntervalMs: number
   meterIntervalMs: number
   meterBanks: number[]
+  /** Identity query path; defaults to the X32 `/xinfo`. */
+  identityPath?: string
+  /** Console-specific identity parser. */
+  parseIdentity?: (args: OscArgument[]) => ConsoleIdentity
+  /** Subscription/keepalive path for this console's OSC dialect. */
+  subscriptionPath?: (localPort: number) => string
+  /** Health-check path; defaults to `/xinfo`. */
+  healthPath?: string
+  /** Disable X32-style `/meters` handling for consoles without it. */
+  supportsMeters?: boolean
 }
 
 export interface DeskCallbacks {
@@ -66,6 +76,7 @@ export class Desk implements DeskTransport {
   private meterTimer: NodeJS.Timeout | null = null
   private healthTimer: NodeJS.Timeout | null = null
   private healthFailures = 0
+  private localPort = 0
   private closed = false
   private failed = false
   private started = false
@@ -99,6 +110,7 @@ export class Desk implements DeskTransport {
       socket.once('error', onError)
       socket.bind(0, () => {
         socket.off('error', onError)
+        this.localPort = (socket.address() as { port: number }).port
         resolve()
       })
     })
@@ -108,9 +120,14 @@ export class Desk implements DeskTransport {
 
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
-        const message = await this.query('/xinfo', { timeoutMs: 1200 })
+        const message = await this.query(this.options.identityPath ?? '/xinfo', {
+          timeoutMs: 1200,
+        })
+        const parsed = this.options.parseIdentity
+          ? this.options.parseIdentity(message.args)
+          : parseIdentity(message.args)
         identity = {
-          ...parseIdentity(message.args),
+          ...parsed,
           host: this.host,
           port: this.port,
         }
@@ -197,6 +214,7 @@ export class Desk implements DeskTransport {
   }
 
   addMeterBank(bank: number): void {
+    if (this.options.supportsMeters === false) return
     if (!Number.isInteger(bank) || bank < 0 || bank > 9) return
     if (this.meterBanks.has(bank)) return
     this.meterBanks.add(bank)
@@ -273,23 +291,26 @@ export class Desk implements DeskTransport {
   }
 
   private startTimers(): void {
-    this.send('/xremote', [])
+    const subscription = this.options.subscriptionPath?.(this.localPort) ?? '/xremote'
+    this.send(subscription, [])
     this.keepaliveTimer = setInterval(() => {
       try {
-        this.send('/xremote', [])
+        this.send(subscription, [])
       } catch {
         // stop() has run or the socket is closing.
       }
     }, this.options.xremoteIntervalMs)
 
-    this.subscribeMeters()
-    this.meterTimer = setInterval(
-      () => this.subscribeMeters(),
-      this.options.meterIntervalMs,
-    )
+    if (this.options.supportsMeters !== false) {
+      this.subscribeMeters()
+      this.meterTimer = setInterval(
+        () => this.subscribeMeters(),
+        this.options.meterIntervalMs,
+      )
+    }
 
     this.healthTimer = setInterval(() => {
-      void this.query('/xinfo', { timeoutMs: 1200 }).then(
+      void this.query(this.options.healthPath ?? '/xinfo', { timeoutMs: 1200 }).then(
         () => {
           this.healthFailures = 0
         },

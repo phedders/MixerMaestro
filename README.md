@@ -59,6 +59,8 @@ bun run dev:web    # Vite pages on http://localhost:5173
   Mixer popovers and a full-window **Maximise** canvas mode.
 - **Proxy** — see [docs/proxy.md](docs/proxy.md).
 - **Surfaces** — see [docs/surfaces.md](docs/surfaces.md).
+- **Mixer families** — X32, WING and SQ adapters and hardware-test notes are in
+  [docs/mixers.md](docs/mixers.md).
 - **Mixer** — the web control surface at `/mixer`.
 - **Main** — the launcher, configuration and user management at `/`.
 
@@ -121,6 +123,7 @@ Environment variables:
 | --- | --- | --- |
 | `X32_HOST` | demo | Console IP or hostname |
 | `X32_PORT` | `10023` | OSC port |
+| `MIXER_MAESTRO_MIXER` | `x32` | `x32`, `wing` or `sq` |
 | `FLOWS_PORT` | `8090` | Internal Flows port (loopback only) |
 
 The bridge keeps the session alive with `/xremote` every 1.5 s, so a real
@@ -415,7 +418,7 @@ decides what to show.
 | `bun run build:all` | Type-check, build UIs and compile the combined binary |
 | `bun run build` | Type-check and build the web pages |
 | `bun run start:binary` | Run `dist-bin/mixer-maestro` |
-| `bun test` | 124 tests across Flows, Proxy, Surfaces and shared core |
+| `bun test` | 134 tests across Flows, Proxy, Surfaces and shared core |
 | `bun run lint` | Oxlint |
 | `bun run dev:web` / `dev:flows` / `dev:proxy` | Run one side only |
 

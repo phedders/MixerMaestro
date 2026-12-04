@@ -82,6 +82,7 @@ interface UserEntry {
 }
 
 interface Settings {
+  mixer: string
   desk: { mode: string; host: string; port: number }
   web: { host: string; port: number }
   osc: { host: string; port: number }

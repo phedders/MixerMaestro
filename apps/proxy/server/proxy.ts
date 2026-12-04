@@ -32,14 +32,19 @@ import {
   type XRemoteConfig,
 } from './config.ts'
 import { Desk, type DeskTransport } from './desk.ts'
+import {
+  createMixerAdapter,
+  type MixerAdapter,
+} from './mixer-adapter.ts'
 import { DemoDesk } from './demo.ts'
+import { SqDesk } from './sq-desk.ts'
 import {
   accessFor,
   checkAccess,
   explainDenied,
   isLocalAddress,
 } from './policy.ts'
-import { ParamStore, xremotePlan } from './state.ts'
+import { ParamStore } from './state.ts'
 
 const VERSION = process.env.npm_package_version ?? '0.1.0'
 const CLIENT_RATE = 400
@@ -114,6 +119,7 @@ export class XRemoteProxy {
   private readonly config: XRemoteConfig
   private readonly auth: Auth
   private readonly events: ProxyEvents
+  private readonly adapter: MixerAdapter
   private readonly clients = new Map<string, UdpClient>()
   private readonly overrides = new Map<string, Role>()
   private readonly aclMatchers: AclMatcher[]
@@ -150,6 +156,7 @@ export class XRemoteProxy {
     this.auth = auth
     this.events = events
     this.options = options
+    this.adapter = createMixerAdapter(config.mixer)
     this.deskHistory = (config.deskHistory ?? []).map((entry) => ({ ...entry }))
 
     this.aclMatchers = config.acl.map((rule) => {
@@ -464,15 +471,29 @@ export class XRemoteProxy {
       if (accessFor(address, oscArgs) !== 'read') {
         throw new BadRequestError(`${address} is not a read-only parameter`)
       }
-      const message = await this.queryDesk(address, { timeoutMs })
-      return toParamEntry(message)
+      const native = this.adapter.toNative(address, oscArgs)
+      if (!native) {
+        throw new BadRequestError(
+          `${address} is not supported by the ${this.adapter.profile.name} adapter`,
+        )
+      }
+      const message = await this.queryDesk(native.address, { timeoutMs })
+      const canonical = this.adapter.toCanonical(message)
+      return canonical ? toParamEntry(canonical) : null
     }
 
     const { allowed, access } = checkAccess(role, address, oscArgs)
     if (!allowed) throw new PolicyError(explainDenied(role, access))
 
+    const native = this.adapter.toNative(address, oscArgs)
+    if (!native) {
+      throw new BadRequestError(
+        `${address} is not supported by the ${this.adapter.profile.name} adapter`,
+      )
+    }
+
     const desk = this.requireDesk()
-    desk.send(address, oscArgs, types)
+    desk.send(native.address, native.args, native.types ?? types)
     return null
   }
 
@@ -552,7 +573,8 @@ export class XRemoteProxy {
     const callbacks = {
       onParam: (message: OscMessage) => {
         if (generation !== this.generation) return
-        this.handleParam(message)
+        const canonical = this.adapter.toCanonical(message)
+        if (canonical) this.handleParam(canonical)
       },
       onMeter: (bank: number, values: number[], raw: Uint8Array) => {
         if (generation !== this.generation) return
@@ -570,6 +592,14 @@ export class XRemoteProxy {
     let desk: DeskTransport
     if (this.config.deskMode === 'demo') {
       desk = new DemoDesk(callbacks, this.config.meterBanks)
+    } else if (this.config.mixer === 'sq') {
+      desk = new SqDesk(
+        {
+          host: this.config.deskHost,
+          port: this.config.deskPort,
+        },
+        callbacks,
+      )
     } else {
       desk = new Desk(
         {
@@ -578,6 +608,12 @@ export class XRemoteProxy {
           xremoteIntervalMs: this.config.xremoteIntervalMs,
           meterIntervalMs: this.config.meterIntervalMs,
           meterBanks: this.config.meterBanks,
+          identityPath: this.adapter.profile.identityPath ?? '/xinfo',
+          parseIdentity: (args) => this.adapter.parseIdentity(args),
+          subscriptionPath: (localPort) =>
+            this.adapter.subscription(localPort).address,
+          healthPath: this.adapter.health().address,
+          supportsMeters: this.adapter.profile.capabilities.meters,
         },
         callbacks,
       )
@@ -1091,7 +1127,7 @@ export class XRemoteProxy {
     const generation = this.generation
 
     this.refreshRunning = true
-    const addresses = xremotePlan()
+    const addresses = this.adapter.refreshPlan()
     this.refreshProgress = {
       running: true,
       done: 0,
@@ -1117,7 +1153,8 @@ export class XRemoteProxy {
           // The live transport already feeds replies through onParam; the demo
           // transport answers queries directly, so apply both here. The store
           // de-duplicates the live case.
-          this.handleParam(message)
+          const canonical = this.adapter.toCanonical(message)
+          if (canonical) this.handleParam(canonical)
         } catch {
           // Missing parameters are normal; the store simply keeps no value.
         }

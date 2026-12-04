@@ -238,6 +238,7 @@ function authSummary(): {
 
 function settingsSummary(config: XRemoteConfig, userCount: number): unknown {
   return {
+    mixer: config.mixer ?? 'x32',
     desk: {
       mode: config.deskMode,
       host: config.deskHost,

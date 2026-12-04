@@ -9,6 +9,12 @@ import {
   type DeskMode,
   type Role,
 } from '../../../packages/core/xremote.ts'
+import {
+  isMixerId,
+  parseMixerId,
+  profileForMixer,
+  type MixerId,
+} from '../../../packages/core/mixers.ts'
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 
@@ -30,6 +36,7 @@ export interface XRemoteConfig {
   deskHost: string
   deskPort: number
   deskMode: DeskMode
+  mixer?: MixerId
   deskHistory: DeskHistoryEntry[]
   defaultRole: Role
   acl: AclRule[]
@@ -95,14 +102,19 @@ export function loadConfig(
     throw new Error(`config file not found: ${path}`)
   }
 
+  if (raw.mixer !== undefined && !isMixerId(raw.mixer)) {
+    throw new Error('mixer must be x32, wing or sq')
+  }
+  const mixer = parseMixerId(raw.mixer)
   const config: XRemoteConfig = {
     webHost: optionalString(raw.webHost) ?? '0.0.0.0',
     webPort: optionalNumber(raw.webPort) ?? 8091,
     oscHost: optionalString(raw.oscHost) ?? '0.0.0.0',
     oscPort: optionalNumber(raw.oscPort) ?? 10023,
     deskHost: '',
-    deskPort: 10023,
+    deskPort: profileForMixer(mixer).defaultPort,
     deskMode: 'live',
+    mixer,
     deskHistory: [],
     defaultRole: parseRole(raw.defaultRole, 'defaultRole') ?? 'viewer',
     acl: parseAcl(raw.acl),
@@ -235,14 +247,15 @@ function saveConfigValues(
 }
 
 export function applyDesk(config: XRemoteConfig, value: string): void {
+  const defaultPort = profileForMixer(config.mixer).defaultPort
   if (value === 'demo') {
     config.deskMode = 'demo'
     config.deskHost = ''
-    config.deskPort = 10023
+    config.deskPort = defaultPort
     return
   }
   config.deskMode = 'live'
-  const parsed = parseHostPort(value)
+  const parsed = parseHostPort(value, defaultPort)
   config.deskHost = parsed.host
   config.deskPort = parsed.port
 }
@@ -292,6 +305,15 @@ function env(name: string): string | undefined {
 }
 
 function applyEnv(config: XRemoteConfig): void {
+  const mixer = env('MIXER')?.trim()
+  if (mixer) {
+    if (!isMixerId(mixer)) {
+      throw new Error('MIXER_MAESTRO_MIXER must be x32, wing or sq')
+    }
+    config.mixer = mixer
+    config.deskPort = profileForMixer(mixer).defaultPort
+  }
+
   const desk = env('DESK')?.trim()
   if (desk) applyDesk(config, desk)
 
