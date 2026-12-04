@@ -155,5 +155,13 @@ export function planAddresses(): string[] {
     addresses.add(`/config/userrout/in/${pad2(input)}`)
   }
 
+  for (const path of [
+    '/-stat/aes50/state',
+    '/-stat/aes50/A',
+    '/-stat/aes50/B',
+  ]) {
+    addresses.add(path)
+  }
+
   return [...addresses]
 }

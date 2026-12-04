@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { FlowGraph } from '../../../../packages/core/types.ts'
 import {
   INPUT_BANKS,
   OUTPUT_BANKS,
   channelPlaceholder,
   createDefaultIoConfig,
+  inputBanksFor,
   ioUsage,
   isIoDone,
   normalizeIoConfig,
@@ -53,12 +54,21 @@ function printIoReport(config: IoConfig, graph: FlowGraph | null, onError: (mess
   window.setTimeout(() => win.print(), 350)
 }
 
-export function IoConfigPage({ config, onChange, graph }: IoConfigPageProps) {
+export function IoConfigPage({
+  config: storedConfig,
+  onChange,
+  graph,
+}: IoConfigPageProps) {
   const [kind, setKind] = useState<IoKind>('inputs')
   const [error, setError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement | null>(null)
   const usage = graph ? ioUsage(graph) : new Map<string, string[]>()
-  const defs = kind === 'inputs' ? INPUT_BANKS : OUTPUT_BANKS
+  const aes50 = graph?.console.aes50
+  const config = useMemo(
+    () => normalizeIoConfig(storedConfig, aes50),
+    [storedConfig, aes50],
+  )
+  const defs = kind === 'inputs' ? inputBanksFor(aes50) : OUTPUT_BANKS
 
   function updateBank(bankId: string, update: (bank: IoBank) => IoBank) {
     const banks = config[kind] as unknown as Record<string, IoBank>
@@ -151,7 +161,7 @@ export function IoConfigPage({ config, onChange, graph }: IoConfigPageProps) {
   async function loadFile(file: File) {
     try {
       const parsed = JSON.parse(await file.text()) as unknown
-      onChange(normalizeIoConfig(parsed))
+      onChange(normalizeIoConfig(parsed, aes50))
       setError(null)
     } catch {
       setError('That file is not valid JSON. Use a sheet saved by Mixer Maestro.')
@@ -218,7 +228,7 @@ export function IoConfigPage({ config, onChange, graph }: IoConfigPageProps) {
                   'Reset all I/O names? Save the sheet first if you need it.',
                 )
               ) {
-                onChange(createDefaultIoConfig(config.name))
+                onChange(createDefaultIoConfig(config.name, aes50))
               }
             }}
           >

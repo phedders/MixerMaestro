@@ -452,6 +452,84 @@ function fxType(raw: Raw, id: number): string {
 
 const ROUTING_MODE = ['REC', 'PLAY']
 const MONO_MODE = ['LR+M', 'LCR']
+
+/**
+ * `/-stat/aes50/[A,B]` model codes. The chain string starts with up to four
+ * device codes, followed by six preamp-type characters.
+ */
+const AES50_DEVICES: Record<string, { name: string; inputs: number }> = {
+  A: { name: 'S16', inputs: 16 },
+  B: { name: 'X32 Compact', inputs: 16 },
+  C: { name: 'X32', inputs: 32 },
+  D: { name: 'DL251', inputs: 48 },
+  E: { name: 'DL251', inputs: 48 },
+  F: { name: 'S16B', inputs: 16 },
+  G: { name: 'Z32', inputs: 32 },
+  H: { name: 'T8', inputs: 8 },
+  I: { name: 'X32 Producer', inputs: 16 },
+  J: { name: 'X32 Rack', inputs: 16 },
+  K: { name: 'X32 Core', inputs: 0 },
+  L: { name: 'M32', inputs: 32 },
+  M: { name: 'M32R', inputs: 16 },
+  N: { name: 'DL16', inputs: 16 },
+  O: { name: 'DL16B', inputs: 16 },
+  P: { name: 'SD16', inputs: 16 },
+  Q: { name: 'SD16B', inputs: 16 },
+  R: { name: 'SD8', inputs: 8 },
+  S: { name: 'SD8B', inputs: 8 },
+  T: { name: 'DL15X', inputs: 16 },
+  U: { name: 'DL15X', inputs: 16 },
+  V: { name: 'DL231', inputs: 24 },
+  W: { name: 'S32', inputs: 32 },
+  X: { name: 'S32B', inputs: 32 },
+  Y: { name: 'DL32', inputs: 32 },
+  Z: { name: 'DL32B', inputs: 32 },
+  a: { name: 'M32C', inputs: 16 },
+}
+
+function readAes50(raw: Raw): {
+  ports: ConsoleInfo['aes50']
+  state: ConsoleInfo['aes50State']
+} {
+  const ports: NonNullable<ConsoleInfo['aes50']> = []
+
+  for (const port of ['A', 'B'] as const) {
+    const value = first(raw, `/-stat/aes50/${port}`)
+    if (typeof value !== 'string' || !value.trim()) continue
+
+    const codes = [...value.slice(0, 4)]
+    const devices = []
+    let start = 1
+    for (const code of codes) {
+      if (!code.trim() || code === '-') continue
+      const info = AES50_DEVICES[code] ?? { name: code, inputs: 16 }
+      if (info.inputs <= 0) continue
+      devices.push({
+        code,
+        name: info.name,
+        inputs: info.inputs,
+        start,
+        end: start + info.inputs - 1,
+      })
+      start += info.inputs
+    }
+
+    if (devices.length > 0) {
+      ports.push({ port, devices, inputs: start - 1 })
+    }
+  }
+
+  const state = first(raw, '/-stat/aes50/state')
+  return {
+    ports: ports.length > 0 ? ports : undefined,
+    state:
+      typeof state === 'number'
+        ? state
+        : typeof state === 'string' && /^\d+$/.test(state)
+          ? Number(state)
+          : undefined,
+  }
+}
 const INPUT_BLOCK_NAMES = [
   'AN1-8',
   'AN9-16',
@@ -494,6 +572,7 @@ export function parseSnapshot(
 ): Snapshot {
   const monoMode = first(raw, '/config/mono/mode')
   const routingMode = first(raw, '/config/routing/routswitch')
+  const aes50 = readAes50(raw)
 
   const console: ConsoleInfo = {
     ...consoleInfo,
@@ -516,6 +595,8 @@ export function parseSnapshot(
       { label: 'Input 25-32', value: inputBlock(raw, '/config/routing/IN/25-32') },
       { label: 'Aux inputs', value: inputBlock(raw, '/config/routing/IN/AUX') },
     ],
+    aes50: aes50.ports,
+    aes50State: aes50.state,
   }
 
   const outputs: OutputState[] = Array.from({ length: 16 }, (_, index) => {

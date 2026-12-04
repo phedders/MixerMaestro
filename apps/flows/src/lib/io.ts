@@ -1,4 +1,8 @@
-import type { FlowGraph, FlowNode } from '../../../../packages/core/types.ts'
+import type {
+  Aes50Port,
+  FlowGraph,
+  FlowNode,
+} from '../../../../packages/core/types.ts'
 function pad2(value: number): string {
   return String(value).padStart(2, '0')
 }
@@ -35,6 +39,8 @@ export interface BankDef {
   channelPrefix: string
   channels: number
   unitSize: number
+  /** Detected stage-box units; overrides `unitSize` when present. */
+  unitLayout?: Array<{ start: number; end: number; defaultName: string }>
 }
 
 export const INPUT_BANKS: BankDef[] = [
@@ -45,6 +51,44 @@ export const INPUT_BANKS: BankDef[] = [
   { id: 'usb', kind: 'inputs', label: 'USB inputs', channelPrefix: 'USB In', channels: 32, unitSize: 16 },
   { id: 'aux', kind: 'inputs', label: 'Aux inputs', channelPrefix: 'Aux', channels: 8, unitSize: 8 },
 ]
+
+/**
+ * Input banks with AES50 units segmented by the detected stage-box chain.
+ * Unknown or undetected chains keep the 16-channel fallback.
+ */
+export function inputBanksFor(aes50?: Aes50Port[]): BankDef[] {
+  if (!aes50?.length) return INPUT_BANKS
+
+  return INPUT_BANKS.map((def) => {
+    const port =
+      def.id === 'aes50a' ? 'A' : def.id === 'aes50b' ? 'B' : null
+    if (!port) return def
+    const chain = aes50.find((item) => item.port === port)
+    if (!chain || chain.devices.length === 0) return def
+
+    const layout: NonNullable<BankDef['unitLayout']> = []
+    for (const device of chain.devices) {
+      if (device.start > def.channels) continue
+      layout.push({
+        start: device.start,
+        end: Math.min(device.end, def.channels),
+        defaultName: device.name,
+      })
+    }
+    if (layout.length === 0) return def
+
+    const last = layout[layout.length - 1].end
+    if (last < def.channels) {
+      layout.push({
+        start: last + 1,
+        end: def.channels,
+        defaultName: 'Spare',
+      })
+    }
+
+    return { ...def, unitLayout: layout }
+  })
+}
 
 export const OUTPUT_BANKS: BankDef[] = [
   { id: 'local', kind: 'outputs', label: 'Local outputs', channelPrefix: 'Out', channels: 16, unitSize: 16 },
@@ -65,6 +109,10 @@ export interface UnitDef {
 }
 
 export function unitsFor(def: BankDef): UnitDef[] {
+  if (def.unitLayout?.length) {
+    return def.unitLayout.map((unit, index) => ({ index, ...unit }))
+  }
+
   const count = Math.ceil(def.channels / def.unitSize)
   return Array.from({ length: count }, (_, index) => {
     const start = index * def.unitSize + 1
@@ -83,9 +131,12 @@ export function channelPlaceholder(def: BankDef, channel: number): string {
   return `${def.channelPrefix} ${channel}`
 }
 
-export function createDefaultIoConfig(name = 'Untitled I/O sheet'): IoConfig {
+export function createDefaultIoConfig(
+  name = 'Untitled I/O sheet',
+  aes50?: Aes50Port[],
+): IoConfig {
   const inputs = {} as Record<IoInputBank, IoBank>
-  for (const def of INPUT_BANKS) {
+  for (const def of inputBanksFor(aes50)) {
     inputs[def.id as IoInputBank] = createBank(def)
   }
 
@@ -158,8 +209,11 @@ function channelList(value: unknown, length: number): string[] {
 }
 
 /** Accepts partial, hand-edited or older files and fills in every missing field. */
-export function normalizeIoConfig(value: unknown): IoConfig {
-  const config = createDefaultIoConfig()
+export function normalizeIoConfig(
+  value: unknown,
+  aes50?: Aes50Port[],
+): IoConfig {
+  const config = createDefaultIoConfig(undefined, aes50)
   if (!value || typeof value !== 'object') return config
 
   const source = value as {
@@ -173,7 +227,7 @@ export function normalizeIoConfig(value: unknown): IoConfig {
   config.done = doneMap((source as { done?: unknown }).done)
 
   for (const kind of ['inputs', 'outputs'] as const) {
-    const defs = kind === 'inputs' ? INPUT_BANKS : OUTPUT_BANKS
+    const defs = kind === 'inputs' ? inputBanksFor(aes50) : OUTPUT_BANKS
     const sourceBanks =
       source[kind] && typeof source[kind] === 'object'
         ? (source[kind] as Record<string, unknown>)
@@ -198,22 +252,92 @@ export function normalizeIoConfig(value: unknown): IoConfig {
 
       const rawUnits = Array.isArray(rawBank.units) ? rawBank.units : []
 
-      unitsFor(def).forEach((unit, index) => {
-        const target = bank.units[index]
-        if (!target) return
+      const dynamicAes =
+        kind === 'inputs' &&
+        def.unitLayout !== undefined &&
+        (def.id === 'aes50a' || def.id === 'aes50b')
 
-        const rawUnit = rawUnits[index]
-        if (rawUnit && typeof rawUnit === 'object') {
-          const unitData = rawUnit as { name?: unknown; channels?: unknown }
-          target.name = text(unitData.name, target.name)
-          target.channels = channelList(
-            unitData.channels,
-            unit.end - unit.start + 1,
-          )
-        } else if (flat) {
-          target.channels = flat.slice(unit.start - 1, unit.end)
+      if (dynamicAes) {
+        const channels = Array.from({ length: def.channels }, () => '')
+        const saved: Array<{ start: number; length: number; name: string }> = []
+
+        if (flat) {
+          flat.forEach((name, index) => {
+            if (index < channels.length) channels[index] = name
+          })
+          rawUnits.forEach((rawUnit, index) => {
+            if (rawUnit && typeof rawUnit === 'object') {
+              const unitData = rawUnit as {
+                name?: unknown
+                channels?: unknown
+              }
+              saved.push({
+                start: index * def.unitSize + 1,
+                length: Array.isArray(unitData.channels)
+                  ? unitData.channels.length
+                  : def.unitSize,
+                name: text(unitData.name),
+              })
+            }
+          })
+        } else {
+          let cursor = 0
+          for (const rawUnit of rawUnits) {
+            if (!rawUnit || typeof rawUnit !== 'object') continue
+            const unitData = rawUnit as {
+              name?: unknown
+              channels?: unknown
+            }
+            const names = Array.isArray(unitData.channels)
+              ? unitData.channels.map((name) => text(name))
+              : []
+            if (names.length === 0) continue
+            names.forEach((name, index) => {
+              if (cursor + index < channels.length) {
+                channels[cursor + index] = name
+              }
+            })
+            saved.push({
+              start: cursor + 1,
+              length: names.length,
+              name: text(unitData.name),
+            })
+            cursor += names.length
+          }
         }
-      })
+
+        unitsFor(def).forEach((unit) => {
+          const target = bank.units[unit.index]
+          if (!target) return
+          target.channels = channels.slice(unit.start - 1, unit.end)
+          const match = saved.find((item) => item.start === unit.start)
+          const generated =
+            match && match.length === def.unitSize
+              ? `${def.channelPrefix} ${match.start}-${match.start + match.length - 1}`
+              : ''
+          target.name =
+            match?.name && match.name !== generated
+              ? match.name
+              : unit.defaultName
+        })
+      } else {
+        unitsFor(def).forEach((unit, index) => {
+          const target = bank.units[index]
+          if (!target) return
+
+          const rawUnit = rawUnits[index]
+          if (rawUnit && typeof rawUnit === 'object') {
+            const unitData = rawUnit as { name?: unknown; channels?: unknown }
+            target.name = text(unitData.name, target.name)
+            target.channels = channelList(
+              unitData.channels,
+              unit.end - unit.start + 1,
+            )
+          } else if (flat) {
+            target.channels = flat.slice(unit.start - 1, unit.end)
+          }
+        })
+      }
     }
   }
 
@@ -227,22 +351,21 @@ export function ioNameFor(
   channel: number,
 ): { name: string; unit: string } | null {
   const defs = kind === 'inputs' ? INPUT_BANKS : OUTPUT_BANKS
-  const def = defs.find((item) => item.id === bankId)
-  if (!def) return null
+  if (!defs.some((item) => item.id === bankId)) return null
 
   const bank = (config[kind] as Record<string, IoBank>)[bankId]
   if (!bank) return null
 
-  const unit = unitsFor(def).find(
-    (item) => channel >= item.start && channel <= item.end,
-  )
-  if (!unit) return null
-
-  const data = bank.units[unit.index]
-  if (!data) return null
-
-  const name = data.channels[channel - unit.start]?.trim() ?? ''
-  return { name, unit: data.name.trim() }
+  let start = 1
+  for (const unit of bank.units) {
+    const end = start + unit.channels.length - 1
+    if (channel >= start && channel <= end) {
+      const name = unit.channels[channel - start]?.trim() ?? ''
+      return { name, unit: unit.name.trim() }
+    }
+    start = end + 1
+  }
+  return null
 }
 
 /** Copy names from the I/O sheet onto graph nodes that carry an `ioKey`. */

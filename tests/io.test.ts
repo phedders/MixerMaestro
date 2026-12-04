@@ -5,6 +5,7 @@ import { demoSnapshot } from '../apps/flows/demo.ts'
 import {
   applyIoConfig,
   createDefaultIoConfig,
+  inputBanksFor,
   ioDoneKey,
   ioNameFor,
   ioUsage,
@@ -30,6 +31,50 @@ test('default sheet covers every input and output bank', () => {
   assert.equal(config.outputs.local.units[0].channels.length, 16)
   assert.equal(config.outputs.aes.units[0].channels.length, 2)
   assert.equal(config.inputs.aux.units[0].channels.length, 8)
+})
+
+test('AES50 units follow the detected stage-box input counts', () => {
+  const chain = [
+    {
+      port: 'A' as const,
+      inputs: 24,
+      devices: [
+        { code: 'A', name: 'S16', inputs: 16, start: 1, end: 16 },
+        { code: 'R', name: 'SD8', inputs: 8, start: 17, end: 24 },
+      ],
+    },
+  ]
+
+  const defs = inputBanksFor(chain)
+  const aes = defs.find((bank) => bank.id === 'aes50a')
+  assert.ok(aes)
+  assert.equal(unitsFor(aes).length, 3)
+  assert.deepEqual(
+    unitsFor(aes).map((unit) => [unit.start, unit.end, unit.defaultName]),
+    [
+      [1, 16, 'S16'],
+      [17, 24, 'SD8'],
+      [25, 48, 'Spare'],
+    ],
+  )
+
+  const config = createDefaultIoConfig('Stage', chain)
+  assert.equal(config.inputs.aes50a.units[1].channels.length, 8)
+  assert.equal(config.inputs.aes50a.units[2].channels.length, 24)
+
+  const staticConfig = createDefaultIoConfig('Stage')
+  staticConfig.inputs.aes50a.units[0].channels[0] = 'Kick'
+  staticConfig.inputs.aes50a.units[1].channels[0] = 'A17'
+  staticConfig.inputs.aes50a.units[2].channels[0] = 'A33'
+  const normalized = normalizeIoConfig(staticConfig, chain)
+
+  assert.equal(normalized.inputs.aes50a.units[0].channels[0], 'Kick')
+  assert.equal(normalized.inputs.aes50a.units[1].channels[0], 'A17')
+  assert.equal(normalized.inputs.aes50a.units[2].channels[8], 'A33')
+  assert.deepEqual(
+    normalized.inputs.aes50a.units.map((unit) => unit.name),
+    ['S16', 'SD8', 'Spare'],
+  )
 })
 
 test('partial and flat files normalize without losing defaults', () => {

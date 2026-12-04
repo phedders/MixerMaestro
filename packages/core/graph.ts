@@ -114,6 +114,21 @@ function outputNode(id: number, sourceLabel: string): FlowNode {
 
 const NAMED_INPUT_BANKS = new Set(['local', 'aes50a', 'aes50b', 'card', 'usb', 'aux'])
 
+function aes50DeviceFor(
+  console: Snapshot['console'],
+  bank: string,
+  channel: number,
+): string | null {
+  const port =
+    bank === 'aes50a' ? 'A' : bank === 'aes50b' ? 'B' : null
+  if (!port) return null
+  const chain = console.aes50?.find((item) => item.port === port)
+  const device = chain?.devices.find(
+    (item) => channel >= item.start && channel <= item.end,
+  )
+  return device?.name ?? null
+}
+
 /**
  * Build the display graph from a console snapshot.
  *
@@ -211,10 +226,17 @@ export function buildGraph(
     if (channel.sourceIndex > 0) {
       const inputId = `in:${channel.sourceKey}`
       if (!nodes.has(inputId)) {
+        const stageName = aes50DeviceFor(
+          snapshot.console,
+          channel.sourceBank,
+          channel.sourceNumber,
+        )
         addNode({
           id: inputId,
           label: channel.sourceLabel,
-          sublabel: 'Console input',
+          sublabel: stageName
+            ? `${stageName} · Console input`
+            : 'Console input',
           section: 'input',
           db: null,
           muted: false,

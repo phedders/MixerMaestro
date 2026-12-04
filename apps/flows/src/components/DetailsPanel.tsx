@@ -92,6 +92,25 @@ export function DetailsPanel({
           </div>
         ) : null}
 
+        {graph.console.aes50 && graph.console.aes50.length > 0 ? (
+          <div className="global-routing">
+            <span className="field-label">AES50 devices</span>
+            {graph.console.aes50.map((port) => (
+              <div className="global-row" key={port.port}>
+                <span>AES50 {port.port}</span>
+                <code>
+                  {port.devices
+                    .map(
+                      (device) =>
+                        `${device.name} ${device.start}–${device.end}`,
+                    )
+                    .join(' · ')}
+                </code>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
         {graph.fxRack.length > 0 ? (
           <div className="fx-rack">
             <span className="field-label">FX rack</span>

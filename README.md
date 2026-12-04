@@ -543,10 +543,15 @@ in the top bar to keep that information in Mixer Maestro:
 - Outputs: Local 1–16, AES50 A/B 1–48, Card 1–32, USB 1–32, Aux 1–6, P16 1–16,
   AES/EBU 1–2.
 
+AES50 device chains are probed from `/-stat/aes50/A` and `/-stat/aes50/B`, so
+the sheet splits each port into the real stage boxes — S16 (16 inputs), SD8 (8),
+S32 (32), and so on — with any remaining channels shown as **Spare**. Input
+nodes also show the stage-box name in their description.
+
 Each bank and stage unit can be named, and each socket can have its own name.
-**Auto-name** fills a unit with `<unit name> 1…16`; blank fields fall back to the
-console position. Names apply immediately to input/output nodes and DOT/SVG
-exports.
+**Auto-name** fills a unit with `<unit name> <channel>`; blank fields fall back
+to the console position. Names apply immediately to input/output nodes and
+DOT/SVG exports.
 
 The sheet is **not stored on the desk**. It is kept in the browser automatically,
 and **Save JSON / Load JSON** let you keep a copy next to a show file.

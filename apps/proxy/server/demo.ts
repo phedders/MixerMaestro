@@ -415,6 +415,9 @@ export class DemoDesk implements DeskTransport {
       '/config/routing/OUT/13-16': 'AN13-16',
       '/config/routing/OUT/AUX': 'AUX1-6',
       '/config/routing/OUT/P16': 'P16 1-16',
+      '/-stat/aes50/A': 'AR  222000',
+      '/-stat/aes50/B': 'W   222200',
+      '/-stat/aes50/state': 16,
     })) {
       this.params.set(address, {
         address,

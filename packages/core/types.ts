@@ -17,6 +17,25 @@ export type EdgeKind =
 
 export type ConsoleMode = 'demo' | 'live' | 'file'
 
+export interface Aes50Device {
+  /** Single-character model code from `/-stat/aes50/[A,B]`. */
+  code: string
+  /** Human-readable model, e.g. `S16`, `SD8`, `S32`. */
+  name: string
+  inputs: number
+  /** First AES50 input channel, 1-based. */
+  start: number
+  /** Last AES50 input channel, 1-based. */
+  end: number
+}
+
+export interface Aes50Port {
+  port: 'A' | 'B'
+  devices: Aes50Device[]
+  /** Total inputs contributed by the detected chain. */
+  inputs: number
+}
+
 export interface ConsoleInfo {
   name: string
   model: string
@@ -28,6 +47,10 @@ export interface ConsoleInfo {
   monoMode?: string
   routingMode?: string
   globals?: { label: string; value: string }[]
+  /** Detected AES50 stage-box chains. */
+  aes50?: Aes50Port[]
+  /** Raw `/-stat/aes50/state` bit field. */
+  aes50State?: number
 }
 
 export interface SendState {
