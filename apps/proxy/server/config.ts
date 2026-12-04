@@ -55,6 +55,8 @@ export interface XRemoteConfig {
   sessionSecret: string
   /** Shared HS256 secret for signed Service Maestro assertions. Empty disables. */
   serviceMaestroSecret: string
+  /** Origins allowed to embed Mixer Maestro; empty means same-origin only. */
+  frameAncestors: string[]
   clientTtlSeconds: number
   maxUdpClients: number
   meterBanks: number[]
@@ -141,6 +143,7 @@ export function loadConfig(
     sessionTtlHours: optionalNumber(raw.sessionTtlHours) ?? 12,
     sessionSecret: optionalString(raw.sessionSecret) ?? '',
     serviceMaestroSecret: optionalString(raw.serviceMaestroSecret) ?? '',
+    frameAncestors: parseFrameAncestors(raw.frameAncestors),
     clientTtlSeconds: optionalNumber(raw.clientTtlSeconds) ?? 60,
     maxUdpClients: optionalNumber(raw.maxUdpClients) ?? 64,
     meterBanks: parseMeterBanks(raw.meterBanks),
@@ -385,6 +388,14 @@ function applyEnv(config: XRemoteConfig): void {
     env('SERVICE_MAESTRO_SECRET')?.trim() ?? env('SM_MIXER_MAESTRO_SECRET')?.trim()
   if (serviceMaestroSecret) config.serviceMaestroSecret = serviceMaestroSecret
 
+  const frameAncestors = env('FRAME_ANCESTORS')?.trim()
+  if (frameAncestors) {
+    config.frameAncestors = frameAncestors
+      .split(/[\s,]+/)
+      .map((entry) => entry.trim())
+      .filter(Boolean)
+  }
+
   const role = env('DEFAULT_ROLE')?.trim()
   if (role) {
     if (!isRole(role)) {
@@ -427,6 +438,15 @@ function applyNumberEnv(config: XRemoteConfig, warnings: string[]): void {
       'serviceMaestroSecret is short; use the same long random secret as Service Maestro',
     )
   }
+}
+
+function parseFrameAncestors(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .filter((entry): entry is string => typeof entry === 'string')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0 && entry.length <= 300)
+    .slice(0, 20)
 }
 
 function validate(config: XRemoteConfig): void {

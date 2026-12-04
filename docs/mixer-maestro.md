@@ -157,7 +157,10 @@ SERVICE_MAESTRO_SECRET=...
 ```
 
 In the JSON config the Mixer Maestro key is `serviceMaestroSecret`. Empty
-disables assertion acceptance and keeps local token login unchanged.
+disables assertion acceptance and keeps local token login unchanged. For
+cross-origin iframe embedding, add the Service Maestro origin to
+`frameAncestors` (or `MIXER_MAESTRO_FRAME_ANCESTORS`); this switches the CSP
+`frame-ancestors` allow-list and removes `X-Frame-Options: SAMEORIGIN`.
 
 ## Single binary
 

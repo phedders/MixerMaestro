@@ -45,5 +45,6 @@
   "snapshotOnStart": true,
   "refreshIntervalSeconds": 0,
   "logLevel": "info",
-  "serviceMaestroSecret": "same-value-as-SM_MIXER_MAESTRO_SECRET"
+  "serviceMaestroSecret": "same-value-as-SM_MIXER_MAESTRO_SECRET",
+  "frameAncestors": []
 }

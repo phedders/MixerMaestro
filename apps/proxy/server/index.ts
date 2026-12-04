@@ -300,16 +300,18 @@ async function handleRequest(
   const pathname = url.pathname
 
   res.setHeader('x-content-type-options', 'nosniff')
-  res.setHeader('x-frame-options', 'SAMEORIGIN')
-  res.setHeader(
-    'content-security-policy',
-    `frame-ancestors ${process.env.MIXER_MAESTRO_FRAME_ANCESTORS?.trim() || "'self'"}`,
-  )
-  res.setHeader('referrer-policy', 'no-referrer')
-
   // The handler needs the auth/proxy instances. They are stored on the module
   // scope after startup to keep the request function testable and small.
   const runtime = getRuntime()
+  const frameAncestors = runtime?.config.frameAncestors ?? []
+  if (!frameAncestors.length) {
+    res.setHeader('x-frame-options', 'SAMEORIGIN')
+  }
+  res.setHeader(
+    'content-security-policy',
+    `frame-ancestors ${frameAncestors.length ? frameAncestors.join(' ') : "'self'"}`,
+  )
+  res.setHeader('referrer-policy', 'no-referrer')
   if (!runtime) {
     return sendJson(res, { error: 'server is still starting' }, 503)
   }
