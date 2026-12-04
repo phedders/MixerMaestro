@@ -156,8 +156,9 @@ The published image is Linux/multi-arch (`linux/amd64` and `linux/arm64`):
 docker pull ghcr.io/phedders/mixermaestro:latest
 ```
 
-GHCR packages are private by default. If the pull returns `401 Unauthorized`,
-either make the package public in its GitHub package settings, or authenticate:
+The published package is **public**. If a pull returns `401 Unauthorized`, the
+package may be private in your fork; make it public in its GitHub package
+settings, or authenticate:
 
 ```bash
 echo "$GHCR_TOKEN" | docker login ghcr.io -u YOUR_GITHUB_USER --password-stdin
@@ -229,8 +230,8 @@ incus rebuild ghcr:phedders/mixermaestro:latest mixer-maestro
 ```
 
 Incus does not use Docker's `HEALTHCHECK` or restart-policy fields; boot autostart
-and an external uptime check are the equivalent controls. Private GHCR packages
-need Incus 6.15+ with a credentials helper, or make the package public.
+and an external uptime check are the equivalent controls. A private GHCR package
+needs Incus 6.15+ with a credentials helper, or make the package public.
 
 #### Docker Desktop on macOS and Windows
 
