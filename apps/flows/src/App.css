@@ -2172,3 +2172,25 @@ button:focus-visible {
 .app.is-maximized .canvas-toolbar {
   border-radius: 8px 8px 0 0;
 }
+
+/* ---------- stereo-linked pairs ---------- */
+
+.stereo-halo {
+  animation: stereo-link 3.8s ease-in-out infinite;
+}
+
+@keyframes stereo-link {
+  0%,
+  100% {
+    stroke-opacity: 0.34;
+  }
+  50% {
+    stroke-opacity: 0.62;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stereo-halo {
+    animation: none;
+  }
+}

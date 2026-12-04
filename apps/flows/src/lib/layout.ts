@@ -86,6 +86,90 @@ export interface GraphLayout {
   height: number
 }
 
+/**
+ * Dagre orders nodes by its own crossing heuristic. For linked stereo pairs we
+ * keep both halves consecutive inside their rank without changing the rank
+ * spacing or the overall column extent.
+ */
+function keepStereoPairsAdjacent(nodes: LayoutNode[]): void {
+  const PAIR_GAP = 8
+  const BLOCK_GAP = 14
+
+  const columns = new Map<number, LayoutNode[]>()
+  for (const node of nodes) {
+    const key = Math.round(node.x)
+    columns.set(key, [...(columns.get(key) ?? []), node])
+  }
+
+  for (const column of columns.values()) {
+    if (column.length < 2) continue
+    const ordered = [...column].sort((a, b) => a.y - b.y)
+    const groups = new Map<string, LayoutNode[]>()
+    for (const node of ordered) {
+      if (!node.stereoPair) continue
+      groups.set(node.stereoPair, [...(groups.get(node.stereoPair) ?? []), node])
+    }
+
+    const blocks: {
+      nodes: LayoutNode[]
+      targetTop: number
+      height: number
+      gap: number
+    }[] = []
+    const placed = new Set<string>()
+    for (const node of ordered) {
+      if (!node.stereoPair) {
+        blocks.push({
+          nodes: [node],
+          targetTop: node.y - node.height / 2,
+          height: node.height,
+          gap: 0,
+        })
+        continue
+      }
+      if (placed.has(node.stereoPair)) continue
+      const members = (groups.get(node.stereoPair) ?? []).sort(
+        (a, b) => a.y - b.y,
+      )
+      if (members.length < 2) {
+        blocks.push({
+          nodes: [node],
+          targetTop: node.y - node.height / 2,
+          height: node.height,
+          gap: 0,
+        })
+        continue
+      }
+      placed.add(node.stereoPair)
+      const height =
+        members.reduce((total, member) => total + member.height, 0) +
+        PAIR_GAP * (members.length - 1)
+      const center =
+        members.reduce((total, member) => total + member.y, 0) /
+        members.length
+      blocks.push({
+        nodes: members,
+        targetTop: center - height / 2,
+        height,
+        gap: PAIR_GAP,
+      })
+    }
+
+    blocks.sort((a, b) => a.targetTop - b.targetTop)
+
+    let cursor = -Infinity
+    for (const block of blocks) {
+      const top = Math.max(block.targetTop, cursor)
+      let y = top
+      for (const node of block.nodes) {
+        node.y = y + node.height / 2
+        y += node.height + block.gap
+      }
+      cursor = top + block.height + BLOCK_GAP
+    }
+  }
+}
+
 export function layoutGraph(nodes: FlowNode[], edges: FlowEdge[]): GraphLayout {
   const graph = new graphlib.Graph()
   graph.setGraph({
@@ -117,29 +201,31 @@ export function layoutGraph(nodes: FlowNode[], edges: FlowEdge[]): GraphLayout {
 
   layout(graph)
 
+  const laidOut: LayoutNode[] = nodes.map((node) => {
+    const position = graph.node(node.id) as { x: number; y: number } | undefined
+    const size = NODE_SIZES[node.section]
+    return {
+      ...node,
+      x: position?.x ?? 0,
+      y: position?.y ?? 0,
+      width: size.width,
+      height: size.height,
+    }
+  })
+
+  keepStereoPairsAdjacent(laidOut)
+
   let minX = Infinity
   let minY = Infinity
   let maxX = -Infinity
   let maxY = -Infinity
 
-  const laidOut: LayoutNode[] = nodes.map((node) => {
-    const position = graph.node(node.id) as { x: number; y: number } | undefined
-    const size = NODE_SIZES[node.section]
-    const x = position?.x ?? 0
-    const y = position?.y ?? 0
-    minX = Math.min(minX, x - size.width / 2)
-    minY = Math.min(minY, y - size.height / 2)
-    maxX = Math.max(maxX, x + size.width / 2)
-    maxY = Math.max(maxY, y + size.height / 2)
-
-    return {
-      ...node,
-      x,
-      y,
-      width: size.width,
-      height: size.height,
-    }
-  })
+  for (const node of laidOut) {
+    minX = Math.min(minX, node.x - node.width / 2)
+    minY = Math.min(minY, node.y - node.height / 2)
+    maxX = Math.max(maxX, node.x + node.width / 2)
+    maxY = Math.max(maxY, node.y + node.height / 2)
+  }
 
   if (!Number.isFinite(minX)) {
     minX = 0

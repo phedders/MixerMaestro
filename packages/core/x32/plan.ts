@@ -109,6 +109,16 @@ export function planAddresses(): string[] {
     addresses.add(`/outputs/main/${pad2(out)}/src`)
   }
 
+  for (let pair = 1; pair <= 32; pair += 2) {
+    addresses.add(`/config/chlink/${pair}-${pair + 1}`)
+  }
+  for (let pair = 1; pair <= 16; pair += 2) {
+    addresses.add(`/config/buslink/${pair}-${pair + 1}`)
+  }
+  for (let pair = 1; pair <= 6; pair += 2) {
+    addresses.add(`/config/mtxlink/${pair}-${pair + 1}`)
+  }
+
   for (const path of [
     '/config/mono/mode',
     '/config/routing/routswitch',

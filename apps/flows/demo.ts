@@ -46,6 +46,7 @@ function channel(
     dcaMask?: number
     insert?: InsertState
     pan?: number
+    stereo?: boolean
   } = {},
 ): ChannelState {
   return {
@@ -66,6 +67,7 @@ function channel(
     sends: sends(busLevels),
     insert: options.insert ?? insert(null, null),
     dcaMask: options.dcaMask ?? 0,
+    stereo: options.stereo ?? false,
   }
 }
 
@@ -73,9 +75,9 @@ const DEMO_CHANNELS: ChannelState[] = [
   channel(1, 'Kick', '#f2b544', -3, { 1: -6 }, { dcaMask: 0b00000001, pan: 0 }),
   channel(2, 'Snare', '#f28b44', -4, { 1: -8 }, { dcaMask: 0b00000001 }),
   channel(3, 'Bass', '#8fd14f', -5, { 2: -8 }, { dcaMask: 0b00000010 }),
-  channel(4, 'Gtr L', '#57c7d4', -8, { 2: -10 }, { dcaMask: 0b00000010, pan: -100 }),
-  channel(5, 'Gtr R', '#57c7d4', -9, { 2: -10 }, { dcaMask: 0b00000010, pan: 100 }),
-  channel(6, 'Keys', '#b08cf0', -10, { 2: -12 }, { dcaMask: 0b00000010 }),
+  channel(4, 'Keys', '#b08cf0', -10, { 2: -12 }, { dcaMask: 0b00000010 }),
+  channel(5, 'Gtr L', '#57c7d4', -8, { 2: -10 }, { dcaMask: 0b00000010, pan: -100, stereo: true }),
+  channel(6, 'Gtr R', '#57c7d4', -9, { 2: -10 }, { dcaMask: 0b00000010, pan: 100, stereo: true }),
   channel(7, 'Vox 1', '#f06c9b', -6, { 3: -4 }, { dcaMask: 0b00000100 }),
   channel(8, 'Vox 2', '#f06c9b', -6, { 3: -5 }, { dcaMask: 0b00000100 }),
 ]
@@ -91,6 +93,7 @@ function bus(
     dcaMask?: number
     insert?: InsertState
     pan?: number
+    stereo?: boolean
   } = {},
 ): BusState {
   return {
@@ -106,6 +109,7 @@ function bus(
     matrixSends: sends(matrixLevels, true),
     insert: options.insert ?? insert(null, null),
     dcaMask: options.dcaMask ?? 0,
+    stereo: options.stereo ?? false,
   }
 }
 
@@ -114,8 +118,9 @@ const DEMO_BUSES: BusState[] = [
     dcaMask: 0b00000001,
     insert: insert('FX 2 L', 2),
     pan: -60,
+    stereo: true,
   }),
-  bus(2, 'Inst', '#57c7d4', -3, { 1: -6 }, { dcaMask: 0b00000010, pan: 60 }),
+  bus(2, 'Inst', '#57c7d4', -3, { 1: -6 }, { dcaMask: 0b00000010, pan: 60, stereo: true }),
   bus(3, 'Vox', '#f06c9b', -1, { 1: -6, 2: -10 }, {
     mainMono: true,
     dcaMask: 0b00000100,
@@ -123,7 +128,13 @@ const DEMO_BUSES: BusState[] = [
   }),
 ]
 
-function matrix(id: number, name: string, color: string, faderDb: number): MatrixState {
+function matrix(
+  id: number,
+  name: string,
+  color: string,
+  faderDb: number,
+  stereo = false,
+): MatrixState {
   return {
     id,
     name,
@@ -131,12 +142,13 @@ function matrix(id: number, name: string, color: string, faderDb: number): Matri
     fader: level(faderDb),
     on: true,
     insert: insert(null, null),
+    stereo,
   }
 }
 
 const DEMO_MATRICES: MatrixState[] = [
-  matrix(1, 'Zones', '#b08cf0', -4),
-  matrix(2, 'Broadcast', '#57c7d4', -8),
+  matrix(1, 'Zones', '#b08cf0', -4, true),
+  matrix(2, 'Broadcast', '#57c7d4', -8, true),
 ]
 
 function main(

@@ -58,6 +58,11 @@ view filtered around that object:
 The same pattern should be used by Surfaces/Main wherever an object has a
 stable Flows node id (`ch:1`, `bus:2`, `mtx:1`, `main:st`, `fx:3`, `out:1`).
 
+Stereo-linked channels, buses and matrices are read from `/config/chlink`,
+`/config/buslink` and `/config/mtxlink`. Each pair is laid out next to its
+partner and gets a coloured glow plus a small link connector in the flow graph.
+Selecting or focusing either half keeps the partner in view.
+
 Embedded apps drop their own navigation/header (`embed=1`): Main, Proxy and
 Surfaces hide their top bars, Mixer hides the rail and compacts its status
 strip, and Flows hides its topbar/console/footer. A host shell should provide

@@ -207,6 +207,16 @@ export class DemoDesk implements DeskTransport {
     const plan = xremotePlan()
     for (const address of plan) this.params.set(address, fallbackMessage(address))
 
+    for (const [family, pairs] of [
+      ['chlink', [7, 11, 13, 29]],
+      ['buslink', [7, 9, 11, 15]],
+      ['mtxlink', [1, 3, 5]],
+    ] as const) {
+      for (const pair of pairs) {
+        this.set(`/config/${family}`, `/${pair}-${pair + 1}`, [1], 'i')
+      }
+    }
+
     for (let ch = 1; ch <= 32; ch += 1) {
       const base = `/ch/${pad2(ch)}`
       const name = CHANNEL_NAMES[ch - 1] ?? `Ch ${pad2(ch)}`

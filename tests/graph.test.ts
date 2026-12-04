@@ -55,6 +55,18 @@ test('demo graph contains the expected signal path', () => {
   )
 })
 
+test('stereo-linked strips share a pair marker', () => {
+  const graph = buildGraph(demoSnapshot())
+  const byId = new Map(graph.nodes.map((node) => [node.id, node]))
+
+  assert.equal(byId.get('ch:5')?.stereoPair, 'ch:5-6')
+  assert.equal(byId.get('ch:6')?.stereoPair, 'ch:5-6')
+  assert.equal(byId.get('bus:1')?.stereoPair, 'bus:1-2')
+  assert.equal(byId.get('bus:2')?.stereoPair, 'bus:1-2')
+  assert.equal(byId.get('mtx:1')?.stereoPair, 'mtx:1-2')
+  assert.equal(byId.get('mtx:2')?.stereoPair, 'mtx:1-2')
+})
+
 test('every displayed edge has a finite level', () => {
   const graph = buildGraph(demoSnapshot())
   assert.ok(graph.edges.length > 0)

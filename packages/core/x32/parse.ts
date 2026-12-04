@@ -79,6 +79,15 @@ function clampPan(value: number): number {
   return Math.max(-100, Math.min(100, value))
 }
 
+function stereoLinked(
+  raw: Raw,
+  family: 'chlink' | 'buslink' | 'mtxlink',
+  id: number,
+): boolean {
+  const start = id % 2 === 0 ? id - 1 : id
+  return bool(raw, `/config/${family}/${start}-${start + 1}`)
+}
+
 function sends(raw: Raw, base: string, count: number): SendState[] {
   return Array.from({ length: count }, (_, index) => {
     const target = index + 1
@@ -278,6 +287,7 @@ function channel(raw: Raw, id: number, routing: InputRouting): ChannelState {
     sends: sends(raw, base, 16),
     insert: insert(raw, base),
     dcaMask: num(raw, `${base}/grp/dca`, 0),
+    stereo: stereoLinked(raw, 'chlink', id),
   }
 }
 
@@ -296,6 +306,7 @@ function bus(raw: Raw, id: number): BusState {
     matrixSends: sends(raw, base, 6),
     insert: insert(raw, base),
     dcaMask: num(raw, `${base}/grp/dca`, 0),
+    stereo: stereoLinked(raw, 'buslink', id),
   }
 }
 
@@ -308,6 +319,7 @@ function matrix(raw: Raw, id: number): MatrixState {
     fader: num(raw, `${base}/mix/fader`, 0),
     on: bool(raw, `${base}/mix/on`, true),
     insert: insert(raw, base),
+    stereo: stereoLinked(raw, 'mtxlink', id),
   }
 }
 

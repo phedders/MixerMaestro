@@ -50,6 +50,11 @@ test('direct links are one hop in both directions', () => {
   assert.ok(!linked.has('in:local:1'))
 })
 
+test('direct links include the stereo partner of the selected node', () => {
+  const linked = linkedNodeIds(graph.edges, 'bus:1', graph.nodes)
+  assert.ok(linked.has('bus:2'))
+})
+
 test('a channel chain does not pull in sibling channels on the same bus', () => {
   const chain = chainNodeIds(graph.edges, 'ch:1')
 
@@ -92,6 +97,19 @@ test('filterGraph keeps only the chain and still respects section filters', () =
 
   assert.ok(noInputs.nodes.every((node) => node.section !== 'input'))
   assert.ok(noInputs.nodes.some((node) => node.id === 'ch:1'))
+})
+
+test('focus keeps both halves of a stereo pair visible', () => {
+  const focused = filterGraph(graph, {
+    sections: SECTIONS,
+    kinds: EDGE_KINDS,
+    focusId: 'bus:1',
+    chainId: null,
+  })
+  const ids = new Set(focused.nodes.map((node) => node.id))
+
+  assert.ok(ids.has('bus:1'))
+  assert.ok(ids.has('bus:2'), 'bus 2 is the stereo partner of bus 1')
 })
 
 test('muted routes can be hidden without losing the muted strip', () => {

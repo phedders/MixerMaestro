@@ -12,11 +12,22 @@ export interface Filters {
 }
 
 /** The selected node plus every node directly connected by one edge. */
-export function linkedNodeIds(edges: FlowEdge[], root: string): Set<string> {
+export function linkedNodeIds(
+  edges: FlowEdge[],
+  root: string,
+  nodes: FlowNode[] = [],
+): Set<string> {
   const ids = new Set<string>([root])
   for (const edge of edges) {
     if (edge.from === root) ids.add(edge.to)
     if (edge.to === root) ids.add(edge.from)
+  }
+
+  const rootNode = nodes.find((node) => node.id === root)
+  if (rootNode?.stereoPair) {
+    for (const node of nodes) {
+      if (node.stereoPair === rootNode.stereoPair) ids.add(node.id)
+    }
   }
   return ids
 }
@@ -55,26 +66,48 @@ export function chainNodeIds(edges: FlowEdge[], root: string): Set<string> {
   return new Set([...downstream, ...upstream])
 }
 
+function withStereoPartners(
+  nodes: FlowNode[],
+  ids: Set<string>,
+): Set<string> {
+  const pairs = new Set<string>()
+  for (const node of nodes) {
+    if (node.stereoPair && ids.has(node.id)) pairs.add(node.stereoPair)
+  }
+  if (pairs.size > 0) {
+    for (const node of nodes) {
+      if (node.stereoPair && pairs.has(node.stereoPair)) ids.add(node.id)
+    }
+  }
+  return ids
+}
+
 export function filterGraph(
   graph: FlowGraph,
   filters: Filters,
 ): { nodes: FlowNode[]; edges: FlowEdge[] } {
   let nodes = graph.nodes
   let edges = graph.edges
+  let forced = new Set<string>()
 
   if (filters.chainId) {
-    const chain = chainNodeIds(edges, filters.chainId)
+    const chain = withStereoPartners(
+      graph.nodes,
+      chainNodeIds(edges, filters.chainId),
+    )
+    forced = chain
     nodes = nodes.filter((node) => chain.has(node.id))
     edges = edges.filter(
       (edge) => chain.has(edge.from) && chain.has(edge.to),
     )
   } else if (filters.focusId) {
     const focus = filters.focusId
-    const ids = new Set([focus])
+    const ids = withStereoPartners(graph.nodes, new Set([focus]))
     for (const edge of edges) {
       if (edge.from === focus) ids.add(edge.to)
       if (edge.to === focus) ids.add(edge.from)
     }
+    forced = ids
     nodes = nodes.filter((node) => ids.has(node.id))
     edges = edges.filter((edge) => ids.has(edge.from) && ids.has(edge.to))
   }
@@ -125,10 +158,7 @@ export function filterGraph(
   }
 
   nodes = nodes.filter(
-    (node) =>
-      connected.has(node.id) ||
-      node.id === filters.focusId ||
-      node.id === filters.chainId,
+    (node) => connected.has(node.id) || forced.has(node.id),
   )
 
   return { nodes, edges }

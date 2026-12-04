@@ -80,6 +80,8 @@ export interface ChannelState {
   insert: InsertState
   /** 8-bit bitmap of DCA 1..8 membership. */
   dcaMask: number
+  /** True when this strip is linked with its odd/even partner. */
+  stereo?: boolean
 }
 
 export interface BusState {
@@ -96,6 +98,8 @@ export interface BusState {
   matrixSends: SendState[]
   insert: InsertState
   dcaMask: number
+  /** True when this bus is linked with its odd/even partner. */
+  stereo?: boolean
 }
 
 export interface DcaState {
@@ -113,6 +117,8 @@ export interface MatrixState {
   fader: number
   on: boolean
   insert: InsertState
+  /** True when this matrix is linked with its odd/even partner. */
+  stereo?: boolean
 }
 
 export interface MainState {
@@ -163,6 +169,8 @@ export interface FlowNode {
   /** Default physical label, used under an edited I/O name. */
   physicalLabel?: string
   address?: string
+  /** Shared by both halves of a linked stereo pair, e.g. `bus:1-2`. */
+  stereoPair?: string
 }
 
 export interface DcaSummary {

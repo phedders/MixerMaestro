@@ -120,6 +120,44 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
 
   const layout = useMemo(() => layoutGraph(nodes, edges), [nodes, edges])
 
+  const stereoGroups = useMemo(() => {
+    const groups = new Map<string, typeof layout.nodes>()
+    for (const node of layout.nodes) {
+      if (!node.stereoPair) continue
+      const key = `${node.stereoPair}@${Math.round(node.x)}`
+      groups.set(key, [...(groups.get(key) ?? []), node])
+    }
+
+    const padding = 7
+    return [...groups.entries()]
+      .filter(([, members]) => members.length > 1)
+      .map(([key, members]) => {
+        const ordered = [...members].sort((a, b) => a.y - b.y)
+        const minX = Math.min(
+          ...ordered.map((node) => node.x - node.width / 2),
+        )
+        const maxX = Math.max(
+          ...ordered.map((node) => node.x + node.width / 2),
+        )
+        const minY = Math.min(
+          ...ordered.map((node) => node.y - node.height / 2),
+        )
+        const maxY = Math.max(
+          ...ordered.map((node) => node.y + node.height / 2),
+        )
+        return {
+          key,
+          pair: ordered[0].stereoPair,
+          members: ordered,
+          x: minX - padding,
+          y: minY - padding,
+          width: maxX - minX + padding * 2,
+          height: maxY - minY + padding * 2,
+          color: SECTION_COLORS[ordered[0].section],
+        }
+      })
+  }, [layout])
+
   const meterFrame = useMeterFrame(showMeters)
 
   const meterLevels = useMemo(() => {
@@ -176,9 +214,9 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
   const linked = useMemo(
     () =>
       activeHighlightId
-        ? linkedNodeIds(edges, activeHighlightId)
+        ? linkedNodeIds(edges, activeHighlightId, nodes)
         : null,
-    [activeHighlightId, edges],
+    [activeHighlightId, edges, nodes],
   )
 
   useEffect(() => {
@@ -356,6 +394,19 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
         aria-label="X32 signal flow diagram"
       >
         <defs>
+          <filter
+            id="stereo-glow"
+            x="-40%"
+            y="-40%"
+            width="180%"
+            height="180%"
+          >
+            <feGaussianBlur stdDeviation="3.4" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
           {EDGE_KINDS.map((kind) => (
             <marker
               key={kind}
@@ -384,6 +435,66 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
             rx={18}
             fill="#0c1012"
           />
+
+          {stereoGroups.map((group) => {
+            const memberIds = group.members.map((node) => node.id)
+            const dimmed =
+              (memberOfActive !== null &&
+                !memberIds.some((id) => memberOfActive.has(id))) ||
+              (linked !== null &&
+                !memberIds.some((id) => linked.has(id)))
+            const first = group.members[0]
+            const last = group.members[group.members.length - 1]
+            const connectorX = first.x
+            const connectorTop = first.y + first.height / 2
+            const connectorBottom = last.y - last.height / 2
+            const connectorMid = (connectorTop + connectorBottom) / 2
+
+            return (
+              <g
+                key={group.key}
+                data-stereo-pair={group.pair}
+                opacity={dimmed ? 0.12 : 1}
+                style={{ pointerEvents: 'none' }}
+              >
+                <title>Stereo-linked pair</title>
+                <rect
+                  className="stereo-halo"
+                  x={group.x}
+                  y={group.y}
+                  width={group.width}
+                  height={group.height}
+                  rx={15}
+                  fill={group.color}
+                  fillOpacity={0.045}
+                  stroke={group.color}
+                  strokeOpacity={0.42}
+                  strokeWidth={1.2}
+                  filter="url(#stereo-glow)"
+                />
+                {connectorBottom > connectorTop ? (
+                  <>
+                    <line
+                      x1={connectorX}
+                      y1={connectorTop}
+                      x2={connectorX}
+                      y2={connectorBottom}
+                      stroke={group.color}
+                      strokeOpacity={0.65}
+                      strokeWidth={2}
+                    />
+                    <circle
+                      cx={connectorX}
+                      cy={connectorMid}
+                      r={2.4}
+                      fill={group.color}
+                      fillOpacity={0.85}
+                    />
+                  </>
+                ) : null}
+              </g>
+            )
+          })}
 
           {edges.map((edge) => {
             const from = layout.byId.get(edge.from)

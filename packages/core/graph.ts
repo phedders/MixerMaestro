@@ -41,6 +41,15 @@ function insertBadge(insert: InsertState): string[] {
   return [`INSERT ${insert.label}`]
 }
 
+function stereoPair(
+  family: 'ch' | 'bus' | 'mtx',
+  id: number,
+): string | undefined {
+  if (id < 1) return undefined
+  const start = id % 2 === 0 ? id - 1 : id
+  return `${family}:${start}-${start + 1}`
+}
+
 function channelNode(channel: ChannelState): FlowNode {
   return {
     id: `ch:${channel.id}`,
@@ -52,6 +61,9 @@ function channelNode(channel: ChannelState): FlowNode {
     badges: insertBadge(channel.insert),
     dcas: dcaList(channel.dcaMask),
     address: `/ch/${pad2(channel.id)}/mix/fader`,
+    stereoPair: channel.stereo
+      ? stereoPair('ch', channel.id)
+      : undefined,
   }
 }
 
@@ -66,6 +78,7 @@ function busNode(bus: BusState): FlowNode {
     badges: insertBadge(bus.insert),
     dcas: dcaList(bus.dcaMask),
     address: `/bus/${pad2(bus.id)}/mix/fader`,
+    stereoPair: bus.stereo ? stereoPair('bus', bus.id) : undefined,
   }
 }
 
@@ -256,6 +269,7 @@ export function buildGraph(
       badges: insertBadge(matrix.insert),
       dcas: [],
       address: `/mtx/${pad2(matrix.id)}/mix/fader`,
+      stereoPair: matrix.stereo ? stereoPair('mtx', matrix.id) : undefined,
     })
 
     if (matrix.insert.on && matrix.insert.slot) {

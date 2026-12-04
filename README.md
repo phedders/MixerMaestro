@@ -373,6 +373,11 @@ client disconnects or the source is no longer a live console.
 - Mouse wheel zooms, drag pans, **Fit** re-frames the current graph.
 - **Expand** hides the side panels and gives the diagram the full window width,
   which matters for a complete 32-channel show.
+- **Stereo-linked pairs** for channels, buses and matrices are kept adjacent in
+  their column and ringed by a soft matching glow with a small link connector.
+  The links come from the desk's `/config/chlink`, `/config/buslink` and
+  `/config/mtxlink` state, so they follow the console without manual setup.
+  Focusing or selecting either half also keeps its partner visible.
 
 ## Exporting for documentation
 
@@ -407,7 +412,7 @@ decides what to show.
 | `bun run build:all` | Type-check, build UIs and compile the combined binary |
 | `bun run build` | Type-check and build the web pages |
 | `bun run start:binary` | Run `dist-bin/mixer-maestro` |
-| `bun test` | 98 tests across Flows, Proxy, Surfaces and shared core |
+| `bun test` | 107 tests across Flows, Proxy, Surfaces and shared core |
 | `bun run lint` | Oxlint |
 | `bun run dev:web` / `dev:flows` / `dev:proxy` | Run one side only |
 
