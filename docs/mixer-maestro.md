@@ -161,6 +161,8 @@ disables assertion acceptance and keeps local token login unchanged. For
 cross-origin iframe embedding, add the Service Maestro origin to
 `frameAncestors` (or `MIXER_MAESTRO_FRAME_ANCESTORS`); this switches the CSP
 `frame-ancestors` allow-list and removes `X-Frame-Options: SAMEORIGIN`.
+Same-origin embedding is always allowed, so the Mixer can keep opening its
+embedded Flows view when Mixer Maestro is itself embedded by Service Maestro.
 
 ## Single binary
 

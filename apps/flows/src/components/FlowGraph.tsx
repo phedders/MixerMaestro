@@ -665,24 +665,24 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
                   y={24}
                   fill={muted ? '#7c8a90' : '#e4ecef'}
                   fontFamily={FONT}
-                  fontSize={12.5}
+                  fontSize={13.4}
                   fontWeight={600}
                 >
                   {truncate(
                     node.label,
                     node.db === null ? node.width - 28 : node.width - 74,
-                    6.7,
+                    7.1,
                   )}
                 </text>
 
                 <text
                   x={14}
-                  y={40}
-                  fill="#8c9ca3"
+                  y={37}
+                  fill="#97a8af"
                   fontFamily={MONO}
-                  fontSize={8.8}
+                  fontSize={10.2}
                 >
-                  {truncate(node.sublabel, node.width - 28, 5.1)}
+                  {truncate(node.sublabel, node.width - 28, 6)}
                 </text>
 
                 {dbText ? (
@@ -719,7 +719,7 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
                       return (
                         <rect
                           x={6}
-                          y={node.height - 4}
+                          y={node.height - 3}
                           width={(node.width - 12) * heat}
                           height={2}
                           rx={1}

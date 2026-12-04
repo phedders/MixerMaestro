@@ -148,7 +148,9 @@ The classifier is intentionally conservative:
   for `main`, `flows`, `mixer`, `proxy` and `surfaces`.
 - Cross-origin iframe embedding requires the Service Maestro origin in
   `frameAncestors` (or `MIXER_MAESTRO_FRAME_ANCESTORS`). When set, Mixer Maestro
-  emits a CSP `frame-ancestors` allow-list and omits `X-Frame-Options`.
+  emits a CSP `frame-ancestors` allow-list (including `'self'`) and omits
+  `X-Frame-Options`. Keeping `'self'` allows the Mixer's embedded Flows view to
+  load with Mixer Maestro itself framed by Service Maestro.
 
 ### Giving a UDP endpoint a token
 
@@ -247,7 +249,7 @@ common fields.
 | `sessionTtlHours` | `12` | Web session lifetime |
 | `sessionSecret` | random | HMAC key; set it to keep sessions across restarts |
 | `serviceMaestroSecret` | empty | Shared HS256 secret for signed Service Maestro assertions; empty disables them |
-| `frameAncestors` | `[]` | Origins allowed to embed Mixer Maestro, e.g. `["https://service-maestro.example"]`; empty means same-origin only |
+| `frameAncestors` | `[]` | Additional origins allowed to embed Mixer Maestro, e.g. `["https://service-maestro.example"]`; same-origin is always allowed |
 | `clientTtlSeconds` | `60` | Forget idle UDP/Web OSC clients after this |
 | `maxUdpClients` | `64` | Safety cap for the endpoint registry |
 | `meterBanks` | `[2,4,9]` | Meter banks subscribed at startup |

@@ -50,13 +50,13 @@ export const SECTION_COLORS: Record<Section, string> = {
 }
 
 const NODE_SIZES: Record<Section, { width: number; height: number }> = {
-  input: { width: 126, height: 42 },
+  input: { width: 132, height: 48 },
   channel: { width: 176, height: 58 },
   bus: { width: 154, height: 54 },
   matrix: { width: 150, height: 52 },
   main: { width: 146, height: 54 },
   fx: { width: 148, height: 50 },
-  output: { width: 112, height: 42 },
+  output: { width: 118, height: 48 },
 }
 
 /** Fixed left-to-right layers, also used to force dagre's rank spacing. */

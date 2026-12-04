@@ -292,6 +292,15 @@ async function main(): Promise<void> {
   process.on('SIGTERM', () => shutdown(0))
 }
 
+/**
+ * Same-origin framing must stay allowed even when external ancestors are
+ * configured: the Mixer embeds Flows in an iframe, and the browser checks
+ * every ancestor in the chain, not only the top-level page.
+ */
+export function frameAncestorsPolicy(configured: string[]): string {
+  return [...new Set(["'self'", ...configured])].join(' ')
+}
+
 async function handleRequest(
   req: IncomingMessage,
   res: ServerResponse,
@@ -309,7 +318,7 @@ async function handleRequest(
   }
   res.setHeader(
     'content-security-policy',
-    `frame-ancestors ${frameAncestors.length ? frameAncestors.join(' ') : "'self'"}`,
+    `frame-ancestors ${frameAncestorsPolicy(frameAncestors)}`,
   )
   res.setHeader('referrer-policy', 'no-referrer')
   if (!runtime) {

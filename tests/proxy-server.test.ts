@@ -10,6 +10,7 @@ import type { ClientInfo, XRemoteStatus } from '../packages/core/xremote.ts'
 import { defaultWledConfig } from '../apps/proxy/server/wled.ts'
 import type { WebSocket } from 'ws'
 import { Auth } from '../apps/proxy/server/auth.ts'
+import { frameAncestorsPolicy } from '../apps/proxy/server/index.ts'
 import type { XRemoteConfig } from '../apps/proxy/server/config.ts'
 import { XRemoteProxy } from '../apps/proxy/server/proxy.ts'
 
@@ -939,4 +940,16 @@ test('serves raw OSC over a WebSocket transport', async (t) => {
 
   proxy.removeWebOscClient(id)
   await waitFor(() => !clients.some((client) => client.id === id))
+})
+
+test('configured frame ancestors keep same-origin embedding allowed', () => {
+  assert.equal(frameAncestorsPolicy([]), "'self'")
+  assert.equal(
+    frameAncestorsPolicy(['https://10.88.8.4:8899']),
+    "'self' https://10.88.8.4:8899",
+  )
+  assert.equal(
+    frameAncestorsPolicy(["'self'", 'https://service.example']),
+    "'self' https://service.example",
+  )
 })
