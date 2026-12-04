@@ -2,7 +2,7 @@
 # Mixer Maestro — self-contained Bun binary image.
 
 FROM docker.io/oven/bun:1.4.5 AS build
-ARG VERSION=0.5.0
+ARG VERSION=0.5.1
 WORKDIR /src
 ENV VERSION=${VERSION}
 
@@ -15,7 +15,7 @@ COPY . .
 RUN bun run build:all
 
 FROM docker.io/library/debian:bookworm-slim AS runtime
-ARG VERSION=0.5.0
+ARG VERSION=0.5.1
 ENV DEBIAN_FRONTEND=noninteractive
 LABEL org.opencontainers.image.title="Mixer Maestro" \
       org.opencontainers.image.description="One binary for X32, WING and SQ control, signal flow and surfaces" \

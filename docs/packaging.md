@@ -103,9 +103,9 @@ is added to the build matrix.
 unit, sysusers/tmpfiles entries and docs:
 
 ```bash
-VERSION=0.5.0 ARCH=amd64 \
+VERSION=0.5.1 ARCH=amd64 \
   nfpm package -f packaging/nfpm.yaml -p deb -t dist-pkg
-VERSION=0.5.0 ARCH=amd64 \
+VERSION=0.5.1 ARCH=amd64 \
   nfpm package -f packaging/nfpm.yaml -p rpm -t dist-pkg
 ```
 
@@ -168,8 +168,8 @@ There is no ALSA on Windows/macOS. The transport plan is:
 Tag format is `v<semver>`:
 
 ```bash
-git tag v0.5.0
-git push origin v0.5.0
+git tag v0.5.1
+git push origin v0.5.1
 ```
 
 Published URLs:
