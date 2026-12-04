@@ -64,6 +64,11 @@ beside the graph; on narrower screens they become tabs. Dragging a band changes
 frequency and gain, and the mouse wheel over a band changes Q. The header
 contains EQ enable, Reload and Close.
 
+Gate and compressor each have a draggable transfer-curve graph: drag the
+threshold handle horizontally, the gate range handle vertically, or the
+compressor ratio handle vertically. Attack/hold/release and fine range/ratio
+controls remain below each graph.
+
 DCA, bus and matrix strips carry a **spill** icon. It switches to the related
 view and filters it to the connected strips:
 - DCA → input channels whose DCA membership bit is set;

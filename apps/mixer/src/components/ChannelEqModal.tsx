@@ -4,6 +4,7 @@ import { formatDb } from '../../../../packages/core/level.ts'
 import { api, OSC } from '../api.ts'
 import { pad2, type ParamMap } from '../params.ts'
 import { configAddresses } from './ChannelConfig.tsx'
+import { DynamicsGraph } from './DynamicsGraph.tsx'
 
 const EQ_TYPES = ['LCut', 'LShv', 'PEQ', 'VEQ', 'HShv', 'HCut']
 const RATIOS = [1.1, 1.3, 1.5, 2, 2.5, 3, 4, 5, 7, 10, 20, 100]
@@ -394,6 +395,22 @@ export function ChannelEqModal({
   const gateOn = readBool(merged, `${base}/gate/on`)
   const compOn = readBool(merged, `${base}/dyn/on`)
   const selected = bands[selectedBand] ?? bands[0]
+  const gateThreshold = rawToLinear(
+    readRaw(merged, `${base}/gate/thr`, 0.5),
+    -80,
+    0,
+  )
+  const gateRange = rawToLinear(
+    readRaw(merged, `${base}/gate/range`, 0.5),
+    3,
+    60,
+  )
+  const compThreshold = rawToLinear(
+    readRaw(merged, `${base}/dyn/thr`, 0.5),
+    -60,
+    0,
+  )
+  const ratioIndex = Math.round(readRaw(merged, `${base}/dyn/ratio`, 0))
 
   const updateBand = (band: number, patch: Partial<Pick<EqBand, 'freq' | 'gain' | 'q'>>) => {
     if (!writable) return
@@ -615,17 +632,35 @@ export function ChannelEqModal({
                   {gateOn ? 'ON' : 'OFF'}
                 </ToggleChip>
               </div>
-              <ParamSlider
-                label="Threshold"
-                value={readRaw(merged, `${base}/gate/thr`, 0.5)}
-                display={`${formatDb(rawToLinear(readRaw(merged, `${base}/gate/thr`, 0.5), -80, 0))} dB`}
+              <DynamicsGraph
+                kind="gate"
+                threshold={gateThreshold}
+                range={gateRange}
+                ratioIndex={ratioIndex}
+                ratios={RATIOS}
                 disabled={!writable || !hasExtras}
-                onChange={(value) => setRaw(`${base}/gate/thr`, value)}
+                onChange={(patch) => {
+                  if (patch.threshold !== undefined) {
+                    setRaw(
+                      `${base}/gate/thr`,
+                      linearToRaw(patch.threshold, -80, 0),
+                    )
+                  }
+                  if (patch.range !== undefined) {
+                    setRaw(
+                      `${base}/gate/range`,
+                      linearToRaw(patch.range, 3, 60),
+                    )
+                  }
+                }}
               />
+              <p className="eq-hint">
+                Drag the threshold or range handle.
+              </p>
               <ParamSlider
                 label="Range"
                 value={readRaw(merged, `${base}/gate/range`, 0.5)}
-                display={`${formatDb(rawToLinear(readRaw(merged, `${base}/gate/range`, 0.5), 3, 60))} dB`}
+                display={`${formatDb(gateRange)} dB`}
                 disabled={!writable || !hasExtras}
                 onChange={(value) => setRaw(`${base}/gate/range`, value)}
               />
@@ -665,17 +700,32 @@ export function ChannelEqModal({
                   {compOn ? 'ON' : 'OFF'}
                 </ToggleChip>
               </div>
-              <ParamSlider
-                label="Threshold"
-                value={readRaw(merged, `${base}/dyn/thr`, 0.5)}
-                display={`${formatDb(rawToLinear(readRaw(merged, `${base}/dyn/thr`, 0.5), -60, 0))} dB`}
+              <DynamicsGraph
+                kind="compressor"
+                threshold={compThreshold}
+                range={0}
+                ratioIndex={ratioIndex}
+                ratios={RATIOS}
                 disabled={!writable || !hasExtras}
-                onChange={(value) => setRaw(`${base}/dyn/thr`, value)}
+                onChange={(patch) => {
+                  if (patch.threshold !== undefined) {
+                    setRaw(
+                      `${base}/dyn/thr`,
+                      linearToRaw(patch.threshold, -60, 0),
+                    )
+                  }
+                  if (patch.ratioIndex !== undefined) {
+                    setInt(`${base}/dyn/ratio`, patch.ratioIndex)
+                  }
+                }}
               />
+              <p className="eq-hint">
+                Drag the threshold or ratio handle.
+              </p>
               <label className="eq-select">
                 <span>Ratio</span>
                 <select
-                  value={Math.round(readRaw(merged, `${base}/dyn/ratio`, 0))}
+                  value={ratioIndex}
                   disabled={!writable || !hasExtras}
                   onChange={(event) =>
                     setInt(`${base}/dyn/ratio`, Number(event.target.value))

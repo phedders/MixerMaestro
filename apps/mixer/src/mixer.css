@@ -2511,7 +2511,7 @@ input[type='range']:disabled {
 
 .eq-modal-body.is-wide {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 370px;
+  grid-template-columns: minmax(0, 1fr) 420px;
   gap: 14px;
   align-items: start;
 }
@@ -2757,4 +2757,37 @@ input[type='range']:disabled {
     height: auto;
     max-height: none;
   }
+}
+
+/* Gate / compressor transfer graphs */
+.dyn-graph-wrap {
+  margin: 2px 0 9px;
+  padding: 4px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: #090d0f;
+}
+
+.dyn-graph {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: none;
+  user-select: none;
+}
+
+.dyn-graph .dyn-handle circle {
+  transition: filter 0.12s ease;
+}
+
+.dyn-graph .dyn-handle:hover circle {
+  filter: drop-shadow(0 0 7px currentColor);
+}
+
+.dyn-graph-gate {
+  color: var(--amber);
+}
+
+.dyn-graph-compressor {
+  color: var(--cyan);
 }
