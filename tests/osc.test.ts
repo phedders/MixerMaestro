@@ -91,3 +91,26 @@ test('rejects a mismatched type string', () => {
 test('rejects addresses without a leading slash', () => {
   assert.throws(() => encodeMessage({ address: 'ch/01', args: [] }))
 })
+
+test('decodes untagged no-argument messages used by some X32 clients', () => {
+  const encoder = new TextEncoder()
+  const packet = (address: string, padded: boolean) => {
+    const bytes = encoder.encode(address)
+    const length = padded ? Math.ceil((bytes.length + 1) / 4) * 4 : bytes.length + 1
+    const data = new Uint8Array(length)
+    data.set(bytes)
+    return data
+  }
+
+  assert.deepEqual(decodeMessage(packet('/xinfo', true)), {
+    address: '/xinfo',
+    args: [],
+    types: '',
+  })
+  assert.deepEqual(decodeMessage(packet('/xremote', false)), {
+    address: '/xremote',
+    args: [],
+    types: '',
+  })
+  assert.throws(() => decodeMessage(packet('/xinfo', true).slice(0, 4)))
+})

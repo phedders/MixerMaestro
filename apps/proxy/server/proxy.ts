@@ -48,8 +48,9 @@ import {
 import { ParamStore } from './state.ts'
 
 const VERSION = process.env.npm_package_version ?? '0.2.0'
-const CLIENT_RATE = 400
-const CLIENT_BURST = 800
+// Mixing Station's initial sync can briefly exceed 1,000 OSC packets/s.
+const CLIENT_RATE = 2000
+const CLIENT_BURST = 4000
 const SNAPSHOT_BUNDLE = 32
 /** The X32 exposes meter banks 0-15. */
 const MAX_METER_BANK = 15
@@ -488,6 +489,16 @@ export class XRemoteProxy {
           `${address} is not supported by the ${this.adapter.profile.name} adapter`,
         )
       }
+
+      // The Xremote stream keeps this store current. Answer cached reads
+      // immediately instead of making every controller sync wait for a desk
+      // round-trip; fall back to the desk for paths outside the mirror.
+      const cached = this.store.get(address)
+      if (cached) {
+        const entry = toParamEntry(cached)
+        if (entry) return entry
+      }
+
       const message = await this.queryDesk(native.address, { timeoutMs })
       const canonical = this.adapter.toCanonical(message)
       return canonical ? toParamEntry(canonical) : null
@@ -527,6 +538,21 @@ export class XRemoteProxy {
       this.onClientPacket(data, remote)
     })
     socket.on('error', (error) => {
+      // A controller that closes its discovery socket immediately can make the
+      // kernel report the reply as ICMP port-unreachable. That is a downstream
+      // client problem, not a lost desk connection; keep serving everyone else.
+      const code = (error as NodeJS.ErrnoException).code
+      if (
+        code === 'ECONNREFUSED' ||
+        code === 'EHOSTUNREACH' ||
+        code === 'ENETUNREACH'
+      ) {
+        this.events.onLog?.(
+          'debug',
+          `UDP client send failed: ${error.message}`,
+        )
+        return
+      }
       this.events.onLog?.('error', `UDP listener error: ${error.message}`)
       this.message = `UDP listener error: ${error.message}`
       this.linkState = 'error'
@@ -812,7 +838,11 @@ export class XRemoteProxy {
     let messages: OscMessage[]
     try {
       messages = decodePacket(new Uint8Array(data))
-    } catch {
+    } catch (error) {
+      this.events.onLog?.(
+        'debug',
+        `malformed OSC packet from ${client.id}: ${errorMessage(error)}`,
+      )
       this.sendError(client, 'malformed OSC packet')
       return
     }
@@ -863,6 +893,10 @@ export class XRemoteProxy {
       if (!client.subscribed) this.subscribeClient(client)
       return
     }
+
+    // Answer identity from the cached desk identity. Discovery clients use a
+    // short timeout and must not wait for another desk round-trip.
+    if (address === '/xinfo' && (await this.answerIdentity(client))) return
 
     if (address === '/meters' || address.startsWith('/meters/')) {
       this.handleMeterSubscription(client, message)
@@ -930,7 +964,16 @@ export class XRemoteProxy {
           true,
           1200,
         )
-        if (entry) this.sendMessage(client, entryToMessage(entry))
+        if (entry) {
+          const advertised =
+            entry.address === '/xinfo'
+              ? rewriteIdentityHost(
+                  entry,
+                  await localAddressFor(client.ip),
+                )
+              : entry
+          this.sendMessage(client, entryToMessage(advertised))
+        }
       } catch (error) {
         this.sendError(client, errorMessage(error))
       }
@@ -943,6 +986,32 @@ export class XRemoteProxy {
     } catch (error) {
       this.sendError(client, errorMessage(error))
     }
+  }
+
+  private async answerIdentity(client: UdpClient): Promise<boolean> {
+    if (this.adapter.profile.id !== 'x32') return false
+    const identity = this.identity
+    if (this.linkState !== 'ready' || !identity) return false
+
+    const host = await localAddressFor(client.ip)
+    this.sendMessage(
+      client,
+      entryToMessage({
+        address: '/xinfo',
+        args: [
+          { type: 's', value: host ?? identity.host },
+          {
+            type: 's',
+            value: identity.name
+              ? `${identity.name} (Proxy)`
+              : 'Mixer Maestro (Proxy)',
+          },
+          { type: 's', value: identity.model },
+          { type: 's', value: identity.firmware },
+        ],
+      }),
+    )
+    return true
   }
 
   private subscribeClient(client: UdpClient): void {
@@ -1285,4 +1354,54 @@ function meterBanksIn(args: OscArgument[]): number[] {
     if (bank >= 0 && bank <= MAX_METER_BANK) banks.add(bank)
   }
   return [...banks]
+}
+
+/** The X32 `/xinfo` payload starts with the console IP address. */
+function rewriteIdentityHost(entry: ParamEntry, host: string | null): ParamEntry {
+  if (!host) return entry
+  const index = entry.args.findIndex(
+    (arg) => arg.type === 's' && /^\d{1,3}(\.\d{1,3}){3}$/.test(String(arg.value)),
+  )
+  if (index < 0 || entry.args[index].value === host) return entry
+  const args = entry.args.slice()
+  args[index] = { type: 's', value: host }
+  return { address: entry.address, args }
+}
+
+/**
+ * Advertise the proxy address the client can actually reach, not the desk IP
+ * stored in `/xinfo`. A UDP connect makes the kernel choose the route source
+ * address without sending a packet.
+ */
+function localAddressFor(remoteIp: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    const socket = dgram.createSocket('udp4')
+    let settled = false
+    const finish = (value: string | null) => {
+      if (settled) return
+      settled = true
+      try {
+        socket.close()
+      } catch {
+        // Socket may already be closed after an error.
+      }
+      resolve(value)
+    }
+    const timer = setTimeout(() => finish(null), 500)
+    timer.unref?.()
+    socket.once('error', () => {
+      clearTimeout(timer)
+      finish(null)
+    })
+    try {
+      socket.connect(10023, remoteIp, () => {
+        clearTimeout(timer)
+        const address = socket.address().address
+        finish(address && address !== '0.0.0.0' ? address : null)
+      })
+    } catch {
+      clearTimeout(timer)
+      finish(null)
+    }
+  })
 }

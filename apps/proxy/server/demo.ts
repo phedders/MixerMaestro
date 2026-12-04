@@ -165,7 +165,7 @@ export class DemoDesk implements DeskTransport {
     if (address === '/xinfo') {
       return Promise.resolve({
         address,
-        args: ['127.0.0.1', 'XREMOTE DEMO', 'X32', '4.13'],
+        args: ['192.0.2.10', 'XREMOTE DEMO', 'X32', '4.13'],
         types: 'ssss',
       })
     }

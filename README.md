@@ -391,10 +391,11 @@ No app needs to know the Proxy exists. Two things to check:
    temporarily from **Proxy → Clients & access**.
 
 2. **Choose the Proxy during discovery.** A broadcast `/xinfo` can list both the
-   real console and the Proxy. Select the Proxy entry; connecting straight to the
-   console bypasses policy and the parameter store. In Docker, Podman or Incus,
-   broadcast discovery usually stops at the container network — enter the Proxy
-   IP manually or use host/macvlan networking.
+   real console and the Proxy. The Proxy advertises its own IP and a
+   `(Proxy)`-suffixed name, so select that entry; connecting straight to the
+   console bypasses policy and the parameter store. Broadcast discovery does not
+   cross VLANs, WireGuard/VPN links, or Docker/Podman/Incus bridge networks — in
+   those cases add the Proxy IP manually (port `10023`).
 
 Meter banks `0`–`15`, `/meters`, `/batchsubscribe` + `/renew` and
 `/formatsubscribe` are supported. See [docs/proxy.md](docs/proxy.md) for the

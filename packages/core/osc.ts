@@ -150,9 +150,19 @@ function readCString(
 export function decodeMessage(data: Uint8Array): OscMessage {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
   const address = readCString(data, view, 0)
+
+  // The X32 accepts commands without an OSC type tag string, and some
+  // controllers send /xinfo and /xremote that way. A packet that ends at the
+  // address (or only has padding after it) is an unambiguous no-argument
+  // message; an untagged message with arguments stays an error.
+  if (address.next >= data.length) {
+    return { address: address.value, args: [], types: '' }
+  }
+
   const tag = readCString(data, view, address.next)
 
   if (!tag.value.startsWith(',')) {
+    if (tag.value === '') return { address: address.value, args: [], types: '' }
     throw new Error('OSC message is missing its type tag string')
   }
 

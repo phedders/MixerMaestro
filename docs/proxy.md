@@ -116,9 +116,13 @@ The client's source address decides its role. Because these apps cannot send
 X-LIVE transport. A connected endpoint can also be pinned temporarily from
 **Clients & access**.
 
-Broadcast discovery may return both the real console and the proxy; choose the
-proxy entry. The proxy owns the console's Xremote subscription, so do not point
-the app at the console directly if you expect policy, history or I/O usage.
+The proxy answers `/xinfo` from its cached identity, advertises the address the
+client can reach, and appends `(Proxy)` to the console name. Broadcast discovery
+can therefore list both the real console and the proxy; choose the proxy entry.
+Broadcasts do not cross VLANs, VPN/WireGuard links or container bridges, so on a
+remote or container network add the proxy IP manually. The proxy owns the
+console's Xremote subscription, so do not point the app at the console directly
+if you expect policy, history or I/O usage.
 
 ## Roles and policy
 
@@ -257,9 +261,17 @@ access.
   intercepted, the bank is added to the proxy's subscription set, and only that
   client receives the resulting `/meters/N` packets. Banks `0`–`15` are accepted;
   a bare `/meters` means bank `0`.
+- **Discovery**: `/xinfo` is answered from the cached desk identity, not with a
+  new desk query. The first payload field is the proxy address that routes to
+  the requesting client, and the name ends in `(Proxy)` so it is distinct from
+  the console's own broadcast reply.
 - **Snapshot replay**: a client that sends `/xremote` is sent the cached
   parameters as bundles, then live changes. New clients catch up immediately
-  instead of waiting for the next desk change.
+  instead of waiting for the next desk change. Cached reads are answered
+  directly from the store, so a controller sync does not serialize through the
+  desk.
+- **Transient client errors**: an ICMP port-unreachable caused by a discovery
+  socket closing early is ignored; it never marks the desk link as failed.
 - **Batch and polling subscriptions**: `/batchsubscribe`, `/formatsubscribe`,
   `/subscribe`, `/renew` and `/unsubscribe` are forwarded to the desk and treated
   as read-side operations, so every role may use them. Meter paths named in

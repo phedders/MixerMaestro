@@ -16,6 +16,13 @@ const USERS = [
   { name: 'foh', role: 'operator' as const, token: 'foh-token-456' },
 ]
 
+function untagged(address: string): Uint8Array {
+  const bytes = new TextEncoder().encode(address)
+  const packet = new Uint8Array(Math.ceil((bytes.length + 1) / 4) * 4)
+  packet.set(bytes)
+  return packet
+}
+
 function makeConfig(): XRemoteConfig {
   return {
     webHost: '127.0.0.1',
@@ -87,6 +94,10 @@ class UdpHarness {
       port,
       '127.0.0.1',
     )
+  }
+
+  raw(port: number, packet: Uint8Array): void {
+    this.socket.send(packet, port, '127.0.0.1')
   }
 
   next(
@@ -165,6 +176,7 @@ test('proxies queries, writes, roles, snapshots and meters', async (t) => {
   // A viewer can read identity and parameters.
   harness.send(udp.port, { address: '/xinfo', args: [] })
   const info = await harness.next((message) => message.address === '/xinfo')
+  assert.equal(info.message.args[0], '127.0.0.1')
   assert.equal(info.message.args[2], 'X32')
 
   harness.send(udp.port, { address: '/ch/01/mix/fader', args: [] })
@@ -289,13 +301,15 @@ test('supports polling and batch subscriptions from third-party X32 clients', as
   t.after(() => harness.close())
   const clientId = `127.0.0.1:${clientPort}`
 
-  // Discovery and identity work exactly like a console on the LAN.
-  harness.send(udp.port, { address: '/xinfo', args: [] })
+  // Discovery and identity work exactly like a console on the LAN. Some
+  // clients send these commands without an OSC type tag; the X32 accepts that.
+  harness.raw(udp.port, untagged('/xinfo'))
   const info = await harness.next((message) => message.address === '/xinfo')
+  assert.equal(info.message.args[0], '127.0.0.1')
   assert.equal(info.message.args[2], 'X32')
 
   // Mixing Station style event subscription.
-  harness.send(udp.port, { address: '/xremote', args: [] })
+  harness.raw(udp.port, untagged('/xremote'))
   const cached = await harness.next(
     (message) => message.address === '/ch/01/config/name',
   )
@@ -373,4 +387,54 @@ test('supports polling and batch subscriptions from third-party X32 clients', as
       clients.find((client) => client.id === clientId)?.meters.includes(1) ===
       false,
   )
+})
+
+test('a discovery probe that closes early does not take the proxy offline', async (t) => {
+  const config = makeConfig()
+  let status: XRemoteStatus | null = null
+  const proxy = new XRemoteProxy(
+    config,
+    new Auth(config.users, config.sessionSecret, 1),
+    {
+      onParam: () => {},
+      onMeter: () => {},
+      onStatus: (next) => {
+        status = next
+      },
+      onClients: () => {},
+    },
+  )
+
+  await proxy.start()
+  t.after(() => proxy.stop())
+  await waitFor(() => status?.state === 'ready')
+  const udp = proxy.udpAddress()
+  assert.ok(udp)
+
+  // Discovery sockets are often closed as soon as the request is sent. The
+  // resulting ICMP port-unreachable must not be treated as a desk failure.
+  for (let index = 0; index < 3; index += 1) {
+    const probe = dgram.createSocket('udp4')
+    await new Promise<void>((resolve) => probe.bind(0, '127.0.0.1', resolve))
+    await new Promise<void>((resolve) => {
+      probe.send(
+        encodeMessage({ address: '/xinfo', args: [] }),
+        udp.port,
+        '127.0.0.1',
+        () => resolve(),
+      )
+    })
+    probe.close()
+  }
+
+  await new Promise((resolve) => setTimeout(resolve, 250))
+  assert.equal(status?.state, 'ready')
+
+  const harness = new UdpHarness()
+  const clientPort = await harness.open()
+  t.after(() => harness.close())
+  assert.ok(clientPort > 0)
+  harness.send(udp.port, { address: '/xinfo', args: [] })
+  const info = await harness.next((message) => message.address === '/xinfo')
+  assert.equal(info.message.args[2], 'X32')
 })
