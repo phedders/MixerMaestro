@@ -95,8 +95,13 @@ export function encodeMessage(
       }
       size += 4 + align4(arg.length)
     } else {
-      if (typeof arg !== 'number' || !Number.isFinite(arg)) {
+      if (typeof arg !== 'number') {
         throw new Error(`OSC argument ${index} is tagged as a number`)
+      }
+      // The X32 uses NaN for unused FX parameters. Float arguments may carry
+      // NaN or infinity; int32 is validated below.
+      if (type === 'i' && !Number.isInteger(arg)) {
+        throw new Error(`OSC argument ${index} is tagged as an integer`)
       }
       size += 4
     }

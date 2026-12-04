@@ -527,6 +527,41 @@ export class XRemoteProxy {
     return null
   }
 
+  /**
+   * Read a value and return the desk's OSC message unchanged. This keeps
+   * values the UI/model layer cannot represent, such as the NaN floats the X32
+   * uses for unused FX parameters, available to third-party controllers.
+   */
+  private async queryRaw(
+    address: string,
+    args: ParamArg[],
+    timeoutMs: number,
+  ): Promise<OscMessage> {
+    const { args: oscArgs, types } = fromParamArgs(args)
+    if (oscArgs.length > 0) {
+      throw new BadRequestError('a query cannot carry arguments')
+    }
+    if (accessFor(address, oscArgs) !== 'read') {
+      throw new BadRequestError(`${address} is not a read-only parameter`)
+    }
+    const native = this.adapter.toNative(address, oscArgs)
+    if (!native) {
+      throw new BadRequestError(
+        `${address} is not supported by the ${this.adapter.profile.name} adapter`,
+      )
+    }
+
+    const cached = this.store.get(address)
+    if (cached) return cached
+
+    const message = await this.queryDesk(native.address, {
+      timeoutMs,
+      args: native.args,
+      types: native.types ?? types,
+    })
+    return this.adapter.toCanonical(message) ?? message
+  }
+
   refresh(): { started: boolean; message: string } {
     if (this.refreshRunning) {
       return { started: false, message: 'a refresh is already running' }
@@ -984,23 +1019,8 @@ export class XRemoteProxy {
 
     if (access === 'read') {
       try {
-        const entry = await this.execute(
-          client.role,
-          address,
-          args,
-          true,
-          1200,
-        )
-        if (entry) {
-          const advertised =
-            entry.address === '/xinfo'
-              ? rewriteIdentityHost(
-                  entry,
-                  await localAddressFor(client.ip),
-                )
-              : entry
-          this.sendMessage(client, entryToMessage(advertised))
-        }
+        const reply = await this.queryRaw(address, args, 1200)
+        this.sendMessage(client, reply)
       } catch (error) {
         const reason = errorMessage(error)
         this.events.onLog?.(
@@ -1432,12 +1452,10 @@ export class XRemoteProxy {
 
   private async queryDesk(
     address: string,
-    options: { timeoutMs: number },
+    options: { timeoutMs: number; args?: OscArgument[]; types?: string },
   ): Promise<OscMessage> {
     try {
-      return await this.requireDesk().query(address, {
-        timeoutMs: options.timeoutMs,
-      })
+      return await this.requireDesk().query(address, options)
     } catch (error) {
       if (error instanceof DeskOfflineError) throw error
       throw new DeskOfflineError(errorMessage(error))
@@ -1496,18 +1514,6 @@ function meterBanksIn(args: OscArgument[]): number[] {
     if (bank >= 0 && bank <= MAX_METER_BANK) banks.add(bank)
   }
   return [...banks]
-}
-
-/** The X32 `/xinfo` payload starts with the console IP address. */
-function rewriteIdentityHost(entry: ParamEntry, host: string | null): ParamEntry {
-  if (!host) return entry
-  const index = entry.args.findIndex(
-    (arg) => arg.type === 's' && /^\d{1,3}(\.\d{1,3}){3}$/.test(String(arg.value)),
-  )
-  if (index < 0 || entry.args[index].value === host) return entry
-  const args = entry.args.slice()
-  args[index] = { type: 's', value: host }
-  return { address: entry.address, args }
 }
 
 /**

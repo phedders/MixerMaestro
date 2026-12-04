@@ -594,3 +594,38 @@ test('streams /showdump node lines to the requesting client', async (t) => {
     false,
   )
 })
+
+test('forwards NaN FX parameter replies to third-party clients', async (t) => {
+  const config = makeConfig()
+  let status: XRemoteStatus | null = null
+  const proxy = new XRemoteProxy(
+    config,
+    new Auth(config.users, config.sessionSecret, 1),
+    {
+      onParam: () => {},
+      onMeter: () => {},
+      onStatus: (next) => {
+        status = next
+      },
+      onClients: () => {},
+    },
+  )
+
+  await proxy.start()
+  t.after(() => proxy.stop())
+  await waitFor(() => status?.state === 'ready')
+  const udp = proxy.udpAddress()
+  assert.ok(udp)
+
+  const harness = new UdpHarness()
+  await harness.open()
+  t.after(() => harness.close())
+
+  harness.send(udp.port, { address: '/fx/3/par/16', args: [] })
+  const reply = await harness.next(
+    (message) => message.address === '/fx/3/par/16',
+    2500,
+  )
+  assert.equal(reply.message.types, 'f')
+  assert.equal(Number.isNaN(reply.message.args[0]), true)
+})

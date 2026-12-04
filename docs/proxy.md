@@ -264,6 +264,9 @@ access.
 - **Show dump**: `/showdump` returns a burst of legacy bare `node` lines under
   `/-show/`. The proxy collects the burst and forwards it to the requesting
   client; it does not wait for a single matching `/showdump` reply.
+- **Verbatim reads**: third-party reads return the desk's OSC message unchanged,
+  including NaN floats for unused FX parameters. The UI/store still omits
+  values it cannot represent.
 - **Node queries**: `/node` with a path (or `/node/<path>`) is a read-only text
   query. The proxy serializes them so replies cannot be mismatched, and forwards
   the console's legacy bare `node` reply address unchanged. Mixing Station uses

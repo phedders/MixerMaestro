@@ -125,3 +125,11 @@ test('can encode the X32 legacy bare "node" reply address', () => {
   assert.deepEqual(decoded.args, ['/ch/01/mix ON\n'])
   assert.throws(() => encodeMessage({ address: 'node', args: [] }))
 })
+
+test('round trips the NaN floats used by unused FX parameters', () => {
+  const decoded = decodeMessage(
+    encodeMessage({ address: '/fx/3/par/16', args: [Number.NaN], types: 'f' }),
+  )
+  assert.equal(decoded.types, 'f')
+  assert.equal(Number.isNaN(decoded.args[0]), true)
+})

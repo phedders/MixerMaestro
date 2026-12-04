@@ -187,6 +187,10 @@ export class DemoDesk implements DeskTransport {
       })
     }
 
+    if (address === '/fx/3/par/16') {
+      return Promise.resolve({ address, args: [Number.NaN], types: 'f' })
+    }
+
     const stored = this.params.get(address)
     if (stored) {
       return Promise.resolve({
