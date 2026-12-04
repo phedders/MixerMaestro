@@ -40,7 +40,11 @@ jobs:
           go-version: 'stable'
           cache: false
       - name: Resolve version
-        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "value=$version" >> "$GITHUB_OUTPUT"
       - name: Install dependencies
         run: bun install
       - name: Build native and cross-target binaries
@@ -49,28 +53,21 @@ jobs:
           for target in bun-linux-arm64 bun-windows-x64 bun-darwin-arm64 bun-darwin-x64; do
             BUN_TARGET="$target" bun run build:all
           done
-        env:
-          VERSION: ${{ env.VERSION }}
       - name: Build portable archives
         run: bun run package:portable
-        env:
-          VERSION: ${{ env.VERSION }}
       - name: Install nfpm
         run: |
           go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - name: Build deb and rpm packages
         run: |
-          nfpm package -f packaging/nfpm.yaml -p deb -t dist-pkg
-          nfpm package -f packaging/nfpm.yaml -p rpm -t dist-pkg
+          ARCH=amd64 nfpm package -f packaging/nfpm.yaml -p deb -t dist-pkg
+          ARCH=amd64 nfpm package -f packaging/nfpm.yaml -p rpm -t dist-pkg
           cp dist-bin/mixer-maestro dist-bin/mixer-maestro-amd64
           cp dist-bin/mixer-maestro-linux-arm64 dist-bin/mixer-maestro
           ARCH=arm64 nfpm package -f packaging/nfpm.yaml -p deb -t dist-pkg
           ARCH=arm64 nfpm package -f packaging/nfpm.yaml -p rpm -t dist-pkg
           cp dist-bin/mixer-maestro-amd64 dist-bin/mixer-maestro
-        env:
-          VERSION: ${{ env.VERSION }}
-          ARCH: amd64
       - name: Checksums
         run: |
           cd dist-pkg
@@ -90,11 +87,15 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
+      - id: version
+        name: Resolve version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "value=$version" >> "$GITHUB_OUTPUT"
       - id: image
         name: Resolve image name
-        run: |
-          echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -109,9 +110,9 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           build-args: |
-            VERSION=${{ env.VERSION }}
+            VERSION=${{ steps.version.outputs.value }}
           tags: |
-            ${{ steps.image.outputs.name }}:${{ env.VERSION }}
+            ${{ steps.image.outputs.name }}:${{ steps.version.outputs.value }}
             ${{ steps.image.outputs.name }}:latest
           provenance: true
           sbom: true
