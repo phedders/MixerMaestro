@@ -24,21 +24,52 @@ interface Toast {
 
 let toastID = 0
 
+function stripTokenFromUrl(): void {
+  const url = new URL(window.location.href)
+  if (!url.searchParams.has('token')) return
+  url.searchParams.delete('token')
+  window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`)
+}
+
 export default function App() {
   const [session, setSession] = useState<SessionInfo | null | undefined>(undefined)
 
   useEffect(() => {
     let cancelled = false
-    api
-      .session()
-      .then((next) => {
+    const loadSession = async () => {
+      try {
+        const next = await api.session()
         if (!cancelled) setSession(next)
-      })
-      .catch(() => {
+      } catch {
         if (!cancelled) setSession(null)
-      })
+      }
+    }
+    const applyAssertion = async (token: string, fromUrl: boolean) => {
+      try {
+        const next = await api.assertion(token)
+        if (cancelled) return
+        stripTokenFromUrl()
+        setSession(next)
+      } catch {
+        if (fromUrl) await loadSession()
+      }
+    }
+
+    const queryToken = new URLSearchParams(window.location.search).get('token')
+    if (queryToken) void applyAssertion(queryToken, true)
+    else void loadSession()
+
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: unknown; token?: unknown } | null
+      if (!data || data.type !== 'mixer-maestro:auth' || typeof data.token !== 'string') {
+        return
+      }
+      void applyAssertion(data.token, false)
+    }
+    window.addEventListener('message', onMessage)
     return () => {
       cancelled = true
+      window.removeEventListener('message', onMessage)
     }
   }, [])
 

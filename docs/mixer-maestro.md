@@ -126,6 +126,38 @@ the single outer header rather than stacking two.
 - Surface hardware gets an operator/admin role through the same policy.
 - Access rules, UDP ACLs and web users stay in the Proxy config.
 - External integrations use the same REST/WS control plane; MQTT later.
+- Service Maestro assertions are verified when `serviceMaestroSecret` (or
+  `SERVICE_MAESTRO_SECRET` / `SM_MIXER_MAESTRO_SECRET`) matches the assertion
+  secret. Grants from the `mixerMaestro` claim override the local role presets.
+
+### Service Maestro assertion flow
+
+Service Maestro signs a short-lived HS256 JWT with `iss: service-maestro`,
+`aud: mixer-maestro`, `sub`, `username` and a `mixerMaestro` grant map. Mixer
+Maestro verifies it with the shared secret and then either:
+
+- exchanges it at `POST /proxy/api/session/assertion` for a short-lived signed
+  session cookie (the embedded Main/Mixer pages do this automatically from the
+  `?token=` bootstrap and from the `mixer-maestro:auth` postMessage), or
+- accepts it directly on API and WebSocket requests as
+  `X-Mixer-Maestro-Assertion: <jwt>` or `?token=<jwt>`.
+
+Grant levels are `none`, `view`, `control` and `admin`. App path and API access
+is checked per grant: `/flows`, `/mixer`, `/proxy` and `/surfaces` require the
+matching grant, and Proxy administration requires `proxy: admin`. A session
+exchange is capped to the assertion's remaining lifetime.
+
+Configure both sides with the same long random value:
+
+```bash
+# Service Maestro
+SM_MIXER_MAESTRO_SECRET=...
+# Mixer Maestro
+SERVICE_MAESTRO_SECRET=...
+```
+
+In the JSON config the Mixer Maestro key is `serviceMaestroSecret`. Empty
+disables assertion acceptance and keeps local token login unchanged.
 
 ## Single binary
 
@@ -161,9 +193,7 @@ Done:
 
 Next:
 
-1. Implement signed service-maestro assertion passthrough (header/JWT) and
-   per-app grants.
-2. Add local passkeys/OAuth2 for standalone installs.
+1. Add local passkeys/OAuth2 for standalone installs.
 3. Build the Surfaces binding editor and add RTP/ALSA transports.
 4. Add Windows/macOS USB MIDI FFI and signed MSI/PKG artifacts.
 

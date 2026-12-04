@@ -53,6 +53,8 @@ export interface XRemoteConfig {
   users: UserConfig[]
   sessionTtlHours: number
   sessionSecret: string
+  /** Shared HS256 secret for signed Service Maestro assertions. Empty disables. */
+  serviceMaestroSecret: string
   clientTtlSeconds: number
   maxUdpClients: number
   meterBanks: number[]
@@ -138,6 +140,7 @@ export function loadConfig(
     wled: normalizeWledConfig(raw.wled),
     sessionTtlHours: optionalNumber(raw.sessionTtlHours) ?? 12,
     sessionSecret: optionalString(raw.sessionSecret) ?? '',
+    serviceMaestroSecret: optionalString(raw.serviceMaestroSecret) ?? '',
     clientTtlSeconds: optionalNumber(raw.clientTtlSeconds) ?? 60,
     maxUdpClients: optionalNumber(raw.maxUdpClients) ?? 64,
     meterBanks: parseMeterBanks(raw.meterBanks),
@@ -378,6 +381,10 @@ function applyEnv(config: XRemoteConfig): void {
   const secret = env('SESSION_SECRET')?.trim()
   if (secret) config.sessionSecret = secret
 
+  const serviceMaestroSecret =
+    env('SERVICE_MAESTRO_SECRET')?.trim() ?? env('SM_MIXER_MAESTRO_SECRET')?.trim()
+  if (serviceMaestroSecret) config.serviceMaestroSecret = serviceMaestroSecret
+
   const role = env('DEFAULT_ROLE')?.trim()
   if (role) {
     if (!isRole(role)) {
@@ -411,6 +418,14 @@ function applyNumberEnv(config: XRemoteConfig, warnings: string[]): void {
 
   if (config.sessionSecret.length > 0 && config.sessionSecret.length < 16) {
     warnings.push('sessionSecret is short; use at least 32 random characters')
+  }
+  if (
+    config.serviceMaestroSecret.length > 0 &&
+    config.serviceMaestroSecret.length < 16
+  ) {
+    warnings.push(
+      'serviceMaestroSecret is short; use the same long random secret as Service Maestro',
+    )
   }
 }
 

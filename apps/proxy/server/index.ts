@@ -4,7 +4,10 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { WebSocketServer, type RawData } from 'ws'
 import {
+  canViewApp,
   isRole,
+  permissionsForRole,
+  type AppPermissions,
   type ClientPatch,
   type DeskMode,
   type OscRequest,
@@ -12,6 +15,7 @@ import {
   type ReconnectRequest,
 } from '../../../packages/core/xremote.ts'
 import { Auth, type AuthUser } from './auth.ts'
+import { sessionInfo } from './main-api.ts'
 import {
   loadConfig,
   saveDeskHistory,
@@ -97,7 +101,12 @@ async function main(): Promise<void> {
 
   for (const warning of loaded.warnings) log('warn', warning)
 
-  const auth = new Auth(config.users, config.sessionSecret, config.sessionTtlHours)
+  const auth = new Auth(
+    config.users,
+    config.sessionSecret,
+    config.sessionTtlHours,
+    config.serviceMaestroSecret,
+  )
   let hub: WebHub | null = null
   const configPath =
     loaded.source === 'defaults'
@@ -135,6 +144,8 @@ async function main(): Promise<void> {
     if (user) return user
     const token = url.searchParams.get('token')?.trim()
     if (!token) return null
+    const assertion = auth.assertionFromToken(token)
+    if (assertion) return assertion.user
     const result = auth.login(token, req.socket.remoteAddress ?? 'unknown')
     return result.ok ? result.user : null
   }
@@ -155,7 +166,8 @@ async function main(): Promise<void> {
 
     if (url.pathname === '/flows/ws') {
       const user = upgradeUser(req, url)
-      if (!user) {
+      const permissions = permissionsOf(user)
+      if (!user || !permissions || !canViewApp(permissions, 'flows')) {
         socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n')
         socket.destroy()
         return
@@ -172,7 +184,12 @@ async function main(): Promise<void> {
 
     if (url.pathname === WS_OSC_PATH) {
       const user = upgradeUser(req, url)
-      if (!user) {
+      const permissions = permissionsOf(user)
+      if (
+        !user ||
+        !permissions ||
+        (!canViewApp(permissions, 'mixer') && !canViewApp(permissions, 'proxy'))
+      ) {
         socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n')
         socket.destroy()
         return
@@ -201,7 +218,8 @@ async function main(): Promise<void> {
     }
 
     const user = upgradeUser(req, url)
-    if (!user) {
+    const permissions = permissionsOf(user)
+    if (!user || !permissions || !canViewApp(permissions, 'mixer')) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n')
       socket.destroy()
       return
@@ -298,6 +316,12 @@ async function handleRequest(
   const { auth, proxy, config, configPath } = runtime
 
   if (pathname.startsWith('/main/api/')) {
+    const gateUser = auth.userFromRequest(req)
+    const gatePermissions = permissionsOf(gateUser)
+    if (!gateUser) return sendJson(res, { error: 'not signed in' }, 401)
+    if (!gatePermissions || !canViewApp(gatePermissions, 'main')) {
+      return sendJson(res, { error: 'main access not granted' }, 403)
+    }
     await handleMainApi(req, res, url, {
       auth,
       proxy,
@@ -316,7 +340,11 @@ async function handleRequest(
 
   if (pathname === '/flows/api' || pathname.startsWith('/flows/api/')) {
     const user = auth.userFromRequest(req)
+    const permissions = permissionsOf(user)
     if (!user) return sendJson(res, { error: 'not signed in' }, 401)
+    if (!permissions || !canViewApp(permissions, 'flows')) {
+      return sendJson(res, { error: 'flows access not granted' }, 403)
+    }
     const target = new URL(
       `${pathname.slice('/flows'.length)}${url.search}`,
       'http://localhost',
@@ -340,6 +368,42 @@ async function handleRequest(
       params: status.params,
       udpClients: status.udpClients,
       webClients: status.webClients,
+    })
+  }
+
+  if (pathname === `${API}/session/assertion`) {
+    if (req.method !== 'POST') {
+      res.writeHead(405)
+      res.end()
+      return
+    }
+    const body = await readJson(req)
+    const header = req.headers['x-mixer-maestro-assertion']
+    const headerToken = Array.isArray(header) ? header[0] : header
+    const bearer = req.headers.authorization?.startsWith('Bearer ')
+      ? req.headers.authorization.slice(7).trim()
+      : ''
+    const token =
+      (isRecord(body) && typeof body.token === 'string' ? body.token.trim() : '') ||
+      headerToken?.trim() ||
+      bearer
+    const assertion = auth.assertionFromToken(token)
+    if (!assertion) {
+      return sendJson(res, { error: 'invalid assertion' }, 401)
+    }
+    const remainingSeconds = Math.max(
+      1,
+      Math.floor((assertion.expiresAt - Date.now()) / 1000),
+    )
+    const maxAge = Math.min(auth.sessionTtlSeconds(), remainingSeconds)
+    const session = auth.issue(assertion.user, maxAge * 1000)
+    res.setHeader(
+      'set-cookie',
+      auth.cookieFor(session, auth.isSecureRequest(req), maxAge),
+    )
+    return sendJson(res, {
+      ...sessionInfo(assertion.user),
+      expiresAt: new Date(assertion.expiresAt).toISOString(),
     })
   }
 
@@ -390,6 +454,15 @@ async function handleRequest(
   if (pathname.startsWith(`${API}/`)) {
     const user = auth.userFromRequest(req)
     if (!user) return sendJson(res, { error: 'not signed in' }, 401)
+    const apiPermissions = permissionsOf(user)
+    if (
+      !apiPermissions ||
+      (!canViewApp(apiPermissions, 'mixer') &&
+        !canViewApp(apiPermissions, 'proxy') &&
+        !canViewApp(apiPermissions, 'surfaces'))
+    ) {
+      return sendJson(res, { error: 'mixer, proxy or surfaces access not granted' }, 403)
+    }
 
     if (pathname === `${API}/status`) {
       if (req.method !== 'GET') return methodNotAllowed(res)
@@ -428,15 +501,13 @@ async function handleRequest(
 
     if (pathname === `${API}/refresh`) {
       if (req.method !== 'POST') return methodNotAllowed(res)
-      if (user.role !== 'admin') {
-        return sendJson(res, { error: 'admin role required' }, 403)
-      }
+      if (!requireAppAdmin(user, 'proxy', res)) return
       const result = proxy.refresh()
       return sendJson(res, result, result.started ? 202 : 409)
     }
 
     if (pathname === `${API}/clients`) {
-      if (!requireAdmin(user.role, res)) return
+      if (!requireAppAdmin(user, 'proxy', res)) return
       if (req.method === 'GET') {
         return sendJson(res, {
           clients: proxy.clientsInfo(),
@@ -463,7 +534,7 @@ async function handleRequest(
     }
 
     if (pathname === `${API}/desks`) {
-      if (!requireAdmin(user.role, res)) return
+      if (!requireAppAdmin(user, 'proxy', res)) return
       if (req.method === 'GET') {
         const status = proxy.status()
         return sendJson(res, {
@@ -510,7 +581,7 @@ async function handleRequest(
     }
 
     if (pathname === `${API}/wled`) {
-      if (!requireAdmin(user.role, res)) return
+      if (!requireAppAdmin(user, 'proxy', res)) return
       if (req.method === 'GET') {
         return sendJson(res, {
           config: proxy.wledConfig(),
@@ -539,7 +610,7 @@ async function handleRequest(
 
     if (pathname === `${API}/wled/test`) {
       if (req.method !== 'POST') return methodNotAllowed(res)
-      if (!requireAdmin(user.role, res)) return
+      if (!requireAppAdmin(user, 'proxy', res)) return
       try {
         proxy.testWled()
         return sendJson(res, { ok: true })
@@ -554,13 +625,13 @@ async function handleRequest(
 
     if (pathname === `${API}/policy`) {
       if (req.method !== 'GET') return methodNotAllowed(res)
-      if (!requireAdmin(user.role, res)) return
+      if (!requireAppAdmin(user, 'proxy', res)) return
       return sendJson(res, proxy.policyInfo())
     }
 
     if (pathname === `${API}/reconnect`) {
       if (req.method !== 'POST') return methodNotAllowed(res)
-      if (!requireAdmin(user.role, res)) return
+      if (!requireAppAdmin(user, 'proxy', res)) return
       const body = await readJson(req)
       const request = parseReconnect(body)
       try {
@@ -577,7 +648,7 @@ async function handleRequest(
 
     if (pathname === `${API}/scan`) {
       if (req.method !== 'POST') return methodNotAllowed(res)
-      if (!requireAdmin(user.role, res)) return
+      if (!requireAppAdmin(user, 'proxy', res)) return
       try {
         const result = await scanConsoles({ timeoutMs: 2500 })
         return sendJson(res, result)
@@ -595,16 +666,28 @@ async function handleRequest(
 
   if (PROTECTED_APP_PATHS.has(pathname)) {
     const appUser = auth.userFromRequest(req)
-    if (!appUser) {
+    const permissions = permissionsOf(appUser)
+    if (!appUser || !permissions) {
       res.writeHead(302, { location: '/' })
       res.end()
       return
     }
+    const appForPath =
+      pathname.startsWith('/flows')
+        ? 'flows'
+        : pathname.startsWith('/mixer')
+          ? 'mixer'
+          : pathname.startsWith('/surfaces')
+            ? 'surfaces'
+            : pathname.startsWith('/proxy') || pathname.startsWith('/xremote')
+              ? 'proxy'
+              : 'main'
+    const required =
+      appForPath === 'proxy' ? 'admin' : 'view'
+    const grant = permissions[appForPath]
     if (
-      (pathname === '/proxy' ||
-        pathname === '/proxy/' ||
-        pathname === '/proxy.html') &&
-      appUser.role !== 'admin'
+      grant === 'none' ||
+      (required === 'admin' && grant !== 'admin')
     ) {
       res.writeHead(302, { location: '/' })
       res.end()
@@ -629,9 +712,18 @@ function getRuntime(): Runtime | null {
   return runtime
 }
 
-function requireAdmin(role: string, res: ServerResponse): boolean {
-  if (role === 'admin') return true
-  sendJson(res, { error: 'admin role required' }, 403)
+function permissionsOf(user: AuthUser | null): AppPermissions | null {
+  return user ? user.permissions ?? permissionsForRole(user.role) : null
+}
+
+function requireAppAdmin(
+  user: AuthUser,
+  app: 'main' | 'flows' | 'mixer' | 'proxy' | 'surfaces',
+  res: ServerResponse,
+): boolean {
+  const permissions = permissionsOf(user)
+  if (permissions?.[app] === 'admin') return true
+  sendJson(res, { error: `${app} admin grant required` }, 403)
   return false
 }
 

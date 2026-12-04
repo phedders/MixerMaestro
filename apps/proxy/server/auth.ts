@@ -5,20 +5,28 @@ import {
   timingSafeEqual,
 } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
-import type { Role } from '../../../packages/core/xremote.ts'
+import type { AppPermissions, Role } from '../../../packages/core/xremote.ts'
 import type { UserConfig } from './config.ts'
+import {
+  ASSERTION_HEADER,
+  verifyAssertion,
+  type AssertionResult,
+} from './assertion.ts'
 
 export const SESSION_COOKIE = 'xremote_session'
 
 export interface AuthUser {
   name: string
   role: Role
+  /** Present for assertion-backed users; local users derive grants from role. */
+  permissions?: AppPermissions
 }
 
 interface SessionPayload {
   v: 1
   u: string
   exp: number
+  p?: AppPermissions
 }
 
 interface FailureRecord {
@@ -38,10 +46,17 @@ export class Auth {
   private tokens: { user: UserConfig; digest: Buffer }[]
   private readonly secret: Buffer
   private readonly ttlMs: number
+  private readonly assertionSecret: string
   private readonly failures = new Map<string, FailureRecord>()
 
-  constructor(users: UserConfig[], secret: string, ttlHours: number) {
+  constructor(
+    users: UserConfig[],
+    secret: string,
+    ttlHours: number,
+    assertionSecret = '',
+  ) {
     this.users = users
+    this.assertionSecret = assertionSecret
     this.tokens = users.map((user) => ({
       user,
       digest: createHash('sha256').update(user.token).digest(),
@@ -154,11 +169,12 @@ export class Auth {
   }
 
   /** Sign a session cookie value for a logged-in user. */
-  issue(user: AuthUser): string {
+  issue(user: AuthUser, ttlMs = this.ttlMs): string {
     const payload: SessionPayload = {
       v: 1,
       u: user.name,
-      exp: Date.now() + this.ttlMs,
+      exp: Date.now() + Math.max(1, ttlMs),
+      ...(user.permissions ? { p: user.permissions } : {}),
     }
     const body = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url')
     const signature = this.sign(body)
@@ -190,6 +206,30 @@ export class Auth {
     if (payload?.v !== 1 || typeof payload.u !== 'string') return null
     if (!Number.isFinite(payload.exp) || payload.exp <= Date.now()) return null
 
+    if (payload.p && typeof payload.p === 'object') {
+      const grants: AppPermissions = {
+        main: 'none',
+        flows: 'none',
+        proxy: 'none',
+        mixer: 'none',
+        surfaces: 'none',
+      }
+      for (const app of Object.keys(grants) as Array<keyof AppPermissions>) {
+        const grant = (payload.p as Record<string, unknown>)[app]
+        if (
+          grant === 'none' ||
+          grant === 'view' ||
+          grant === 'control' ||
+          grant === 'admin'
+        ) {
+          grants[app] = grant
+        }
+      }
+      if (Object.values(grants).some((grant) => grant !== 'none')) {
+        return { name: payload.u, role: roleFromGrants(grants), permissions: grants }
+      }
+    }
+
     const user = this.users.find((candidate) => candidate.name === payload.u)
     if (!user) return null
     return { name: user.name, role: user.role }
@@ -212,21 +252,45 @@ export class Auth {
   }
 
   userFromRequest(req: IncomingMessage): AuthUser | null {
+    const header = req.headers[ASSERTION_HEADER]
+    const headerToken = Array.isArray(header) ? header[0] : header
+    if (headerToken) {
+      const assertion = this.assertionFromToken(headerToken.trim())
+      if (assertion) return assertion.user
+    }
+
     const session = this.sessionFromRequest(req)
     if (!session) return null
 
     const verified = this.verify(session)
     if (verified) return verified
 
+    const assertion = this.assertionFromToken(session)
+    if (assertion) return assertion.user
+
     // Allow a raw user token as a bearer credential for scripts. Browser
     // sessions always use the signed cookie.
-    const header = req.headers.authorization
-    if (header?.startsWith('Bearer ')) {
+    if (req.headers.authorization?.startsWith('Bearer ')) {
       const ip = req.socket.remoteAddress ?? 'unknown'
-      const result = this.login(header.slice(7).trim(), ip)
+      const result = this.login(req.headers.authorization.slice(7).trim(), ip)
       if (result.ok) return result.user
     }
     return null
+  }
+
+  /** Verify a Service Maestro assertion presented directly. */
+  assertionFromToken(token: string): AssertionResult | null {
+    if (!this.assertionSecret) return null
+    return verifyAssertion(token, this.assertionSecret)
+  }
+
+  hasAssertionSecret(): boolean {
+    return Boolean(this.assertionSecret)
+  }
+
+  /** Session cookie lifetime in seconds, capped elsewhere when needed. */
+  sessionTtlSeconds(): number {
+    return Math.round(this.ttlMs / 1000)
   }
 
   sessionFromRequest(req: IncomingMessage): string | null {
@@ -285,4 +349,16 @@ export class Auth {
     }
     record.count += 1
   }
+}
+
+function roleFromGrants(grants: AppPermissions): Role {
+  if (Object.values(grants).includes('admin')) return 'admin'
+  if (
+    grants.mixer === 'control' ||
+    grants.proxy === 'control' ||
+    grants.surfaces === 'control'
+  ) {
+    return 'operator'
+  }
+  return 'viewer'
 }

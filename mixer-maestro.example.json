@@ -35,10 +35,15 @@
   "sessionSecret": "replace-with-at-least-32-random-characters",
   "clientTtlSeconds": 600,
   "maxUdpClients": 64,
-  "meterBanks": [2, 4, 9],
+  "meterBanks": [
+    2,
+    4,
+    9
+  ],
   "meterIntervalMs": 7000,
   "xremoteIntervalMs": 1500,
   "snapshotOnStart": true,
   "refreshIntervalSeconds": 0,
-  "logLevel": "info"
+  "logLevel": "info",
+  "serviceMaestroSecret": "same-value-as-SM_MIXER_MAESTRO_SECRET"
 }

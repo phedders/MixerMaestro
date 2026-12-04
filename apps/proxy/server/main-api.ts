@@ -57,7 +57,7 @@ export async function handleMainApi(
         users: ctx.auth.listUsers().length,
       },
       apps: overviewApps(user),
-      auth: authSummary().auth,
+      auth: authSummary(Boolean(ctx.config.serviceMaestroSecret)).auth,
     })
   }
 
@@ -65,7 +65,7 @@ export async function handleMainApi(
     if (req.method !== 'GET') return methodNotAllowed(res)
     return sendJson(res, {
       session: sessionInfo(user),
-      ...authSummary(),
+      ...authSummary(Boolean(ctx.config.serviceMaestroSecret)),
     })
   }
 
@@ -168,12 +168,12 @@ export function sessionInfo(user: AuthUser): {
   return {
     user: user.name,
     role: user.role,
-    permissions: permissionsForRole(user.role),
+    permissions: permissionsOf(user),
   }
 }
 
 function overviewApps(user: AuthUser): OverviewApp[] {
-  const permissions = permissionsForRole(user.role)
+  const permissions = permissionsOf(user)
   const apps: OverviewApp[] = [
     {
       id: 'mixer',
@@ -207,7 +207,7 @@ function overviewApps(user: AuthUser): OverviewApp[] {
   return apps
 }
 
-function authSummary(): {
+function authSummary(externalEnabled = false): {
   auth: {
     passkeys: { enabled: boolean; message: string }
     oauth2: { enabled: boolean; providers: string[]; message: string }
@@ -226,9 +226,10 @@ function authSummary(): {
         message: 'OAuth2 will be delegated to service-maestro / Kanidm / Authentik.',
       },
       external: {
-        enabled: false,
-        message:
-          'Embed passthrough is designed for signed service-maestro assertions; the verifier is the next auth step.',
+        enabled: externalEnabled,
+        message: externalEnabled
+          ? 'Signed Service Maestro assertions are accepted for embed bootstrap and API/WebSocket authentication.'
+          : 'Set serviceMaestroSecret (or SERVICE_MAESTRO_SECRET) to accept signed Service Maestro assertions.',
       },
     },
   }
@@ -265,12 +266,16 @@ function settingsSummary(config: XRemoteConfig, userCount: number): unknown {
     snapshotOnStart: config.snapshotOnStart,
     logLevel: config.logLevel,
     users: userCount,
-    auth: authSummary().auth,
+    auth: authSummary(Boolean(config.serviceMaestroSecret)).auth,
   }
 }
 
+function permissionsOf(user: AuthUser) {
+  return user.permissions ?? permissionsForRole(user.role)
+}
+
 function admin(user: AuthUser, res: ServerResponse): boolean {
-  if (user.role === 'admin') return true
+  if (permissionsOf(user).main === 'admin') return true
   sendJson(res, { error: 'admin role required' }, 403)
   return false
 }

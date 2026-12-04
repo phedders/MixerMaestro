@@ -67,6 +67,12 @@ export const api = {
       body: JSON.stringify({ token }),
     }),
 
+  assertion: (token: string) =>
+    request<SessionInfo>('/session/assertion', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    }),
+
   logout: () => request<{ ok: true }>('/session', { method: 'DELETE' }),
 
   status: () =>

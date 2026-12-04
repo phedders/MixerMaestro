@@ -386,6 +386,7 @@ Common settings:
 | `users` | local token users and roles |
 | `acl` | CIDR → role rules for UDP client access |
 | `sessionSecret` | cookie signing key |
+| `serviceMaestroSecret` | shared HS256 key for signed Service Maestro assertions; empty disables |
 | `deskHistory` | managed automatically from the Proxy page |
 
 Environment variables:

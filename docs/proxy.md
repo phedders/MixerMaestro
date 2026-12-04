@@ -142,6 +142,10 @@ The classifier is intentionally conservative:
   that writes is admin.
 - Web clients are authenticated with a user token, then a signed session cookie.
   UDP endpoints are assigned by ACL CIDR, with the default role as fallback.
+- Embedded deployments can exchange a signed Service Maestro assertion for a
+  short-lived session cookie at `POST /proxy/api/session/assertion`, or send it
+  directly as `X-Mixer-Maestro-Assertion`. The assertion carries per-app grants
+  for `main`, `flows`, `mixer`, `proxy` and `surfaces`.
 
 ### Giving a UDP endpoint a token
 
@@ -239,6 +243,7 @@ common fields.
 | `users` | `[]` | `{ name, role, token }[]`; a token is generated if empty |
 | `sessionTtlHours` | `12` | Web session lifetime |
 | `sessionSecret` | random | HMAC key; set it to keep sessions across restarts |
+| `serviceMaestroSecret` | empty | Shared HS256 secret for signed Service Maestro assertions; empty disables them |
 | `clientTtlSeconds` | `60` | Forget idle UDP/Web OSC clients after this |
 | `maxUdpClients` | `64` | Safety cap for the endpoint registry |
 | `meterBanks` | `[2,4,9]` | Meter banks subscribed at startup |

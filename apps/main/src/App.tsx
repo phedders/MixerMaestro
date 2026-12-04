@@ -136,13 +136,60 @@ function appHref(id: string): string {
   return `/${id}/`
 }
 
+async function exchangeAssertion(token: string): Promise<Session> {
+  return request<Session>('/proxy/api/session/assertion', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+  })
+}
+
+function stripTokenFromUrl(): void {
+  const url = new URL(window.location.href)
+  if (!url.searchParams.has('token')) return
+  url.searchParams.delete('token')
+  window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`)
+}
+
 export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
 
   useEffect(() => {
-    request<Session>('/proxy/api/session')
-      .then(setSession)
-      .catch(() => setSession(null))
+    let cancelled = false
+    const loadSession = async () => {
+      try {
+        const next = await request<Session>('/proxy/api/session')
+        if (!cancelled) setSession(next)
+      } catch {
+        if (!cancelled) setSession(null)
+      }
+    }
+    const applyAssertion = async (token: string, fromUrl: boolean) => {
+      try {
+        const next = await exchangeAssertion(token)
+        if (cancelled) return
+        stripTokenFromUrl()
+        setSession(next)
+      } catch {
+        if (fromUrl) await loadSession()
+      }
+    }
+
+    const queryToken = new URLSearchParams(window.location.search).get('token')
+    if (queryToken) void applyAssertion(queryToken, true)
+    else void loadSession()
+
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: unknown; token?: unknown } | null
+      if (!data || data.type !== 'mixer-maestro:auth' || typeof data.token !== 'string') {
+        return
+      }
+      void applyAssertion(data.token, false)
+    }
+    window.addEventListener('message', onMessage)
+    return () => {
+      cancelled = true
+      window.removeEventListener('message', onMessage)
+    }
   }, [])
 
   if (session === undefined) {
