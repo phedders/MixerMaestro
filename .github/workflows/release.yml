@@ -56,9 +56,22 @@ jobs:
       - name: Build portable archives
         run: bun run package:portable
       - name: Install nfpm
+        env:
+          NFPM_VERSION: v2.49.0
         run: |
-          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          export GOBIN="$RUNNER_TEMP/bin"
+          for attempt in 1 2 3; do
+            if go install "github.com/goreleaser/nfpm/v2/cmd/nfpm@${NFPM_VERSION}"; then
+              break
+            fi
+            echo "nfpm install failed (attempt ${attempt}), retrying..." >&2
+            sleep 5
+          done
+          test -x "$GOBIN/nfpm"
+          "$GOBIN/nfpm" --version
+          echo "$GOBIN" >> "$GITHUB_PATH"
       - name: Build deb and rpm packages
         run: |
           ARCH=amd64 nfpm package -f packaging/nfpm.yaml -p deb -t dist-pkg
