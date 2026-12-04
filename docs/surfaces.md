@@ -1,16 +1,20 @@
-# X-TOUCH surfaces
+# MIDI control surfaces
 
-Planned and partially implemented support for Behringer **X-TOUCH** and
-**X-TOUCH EXTENDER** units as physical control surfaces for the X32, driven by
-Mixer Maestro.
+Planned and partially implemented support for physical control surfaces on the
+X32, driven by Mixer Maestro: Behringer **X-TOUCH / X-TOUCH EXTENDER**,
+**BCF2000**, **BCR2000**, generic **Mackie Control (MCU)**, **Mackie HUI /
+Baby HUI / MUI** and generic MIDI controllers.
 
 ![Mixer surface](mixer.png)
 
 ## Decisions
 
-- **Every unit runs MCU mode.** The full X-TOUCH is not used in XCtrl mode, so
-  all faders, buttons, encoders, LEDs and scribble strips are owned by
-  `mixer-maestro`.
+- **Protocol is selected per unit.** X-TOUCH units run MCU mode. BCF2000 and
+  BCR2000 can run their MCU, Baby HUI or generic MIDI presets; individual units
+  may override their profile protocol. The full X-TOUCH is not used in XCtrl
+  mode, so all controls are owned by `mixer-maestro`.
+- **Generic MIDI defaults** are CC7 faders on MIDI channels 1–8, relative V-pot
+  CC16–23 on channel 1, and MCU-style note numbers for switches.
 - **RTP-MIDI is the primary transport.** Each unit has its own IP address and
   RTP-MIDI session. Both an embedded Node RTP-MIDI endpoint and an external
   `rtpmidid` setup will be supported behind the same transport interface.
@@ -23,16 +27,18 @@ Mixer Maestro.
 
 Hardware facts that shape the model:
 
-| | X-TOUCH | X-TOUCH EXTENDER |
-| --- | --- | --- |
-| Faders | 8 + master | 8 |
-| Scribble strips | yes | yes |
-| Encoders | 8 | 8 |
-| Bank / transport buttons | yes | no |
-| XCtrl | yes | not supported |
+| Device | Faders | Encoders | Display | Protocol |
+| --- | --- | --- | --- | --- |
+| X-TOUCH | 8 + master | 8 | colour scribbles | MCU |
+| X-TOUCH EXTENDER | 8 | 8 | colour scribbles | MCU |
+| BCF2000 | 8 | 8 | none | MCU / HUI / generic |
+| BCR2000 | none | 8 | none | MCU / generic; encoders move faders |
+| Mackie Control (MCU) | 8 + master | 8 | monochrome scribbles | MCU |
+| Mackie HUI / MUI | 8 | 8 | none | HUI note/CC layout |
+| Generic MIDI | 8 | 8 | none | CC7 / CC16–23 / notes |
 
-Because the extenders have no bank controls, the full X-TOUCH, the web page or
-an API/MQTT client drives their banks.
+Because the extenders and encoder-only units have no bank controls, the full
+X-TOUCH, the web page or an API/MQTT client drives their banks.
 
 ## Model
 
@@ -128,11 +134,15 @@ The transport-agnostic foundation is in place:
 - `shared/surfaces.ts` — profiles, layers, slot targets, modes, groups,
   bindings, address mapping.
 - `server/surfaces/mcu.ts` — MCU fader/encoder/button/touch/SysEx codec,
-  scribble text and colour messages.
+  scribble text and colour messages. HUI shares the channel/transport note
+  layout and uses the same decoder.
+- `server/surfaces/generic-midi.ts` — generic CC fader/V-pot decoder and
+  feedback encoder.
 - `server/surfaces/layout.ts` — mode validation, group resolution, banking,
   layers, custom lists, selection and master target.
-- `server/surfaces/engine.ts` — MCU ↔ X32 feedback, motor echo suppression,
-  touch handling, LEDs, scribbles, mode/button actions.
+- `server/surfaces/engine.ts` — protocol-selected feedback, motor echo
+  suppression, touch handling, LEDs, scribbles, encoder-as-fader support and
+  mode/button actions.
 - `server/surfaces/transport.ts` — endpoint interface and virtual endpoint
   pair for tests.
 - `server/surfaces/defaults.ts` — the three example modes.
@@ -144,7 +154,7 @@ The transport-agnostic foundation is in place:
   custom lists, mode switching, MCU codec, feedback and virtual surfaces.
 
 The next integration step is the actual RTP/ALSA endpoint factory, followed by
-the web Surfaces page and the mode API.
+per-device MIDI learn and the mode API.
 
 ## Next slices
 
@@ -152,11 +162,13 @@ the web Surfaces page and the mode API.
    policy; parameter changes feed faders, LEDs and scribbles.
 2. **RTP/ALSA transports** — embedded RTP-MIDI plus optional `rtpmidid` and
    ALSA USB; device discovery and stable IDs.
-3. **Web Surfaces page** — linked/split group editor, drag channels into slots,
+3. **MIDI learn** — map arbitrary CC/note controllers and store BCF2000 /
+   BCR2000 presets and protocol overrides.
+4. **Web Surfaces page** — linked/split group editor, drag channels into slots,
    binding “Learn” mode, mode tiles and a performance quick bar.
-4. **Mode API** — `POST /api/surfaces/mode`, WebSocket state/commands; MQTT
+5. **Mode API** — `POST /api/surfaces/mode`, WebSocket state/commands; MQTT
    later on the same event bus.
-5. **Hardware validation** — one full X-TOUCH plus one/two extenders; confirm
-   fader resolution, touch notes, scribble colour SysEx and button maps.
-6. **Master behaviour** — bank master, DCA master, selected-channel strip and
+6. **Hardware validation** — X-TOUCH, BCF2000, BCR2000 and an MCU/HUI device;
+   confirm fader resolution, touch notes, scribble colour SysEx and button maps.
+7. **Master behaviour** — bank master, DCA master, selected-channel strip and
    transport-button presets.

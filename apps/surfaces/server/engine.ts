@@ -6,6 +6,7 @@ import {
   type SlotTarget,
   type SurfaceControl,
   type SurfaceProfile,
+  type SurfaceProtocol,
   type SurfaceUnitConfig,
 } from '../../../packages/core/surfaces.ts'
 import { SurfaceLayout } from './layout.ts'
@@ -16,7 +17,12 @@ import {
   encodeMcuScribble,
   encodeMcuScribbleColors,
   type ButtonEvent,
+  type McuEvent,
 } from './mcu.ts'
+import {
+  GenericMidiDecoder,
+  encodeGenericFader,
+} from './generic-midi.ts'
 import type { MidiEndpoint } from './transport.ts'
 
 /**
@@ -65,11 +71,17 @@ interface AddressRef {
   target: SlotTarget
 }
 
+interface SurfaceDecoder {
+  push(data: Uint8Array): McuEvent[]
+  reset(): void
+}
+
 interface UnitRuntime {
   unit: SurfaceUnitConfig
   endpoint: MidiEndpoint
   profile: SurfaceProfile
-  decoder: McuDecoder
+  protocol: SurfaceProtocol
+  decoder: SurfaceDecoder
   channelFaders: number
   hasMaster: boolean
   slots: ReturnType<SurfaceLayout['unitSlots']>
@@ -102,11 +114,16 @@ export class SurfaceEngine {
 
     for (const link of options.links) {
       const profile = profileFor(link.unit.model)
+      const protocol = link.unit.protocol ?? profile.protocol
       const runtime: UnitRuntime = {
         unit: link.unit,
         endpoint: link.endpoint,
         profile,
-        decoder: new McuDecoder(),
+        protocol,
+        decoder:
+          protocol === 'generic-midi'
+            ? new GenericMidiDecoder()
+            : new McuDecoder(),
         channelFaders: profile.channelFaders,
         hasMaster: profile.masterFader,
         slots: [],
@@ -283,6 +300,20 @@ export class SurfaceEngine {
           event.index < runtime.slots.length
             ? runtime.slots[event.index]
             : null
+        if (runtime.profile.encoderFaders && slot?.addresses) {
+          const current = numberFrom(
+            argsValue(this.console.get(slot.addresses.fader)),
+            0.75,
+          )
+          const next = Math.max(
+            0,
+            Math.min(1, current + event.delta * 0.01),
+          )
+          this.console.write(slot.addresses.fader, [
+            { type: 'f', value: next },
+          ])
+          continue
+        }
         this.options.onEncoder?.(
           runtime.unit.id,
           event.index,
@@ -430,7 +461,7 @@ export class SurfaceEngine {
     args: ParamArg[] | undefined,
     force = false,
   ): void {
-    if (args === undefined) return
+    if (args === undefined || runtime.profile.faders === 0) return
     const now = this.now()
     if (!force) {
       if (runtime.touched.has(index)) return
@@ -444,7 +475,12 @@ export class SurfaceEngine {
       return
     }
     runtime.lastFader.set(index, raw)
-    this.send(runtime, encodeMcuFader(index, value))
+    this.send(
+      runtime,
+      runtime.protocol === 'generic-midi'
+        ? encodeGenericFader(index, value)
+        : encodeMcuFader(index, value),
+    )
   }
 
   private syncMuteLed(
@@ -457,6 +493,7 @@ export class SurfaceEngine {
   }
 
   private syncScribble(runtime: UnitRuntime, index: number): void {
+    if (!runtime.profile.scribbles) return
     const slot = runtime.slots[index]
     const fallback = slot ? slotLabel(slot.target) : ''
     const name = slot?.addresses
@@ -486,7 +523,7 @@ export class SurfaceEngine {
   private syncEmpty(runtime: UnitRuntime, index: number): void {
     this.sendLed(runtime, `mute-${index}`, 16 + index, false)
     this.sendLed(runtime, `select-${index}`, 24 + index, false)
-    if (runtime.lastScribble.get(index) !== '') {
+    if (runtime.profile.scribbles && runtime.lastScribble.get(index) !== '') {
       runtime.lastScribble.set(index, '')
       this.send(runtime, encodeMcuScribble(index, ''))
     }

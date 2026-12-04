@@ -1,5 +1,9 @@
 import '../../../packages/ui/base.css'
 import './ui.css'
+import {
+  SURFACE_PROFILES,
+  type SurfaceModel,
+} from '../../../packages/core/surfaces.ts'
 
 interface Status {
   state: string
@@ -13,6 +17,54 @@ interface Mode {
   description: string
   units: string
 }
+
+interface DeviceCard {
+  model: SurfaceModel
+  description: string
+}
+
+const DEVICES: DeviceCard[] = [
+  {
+    model: 'xtouch',
+    description:
+      'Full X-TOUCH in MCU mode: 8 channel faders plus master, encoders, transport and colour scribbles.',
+  },
+  {
+    model: 'extender',
+    description:
+      'Fader/encoder extension only. No bank or transport section; the master or web UI pages it.',
+  },
+  {
+    model: 'bcf2000',
+    description:
+      '8 motor faders and 8 encoders. MCU or Baby HUI emulation; no scribble strips.',
+  },
+  {
+    model: 'bcr2000',
+    description:
+      'Encoder-only bank. Relative encoders move the selected faders; no motor-fader feedback is sent.',
+  },
+  {
+    model: 'mcu',
+    description:
+      'Generic Mackie Control Universal: 8+1 faders, encoders, transport, scribble text.',
+  },
+  {
+    model: 'hui',
+    description:
+      'Mackie HUI / Baby HUI / MUI mode: 8 faders, V-pots and the HUI-compatible note layout.',
+  },
+  {
+    model: 'generic-midi',
+    description:
+      'CC7 faders, relative V-pot CC16–23 and note buttons; useful for class-compliant MIDI controllers.',
+  },
+  {
+    model: 'generic',
+    description:
+      'Minimal 8-fader MCU surface with no bank/transport buttons or display feedback.',
+  },
+]
 
 const MODES: Mode[] = [
   {
@@ -66,12 +118,13 @@ function render(): void {
       <main class="srf-main">
         <section class="srf-head">
           <div>
-            <p class="srf-eyebrow">MCU control surfaces</p>
+            <p class="srf-eyebrow">MIDI control surfaces</p>
             <h1>Surfaces</h1>
             <p>
-              Bank groups, split layouts and per-button bindings for X-TOUCH and
-              X-TOUCH EXTENDER units. The MCU engine and mode resolver are
-              implemented; transports and the binding editor are the next phase.
+              Bank groups, split layouts and per-button bindings for X-TOUCH,
+              BCF2000, BCR2000, Mackie Control, HUI/MUI and generic MIDI
+              controllers. Controller profiles and the engine are implemented;
+              transport endpoints and learning are the next phase.
             </p>
           </div>
           <span class="srf-pill"><i></i>engine ready</span>
@@ -80,7 +133,7 @@ function render(): void {
         <section class="srf-stats">
           <div><span>Desk</span><strong>${status?.identity?.name ?? '—'}</strong></div>
           <div><span>Link</span><strong>${status?.state ?? '—'}</strong></div>
-          <div><span>Transports</span><strong>RTP / ALSA next</strong></div>
+          <div><span>Controllers</span><strong>${DEVICES.length}</strong></div>
           <div><span>Modes</span><strong>${MODES.length}</strong></div>
         </section>
 
@@ -95,9 +148,36 @@ function render(): void {
         </section>
 
         <section class="srf-panel">
+          <div class="srf-panel-head"><h2>Supported controllers</h2><span>${DEVICES.length} profiles</span></div>
+          <div class="srf-device-grid">
+            ${DEVICES.map(({ model, description }) => {
+              const profile = SURFACE_PROFILES[model]
+              const faders = profile.faders === 0
+                ? 'encoders only'
+                : `${profile.channelFaders} + ${profile.masterFader ? '1 master' : '0 master'}`
+              return `
+                <article class="srf-device">
+                  <div class="srf-device-top">
+                    <span class="srf-device-model">${model}</span>
+                    <span class="srf-device-protocol">${profile.protocol.toUpperCase()}</span>
+                  </div>
+                  <h3>${profile.label}</h3>
+                  <p>${description}</p>
+                  <footer>
+                    <span>${faders}</span>
+                    <span>${profile.encoders} encoders</span>
+                    <span>${profile.scribbles ? 'scribble' : 'no display'}</span>
+                  </footer>
+                </article>`
+            }).join('')}
+          </div>
+        </section>
+
+        <section class="srf-panel">
           <div class="srf-panel-head"><h2>Roadmap</h2><span>Next</span></div>
           <ol class="srf-roadmap">
             <li><strong>Transports</strong> — internal RTP-MIDI and external rtpmidid/ALSA, with USB via ALSA/PipeWire/JACK.</li>
+            <li><strong>MIDI learn</strong> — map generic CC/note controllers and save BCF2000/BCR2000 presets.</li>
             <li><strong>Binding editor</strong> — drag channels/groups into each unit’s eight slots, learn physical buttons, save presets.</li>
             <li><strong>Master behaviour</strong> — full X-TOUCH bank master, DCA master and selected-channel strip.</li>
             <li><strong>Access</strong> — surface grants from local roles and service-maestro assertions.</li>

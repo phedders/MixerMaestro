@@ -82,3 +82,72 @@
 }
 .srf-page.is-embedded .srf-top { display: none; }
 .srf-page.is-embedded { padding-top: 10px; }
+
+/* Controller profile cards */
+.srf-device-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 9px;
+}
+
+.srf-device {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: 9px;
+  background: linear-gradient(160deg, rgba(24, 33, 39, 0.9), rgba(12, 18, 21, 0.95));
+}
+
+.srf-device-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.srf-device-model {
+  color: #b08cf0;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.srf-device-protocol {
+  padding: 2px 6px;
+  border: 1px solid rgba(176, 140, 240, 0.3);
+  border-radius: 999px;
+  background: rgba(176, 140, 240, 0.08);
+  color: #c7a9f7;
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.08em;
+}
+
+.srf-device h3 {
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.srf-device p {
+  color: var(--text-muted);
+  font-size: 10.5px;
+  line-height: 1.5;
+  flex: 1;
+}
+
+.srf-device footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-soft);
+  color: var(--text-dim);
+  font-family: var(--mono);
+  font-size: 8.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
