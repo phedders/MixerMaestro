@@ -120,6 +120,8 @@ export interface AuxInputState {
   mainLevel: number
   pan: number
   sends: SendState[]
+  /** True when this Aux In is linked with its odd/even partner. */
+  stereo?: boolean
 }
 
 export interface BusState {

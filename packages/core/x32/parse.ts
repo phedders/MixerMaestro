@@ -82,7 +82,7 @@ function clampPan(value: number): number {
 
 function stereoLinked(
   raw: Raw,
-  family: 'chlink' | 'buslink' | 'mtxlink',
+  family: 'chlink' | 'buslink' | 'mtxlink' | 'auxlink',
   id: number,
 ): boolean {
   const start = id % 2 === 0 ? id - 1 : id
@@ -376,6 +376,7 @@ function auxInput(raw: Raw, id: number): AuxInputState {
     mainLevel: num(raw, `${base}/mix/mlevel`, 0),
     pan: clampPan(num(raw, `${base}/mix/pan`, 0)),
     sends: sends(raw, base, 16),
+    stereo: stereoLinked(raw, 'auxlink', id),
   }
 }
 

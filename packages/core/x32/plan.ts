@@ -138,6 +138,9 @@ export function planAddresses(): string[] {
   for (let pair = 1; pair <= 6; pair += 2) {
     addresses.add(`/config/mtxlink/${pair}-${pair + 1}`)
   }
+  for (let pair = 1; pair <= 8; pair += 2) {
+    addresses.add(`/config/auxlink/${pair}-${pair + 1}`)
+  }
 
   for (const path of [
     '/config/mono/mode',

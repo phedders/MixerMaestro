@@ -42,7 +42,7 @@ function insertBadge(insert: InsertState): string[] {
 }
 
 function stereoPair(
-  family: 'ch' | 'bus' | 'mtx',
+  family: 'ch' | 'bus' | 'mtx' | 'auxin',
   id: number,
 ): string | undefined {
   if (id < 1) return undefined
@@ -278,6 +278,9 @@ export function buildGraph(
       ioKey: `input:aux:${aux.id}`,
       physicalLabel: `Aux ${aux.id}`,
       address: `/auxin/${pad2(aux.id)}/mix/fader`,
+      stereoPair: aux.stereo
+        ? stereoPair('auxin', aux.id)
+        : undefined,
     })
 
     for (const send of aux.sends) {

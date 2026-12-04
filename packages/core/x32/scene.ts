@@ -384,5 +384,15 @@ function applyConfig(raw: Raw, parts: string[], args: string[]) {
         raw.set(`/config/userrout/in/${pad2(input)}`, [number(value)])
       }
     }
+    return
+  }
+
+  if (parts[1] === 'auxlink') {
+    for (let pair = 1; pair <= 8; pair += 2) {
+      const value = args[(pair - 1) / 2]
+      if (value !== undefined) {
+        raw.set(`/config/auxlink/${pair}-${pair + 1}`, [bool(value) ? 1 : 0])
+      }
+    }
   }
 }

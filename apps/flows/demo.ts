@@ -219,6 +219,7 @@ const DEMO_AUX_INPUTS: AuxInputState[] = [
     mainLevel: 0,
     pan: 0,
     sends: sends({ 1: 0, 5: -6 }),
+    stereo: true,
   },
   {
     id: 2,
@@ -231,6 +232,7 @@ const DEMO_AUX_INPUTS: AuxInputState[] = [
     mainLevel: 0,
     pan: 0,
     sends: sends({ 5: 0, 6: -8 }),
+    stereo: true,
   },
   {
     id: 3,
@@ -243,6 +245,7 @@ const DEMO_AUX_INPUTS: AuxInputState[] = [
     mainLevel: 0,
     pan: 0,
     sends: sends({ 7: 0 }),
+    stereo: true,
   },
   {
     id: 4,
@@ -255,6 +258,7 @@ const DEMO_AUX_INPUTS: AuxInputState[] = [
     mainLevel: 0,
     pan: 0,
     sends: sends({}),
+    stereo: true,
   },
 ]
 
