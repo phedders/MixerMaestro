@@ -98,6 +98,8 @@ let wledStatus: WledStatus | null = null
 let wledDraft: WledConfig | null = null
 let wledDirty = false
 let wledNotice: string | null = null
+/** Keep desk form edits across the status poll; clears after a reconnect. */
+let deskDraft = { host: '', port: '', dirty: false }
 let error: string | null = null
 let now = Date.now()
 
@@ -123,6 +125,12 @@ function shell(content: string): string {
 
 function render(): void {
   const identity = status?.identity
+  const deskHost = deskDraft.dirty
+    ? deskDraft.host
+    : status?.host ?? '192.168.1.100'
+  const deskPort = deskDraft.dirty
+    ? deskDraft.port
+    : String(status?.port ?? 10023)
   root.innerHTML = shell(`
     <section class="sm-head">
       <div>
@@ -149,8 +157,8 @@ function render(): void {
       <div class="sm-panel">
         <div class="sm-panel-head"><h2>Desk connection</h2><span>${status?.host || 'demo'}:${status?.port ?? 10023}</span></div>
         <form id="desk-form" class="sm-form">
-          <label>Host <input name="host" value="${escapeAttr(status?.host ?? '192.168.1.100')}" placeholder="192.168.1.100" /></label>
-          <label>Port <input name="port" value="${status?.port ?? 10023}" inputmode="numeric" /></label>
+          <label>Host <input name="host" value="${escapeAttr(deskHost)}" placeholder="192.168.1.100" /></label>
+          <label>Port <input name="port" value="${escapeAttr(deskPort)}" inputmode="numeric" /></label>
           <div class="sm-actions">
             <button type="submit" class="sm-primary">Connect desk</button>
             <button type="button" id="demo" class="sm-button">Use demo</button>
@@ -326,10 +334,19 @@ function options(values: string[], selected: string): string {
 }
 
 function bind(): void {
-  document.getElementById('desk-form')?.addEventListener('submit', (event) => {
+  const deskForm = document.getElementById('desk-form') as HTMLFormElement | null
+  deskForm?.addEventListener('submit', (event) => {
     event.preventDefault()
     const data = new FormData(event.target as HTMLFormElement)
     void reconnect('live', String(data.get('host') ?? ''), Number(data.get('port')))
+  })
+  deskForm?.addEventListener('input', () => {
+    const data = new FormData(deskForm)
+    deskDraft = {
+      host: String(data.get('host') ?? ''),
+      port: String(data.get('port') ?? ''),
+      dirty: true,
+    }
   })
   document.getElementById('demo')?.addEventListener('click', () => void reconnect('demo'))
   document.getElementById('scan')?.addEventListener('click', () => void scan())
@@ -513,6 +530,7 @@ function cloneWled(config: WledConfig): WledConfig {
 async function reconnect(mode: 'demo' | 'live', host?: string, port?: number): Promise<void> {
   try {
     await request('/proxy/api/reconnect', { method: 'POST', body: JSON.stringify({ mode, host, port }) })
+    deskDraft.dirty = false
     await load()
   } catch (problem) {
     error = text(problem)
@@ -535,7 +553,15 @@ async function scan(): Promise<void> {
       target.querySelectorAll('button[data-host]').forEach((button) => {
         button.addEventListener('click', () => {
           const input = document.querySelector<HTMLInputElement>('input[name="host"]')
-          if (input) input.value = (button as HTMLButtonElement).dataset.host ?? ''
+          if (input) {
+            input.value = (button as HTMLButtonElement).dataset.host ?? ''
+            const portInput = document.querySelector<HTMLInputElement>('input[name="port"]')
+            deskDraft = {
+              host: input.value,
+              port: portInput?.value ?? deskDraft.port,
+              dirty: true,
+            }
+          }
         })
       })
     }
@@ -596,7 +622,21 @@ async function load(): Promise<void> {
   } catch (problem) {
     error = text(problem)
   }
-  if (!wledDirty) render()
+  if (!wledDirty && !editingFormField()) render()
+}
+
+/**
+ * A background status poll must not replace the DOM while someone is typing.
+ * The desk form keeps a draft as well; this prevents focus/caret loss in any
+ * input or select between the first keypress and the next render.
+ */
+function editingFormField(): boolean {
+  const element = document.activeElement
+  return (
+    element instanceof HTMLInputElement ||
+    element instanceof HTMLTextAreaElement ||
+    element instanceof HTMLSelectElement
+  )
 }
 
 async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
