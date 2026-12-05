@@ -1,0 +1,32 @@
+Architectures: amd64 arm64
+Codename: stable
+Components: main
+Date: Sat, 05 Dec 2026 21:00:28 +0000
+Description: Mixer Maestro Debian repository
+Label: Mixer Maestro
+Origin: Mixer Maestro
+Suite: stable
+MD5Sum:
+ e17f1aa8acbb198e8f86cb1908ef1942              201 Release
+ 237bbfb8aaf53570421196ad3e422f46              641 main/binary-amd64/Packages
+ d6208671e5b09ff90f0ce3712888e2cf              463 main/binary-amd64/Packages.gz
+ eb3d242a6cf2fe1481f9696f90597db2              641 main/binary-arm64/Packages
+ 60b0ea3ca5c7688329233cb1ad327aab              461 main/binary-arm64/Packages.gz
+SHA1:
+ 9f52022a1b3c59abf84fbb92398d25ebdc989ac3              201 Release
+ 3f9a4cb61a2c3f5f4b07805f6a538293b83c34ed              641 main/binary-amd64/Packages
+ c06ee8621d36df2caeb97b09e0c20ce971a7523e              463 main/binary-amd64/Packages.gz
+ c3ab6a5ddd88320edac76782850eca101fa51729              641 main/binary-arm64/Packages
+ fdbbdfcdc9994773fc5e56977ff5877686bc1ef3              461 main/binary-arm64/Packages.gz
+SHA256:
+ d5fe3034fe13e407e8c34bf5df6b253f6775b0c3532b9c72dc9f6ef42f2a9b79              201 Release
+ 07cae0a94123d6a5631d05e13e61735d924baf2eb4bead602fe50132572968d3              641 main/binary-amd64/Packages
+ f59343999e9a916dfe9dda8e40127f62080003b33c529f5d8608fef4fc973133              463 main/binary-amd64/Packages.gz
+ c852149ed95333d39d77e874a93b5224004cdc6ba5ea7869c6bd75e928d360d8              641 main/binary-arm64/Packages
+ d0de90f72b7c99dd65364c9fc18e50ff1ab71e0baba01e751ba61d069a8b629f              461 main/binary-arm64/Packages.gz
+SHA512:
+ 4061a7f467dc392565d34d7600fab55d99e856f50deb56c9d0e00e8df6b266945b65caa01d26308df7071b75e2028b603dbfb8d87435c503b7f7f82abbff6e67              201 Release
+ d80d6c9f5ee970f9a505b70b248901c45accd4af5915bef058e96df642f4a418d4accdcb15082f9a55817aed0184ca32da70e18315deec9b65f48c55134f5692              641 main/binary-amd64/Packages
+ 1ea96e29c5ba9ef0d14f3e75107c01bc9febb912364620d753985436988b9f8f1111fe44a890fd6b55f828b2dbea02a961c0a734127b4c8022b61f9408b4c07d              463 main/binary-amd64/Packages.gz
+ f5d6fb6c7a7a9b0c69b72b285f651acd214805f209b58ac2a8b4df287455527a78f072b66590fd4226dc4a1cb9aeac33f6590e5c672c06ca0017bdeb331400fd              641 main/binary-arm64/Packages
+ 7cbd7654870aa6f994c9ca5240d84fa1558f08bd5b5a62522118fd10153f90b169ef1628b459176abcf9f14dc2b1804a658425e67a4a07fa9b3da0e3f18207dd              461 main/binary-arm64/Packages.gz

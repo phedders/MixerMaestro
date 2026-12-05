@@ -1,0 +1,18 @@
+Package: mixer-maestro
+Version: 0.7.13
+Architecture: amd64
+Maintainer: mixer-maestro contributors
+Installed-Size: 109593
+Depends: libasound2
+Filename: pool/main/m/mixer-maestro/mixer-maestro_0.7.13_amd64.deb
+Size: 53610198
+MD5sum: d6701566d84a75e223a0f089fe2cb69c
+SHA1: c15bda1d2f6c148a500a132c34982c3c3c7d0235
+SHA256: 4d3aea874346af92928753b5fee787acc4c0e1f96b05a251ccd8e6a5476f7fc3
+Section: sound
+Priority: optional
+Homepage: https://github.com/
+Description: Combined Mixer Maestro Flows signal-flow explorer and Proxy/control
+ surface for the Behringer X32 and Midas M32. Includes MCU support for
+ X-TOUCH and X-TOUCH EXTENDER surfaces.
+
