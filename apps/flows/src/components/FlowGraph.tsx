@@ -120,6 +120,17 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
     moved: boolean
     target: EventTarget | null
   } | null>(null)
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>())
+  const pinchRef = useRef<{
+    distance: number
+    centerX: number
+    centerY: number
+    k: number
+    x: number
+    y: number
+  } | null>(null)
+  /** Suppresses the synthetic click that follows a two-finger gesture. */
+  const pinchedRef = useRef(false)
 
   const layout = useMemo(
     () => layoutGraph(nodes, edges, { spread }),
@@ -337,7 +348,36 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
   useImperativeHandle(ref, () => ({ exportSvg, fit }), [exportSvg, fit])
 
   const handlePointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const pointers = pointersRef.current
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+
+    if (pointers.size === 1) pinchedRef.current = false
+
+    if (pointers.size === 2) {
+      const [first, second] = [...pointers.values()]
+      pinchRef.current = {
+        distance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)),
+        centerX: (first.x + second.x) / 2,
+        centerY: (first.y + second.y) / 2,
+        k: transform.k,
+        x: transform.x,
+        y: transform.y,
+      }
+      panRef.current = null
+      pinchedRef.current = true
+      for (const id of pointers.keys()) {
+        try {
+          event.currentTarget.setPointerCapture(id)
+        } catch {
+          // Synthetic pointer events and some touch devices have no capture.
+        }
+      }
+      return
+    }
+
+    if (pointers.size > 2) return
     if ((event.target as Element).closest('[data-node-id]')) return
+
     try {
       event.currentTarget.setPointerCapture(event.pointerId)
     } catch {
@@ -355,6 +395,32 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
   }
 
   const handlePointerMove = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const pointers = pointersRef.current
+    if (!pointers.has(event.pointerId)) return
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+
+    if (pointers.size >= 2) {
+      const [first, second] = [...pointers.values()]
+      const pinch = pinchRef.current
+      if (!pinch) return
+
+      const distance = Math.max(
+        1,
+        Math.hypot(second.x - first.x, second.y - first.y),
+      )
+      const centerX = (first.x + second.x) / 2
+      const centerY = (first.y + second.y) / 2
+      const k = Math.min(3, Math.max(0.12, pinch.k * (distance / pinch.distance)))
+      const ratio = k / pinch.k
+
+      setTransform({
+        k,
+        x: centerX - (pinch.centerX - pinch.x) * ratio,
+        y: centerY - (pinch.centerY - pinch.y) * ratio,
+      })
+      return
+    }
+
     const pan = panRef.current
     if (!pan || pan.pointerId !== event.pointerId) return
 
@@ -370,12 +436,34 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
     }))
   }
 
-  const endPan = () => {
+  const endPan = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const pointers = pointersRef.current
+    pointers.delete(event.pointerId)
+
+    if (pointers.size < 2) pinchRef.current = null
+
+    if (pointers.size === 1) {
+      // Continue panning with the remaining finger after a pinch.
+      const [pointerId, point] = [...pointers.entries()][0]
+      panRef.current = {
+        pointerId,
+        startX: point.x,
+        startY: point.y,
+        originX: transform.x,
+        originY: transform.y,
+        moved: true,
+        target: null,
+      }
+      return
+    }
+
+    if (pointers.size > 0) return
+
     const pan = panRef.current
     panRef.current = null
-    if (!pan || pan.moved) return
+    if (pinchedRef.current || (pan && pan.moved)) return
 
-    const target = pan.target
+    const target = pan?.target
     if (target instanceof Element) {
       if (target.closest('[data-node-id], [data-edge-id]')) return
     }
@@ -627,8 +715,14 @@ export const FlowGraphView = forwardRef(function FlowGraphView(
                 data-node-id={node.id}
                 transform={`translate(${node.x - node.width / 2} ${node.y - node.height / 2})`}
                 opacity={dimmed ? 0.16 : 1}
-                onClick={() => onSelect(node.id)}
-                onDoubleClick={() => onFocus(node.id)}
+                onClick={() => {
+                  if (pinchedRef.current) return
+                  onSelect(node.id)
+                }}
+                onDoubleClick={() => {
+                  if (pinchedRef.current) return
+                  onFocus(node.id)
+                }}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault()

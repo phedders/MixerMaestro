@@ -597,7 +597,7 @@ time.
 - **DCA affects** enables the DCA overlay and legend.
 - Double-click a node or press **Zoom in** to focus on it and its neighbours.
 - **Filter chain** keeps the full upstream and downstream path through a node.
-- Mouse wheel zooms, drag pans, **Fit** re-frames the graph.
+- Mouse wheel or a two-finger pinch zooms; drag pans; **Fit** re-frames the graph.
 - **Expand** hides side panels; **Maximise** fills the window with the canvas.
 - **Stereo-linked pairs** are kept adjacent with a glow and link connector.
 - **Horizontal spread** (`1.00×`–`4.00×`, default `2.00×`) adds room between
