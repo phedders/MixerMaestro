@@ -89,6 +89,10 @@ interface UnitRuntime {
   touched: Set<number>
   suppressUntil: Map<number, number>
   lastFader: Map<number, number>
+  softTakeover: boolean
+  softTakeoverThreshold: number
+  latched: Set<number>
+  latchTimers: Map<number, NodeJS.Timeout>
   lastScribble: Map<number, string>
   lastLed: Map<string, boolean>
   colorKey: string
@@ -131,6 +135,14 @@ export class SurfaceEngine {
         touched: new Set(),
         suppressUntil: new Map(),
         lastFader: new Map(),
+        softTakeover:
+          link.unit.softTakeover ?? profile.motorFaders === false,
+        softTakeoverThreshold: Math.max(
+          0.005,
+          Math.min(0.2, link.unit.softTakeoverThreshold ?? 0.02),
+        ),
+        latched: new Set(),
+        latchTimers: new Map(),
         lastScribble: new Map(),
         lastLed: new Map(),
         colorKey: '',
@@ -181,6 +193,9 @@ export class SurfaceEngine {
       runtime.removeClose?.()
       for (const timer of runtime.timers.values()) clearTimeout(timer)
       runtime.timers.clear()
+      for (const timer of runtime.latchTimers.values()) clearTimeout(timer)
+      runtime.latchTimers.clear()
+      runtime.latched.clear()
       runtime.endpoint.close()
     }
   }
@@ -188,6 +203,11 @@ export class SurfaceEngine {
   /** Install a new mode/layout. Group offsets survive according to config. */
   setLayout(layout: SurfaceLayout): void {
     this.layoutRef.value = layout
+    for (const runtime of this.units.values()) {
+      runtime.latched.clear()
+      for (const timer of runtime.latchTimers.values()) clearTimeout(timer)
+      runtime.latchTimers.clear()
+    }
     if (this.started) this.refreshAll(true)
   }
 
@@ -332,6 +352,36 @@ export class SurfaceEngine {
     const slot = index === 8 ? this.masterSlot(runtime) : runtime.slots[index]
     const addresses = slot?.addresses
     if (!slot || !addresses || slot.target.kind === 'empty') return
+
+    if (runtime.softTakeover && !runtime.latched.has(index)) {
+      const current = numberFrom(
+        argsValue(this.console.get(addresses.fader)),
+        0.75,
+      )
+      if (Math.abs(value - current) > runtime.softTakeoverThreshold) {
+        const existing = runtime.latchTimers.get(index)
+        if (existing) clearTimeout(existing)
+        runtime.latchTimers.set(
+          index,
+          setTimeout(() => {
+            runtime.latchTimers.delete(index)
+            runtime.latched.delete(index)
+          }, 1500),
+        )
+        return
+      }
+      runtime.latched.add(index)
+    }
+
+    const existingLatch = runtime.latchTimers.get(index)
+    if (existingLatch) clearTimeout(existingLatch)
+    runtime.latchTimers.set(
+      index,
+      setTimeout(() => {
+        runtime.latchTimers.delete(index)
+        runtime.latched.delete(index)
+      }, 1500),
+    )
 
     const now = this.now()
     runtime.suppressUntil.set(index, now + RESYNC_AFTER_MS)

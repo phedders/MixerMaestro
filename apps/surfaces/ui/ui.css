@@ -334,3 +334,5 @@
 .srf-stats select { width: 100%; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--text); font: inherit; }
 .srf-learn-status { color: var(--text-dim); font-family: var(--mono); font-size: 9px; }
 .srf-bank-section textarea[data-learn-action] { min-height: 90px; }
+.srf-check { flex-direction: row !important; align-items: center !important; gap: 6px !important; text-transform: none !important; letter-spacing: 0 !important; font-size: 10px !important; }
+.srf-check input { width: auto !important; }

@@ -18,6 +18,10 @@ Baby HUI / MUI** and generic MIDI controllers.
 - **M-VAVE SMC-Mixer** uses its DAW/Mackie mode: pitch-bend faders on MIDI
   channels 1–8, sign-bit CC16–23 encoders and MCU-style notes. Its faders are
   not motorised, so no fader feedback is sent. Over USB or Bluetooth MIDI.
+- **Soft takeover for non-motorised faders.** The fader is ignored until it
+  comes within roughly 2% of the desk's current value, then it takes over. The
+  latch re-arms after 1.5 seconds without movement. Set `softTakeover: false`
+  on a unit to disable it, or `softTakeover: true` to force it on.
 - **RTP-MIDI is the primary transport.** Each unit has its own IP address and
   RTP-MIDI session. Both an embedded Node RTP-MIDI endpoint and an external
   `rtpmidid` setup will be supported behind the same transport interface.

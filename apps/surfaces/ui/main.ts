@@ -42,6 +42,7 @@ interface EditableUnit {
   endpoint?: string
   device?: string
   token?: string
+  softTakeover?: boolean
 }
 
 interface EditableSurfaces {
@@ -499,6 +500,7 @@ function renderHelp(): void {
   }
 }</code></pre>
         <p>The master can target <code>main</code>, a <code>dca</code>, a <code>bus</code>, a <code>channel</code>, or <code>{ "kind": "selected" }</code> for the currently selected strip.</p>
+        <p><strong>Soft takeover</strong> is enabled by default for non-motorised faders. A desk value is not changed until the physical fader comes within about 2% of the current value; then it takes over and follows normally. The latch re-arms after 1.5 seconds without movement, or when the mode changes. Turn it off per unit in Configure if you want immediate jumps.</p>
       </details>
 
       <details>
@@ -951,8 +953,13 @@ function syncUnitsFromDom(): void {
       row.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-field]').forEach(
         (field) => {
           if (!field.dataset.field) return
-          ;(unit as unknown as Record<string, string>)[field.dataset.field] =
-            field.value
+          if (field instanceof HTMLInputElement && field.type === 'checkbox') {
+            ;(unit as unknown as Record<string, boolean>)[field.dataset.field] =
+              field.checked
+          } else {
+            ;(unit as unknown as Record<string, string>)[field.dataset.field] =
+              field.value
+          }
         },
       )
     })
@@ -980,6 +987,7 @@ function renderEditor(): void {
           <label>Endpoint<input data-field="endpoint" value="${escapeHtml(unit.endpoint ?? '')}" placeholder="ws://127.0.0.1:9123" /></label>
           <label>Device<input data-field="device" value="${escapeHtml(unit.device ?? '')}" placeholder="smc" /></label>
           <label>Token<input data-field="token" type="password" value="${escapeHtml(unit.token ?? '')}" placeholder="optional" /></label>
+          <label class="srf-check">Soft takeover<input data-field="softTakeover" type="checkbox" ${(unit.softTakeover ?? SURFACE_PROFILES[unit.model as SurfaceModel]?.motorFaders === false) ? 'checked' : ''} /></label>
         </div>
       </article>`,
     )
@@ -1040,6 +1048,8 @@ async function saveEditor(): Promise<void> {
       endpoint: unit.endpoint?.trim() || undefined,
       device: unit.device?.trim() || undefined,
       token: unit.token?.trim() || undefined,
+      softTakeover:
+        typeof unit.softTakeover === 'boolean' ? unit.softTakeover : undefined,
     }))
     const ids = new Set<string>()
     for (const unit of units) {

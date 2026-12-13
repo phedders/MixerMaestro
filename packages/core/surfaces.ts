@@ -291,6 +291,10 @@ export interface SurfaceUnitConfig {
   port?: number
   /** Local RTP-MIDI control port; data uses this + 1. Defaults to 6004. */
   localPort?: number
+  /** Soft takeover for non-motorised faders; defaults on when motorFaders is false. */
+  softTakeover?: boolean
+  /** Normalised distance at which a fader catches the current value. Default 0.02. */
+  softTakeoverThreshold?: number
   /** Override the profile protocol when the unit runs a different emulation. */
   protocol?: SurfaceProtocol
 }

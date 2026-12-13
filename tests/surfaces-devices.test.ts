@@ -171,6 +171,12 @@ test('SMC-Mixer faders and sign-bit encoders work without motor feedback', async
 
   assert.ok(!harness.output.some((bytes) => (bytes[0] & 0xf0) === 0xe0))
 
+  // A far jump is ignored until the fader catches the current value.
+  harness.device.inject(new Uint8Array([0xe0, 0x7f, 0x5f]))
+  assert.equal(harness.console.writes.length, 0)
+
+  // Catch the current 0.5 value, then the fader follows.
+  harness.device.inject(new Uint8Array([0xe0, 0x7f, 0x3f]))
   harness.device.inject(new Uint8Array([0xe0, 0x7f, 0x5f]))
   const raised = harness.console.writes.at(-1)
   assert.equal(raised?.address, '/ch/01/mix/fader')
