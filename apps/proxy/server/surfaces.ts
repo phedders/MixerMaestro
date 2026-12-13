@@ -9,6 +9,7 @@ import { SurfaceEngine } from '../../surfaces/server/engine.ts'
 import { SurfaceModeManager } from '../../surfaces/server/manager.ts'
 import { ProxySurfaceConsole } from '../../surfaces/server/proxy-console.ts'
 import { createWsBridgeEndpoint } from '../../surfaces/server/ws-bridge.ts'
+import { createRtpMidiEndpoint } from '../../surfaces/server/rtp-midi.ts'
 import type { McuEvent } from '../../surfaces/server/mcu.ts'
 import type { LayoutProfiles } from '../../surfaces/server/layout.ts'
 import type { MidiEndpoint } from '../../surfaces/server/transport.ts'
@@ -72,16 +73,20 @@ export async function startSurfaces(
   const inputStates = new Map<string, SurfaceInputState>()
 
   for (const unit of system.units) {
-    if (unit.transport !== 'ws-bridge') {
-      log(
-        'warn',
-        `surfaces: ${unit.id} uses ${unit.transport}; only ws-bridge is wired so far`,
-      )
-      continue
-    }
     try {
-      const endpoint = createWsBridgeEndpoint(unit)
-      if (!endpoint) continue
+      const endpoint =
+        unit.transport === 'ws-bridge'
+          ? createWsBridgeEndpoint(unit)
+          : unit.transport === 'rtp'
+            ? createRtpMidiEndpoint(unit)
+            : null
+      if (!endpoint) {
+        log(
+          'warn',
+          `surfaces: ${unit.id} uses ${unit.transport}; no endpoint is wired yet`,
+        )
+        continue
+      }
       links.push({ unit, endpoint })
       endpoints.push(endpoint)
     } catch (error) {

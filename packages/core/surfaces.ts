@@ -287,6 +287,10 @@ export interface SurfaceUnitConfig {
   device?: string
   /** Optional av-ws-bridge WebSocket token. */
   token?: string
+  /** Remote RTP-MIDI port; defaults to 5004. */
+  port?: number
+  /** Local RTP-MIDI control port; data uses this + 1. Defaults to 6004. */
+  localPort?: number
   /** Override the profile protocol when the unit runs a different emulation. */
   protocol?: SurfaceProtocol
 }
