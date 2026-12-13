@@ -152,6 +152,72 @@ fed to the normal surface decoder and outgoing LED/fader feedback is sent as a
 PipeWire MIDI sources are read-only, so use USB/ALSA, serial or TCP when the
 controller needs feedback. Bluetooth MIDI works for input through PipeWire.
 
+### Bluetooth MIDI and ALSA
+
+Linux exposes Bluetooth LE MIDI devices through BlueZ as **ALSA sequencer**
+clients, for example:
+
+```text
+client 129: 'SMC-Mixer'
+    0 'SMC-Mixer Bluetooth'
+```
+
+`av-ws-bridge`'s ALSA backend opens **raw MIDI** devices such as
+`/dev/snd/midiC0D0`, not sequencer clients. PipeWire sees the same device as a
+capture-only port, so it cannot provide LED or fader feedback.
+
+The simplest way to get full feedback is the controller's **USB MIDI** port.
+It appears as a normal raw MIDI device:
+
+```sh
+ls /dev/snd/midi*
+amidi -l
+```
+
+Point the bridge at the stable `/dev/snd/by-id/...` path:
+
+```sh
+av-ws-bridge -listen 0.0.0.0:9123 -tray=false -model generic \
+  -midi /dev/snd/by-id/usb-...
+```
+
+For Bluetooth without USB, bridge the sequencer client to a virtual raw MIDI
+device with `snd-virmidi`:
+
+```sh
+sudo modprobe snd-virmidi midi_devs=1
+ls /dev/snd/midi*
+aconnect -l
+```
+
+This creates a `VirMIDI` client. Connect both directions, using the real client
+and port numbers from `aconnect -l`:
+
+```sh
+# SMC output -> VirMIDI input
+aconnect 129:0 28:0
+# VirMIDI output -> SMC input
+aconnect 28:1 129:0
+```
+
+Then start the bridge on the new raw MIDI device:
+
+```sh
+av-ws-bridge -listen 0.0.0.0:9123 -tray=false -model generic \
+  -midi /dev/snd/midiC3D0
+```
+
+Make the module persistent:
+
+```sh
+echo snd-virmidi | sudo tee /etc/modules-load.d/virmidi.conf
+```
+
+Run the two `aconnect` commands from a systemd unit or login script after the
+Bluetooth device connects. Feedback depends on the BlueZ/BlueZ-MIDI
+implementation exposing a writable port; verify LEDs and faders after connecting
+the loopback. If output does not work, use USB.
+
 For RTP, set the units as **RTP slaves** and let the proxy initiate the
 sessions. Use wired Ethernet and DHCP reservations or static addresses. Each
 device gets its own session/IP.
