@@ -566,7 +566,9 @@ export class SurfaceEngine {
     args: ParamArg[] | undefined,
   ): void {
     const on = numberFrom(argsValue(args), 1) !== 0
-    this.sendLed(runtime, `mute-${index}`, 16 + index, on)
+    // `/mix/on` is 1 while the strip is unmuted; the MCU mute LED is the
+    // opposite, so it lights only when the target is muted.
+    this.sendLed(runtime, `mute-${index}`, 16 + index, !on)
   }
 
   private syncScribble(runtime: UnitRuntime, index: number): void {

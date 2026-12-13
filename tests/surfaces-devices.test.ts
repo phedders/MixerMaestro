@@ -183,6 +183,25 @@ test('SMC-Mixer faders and sign-bit encoders work without motor feedback', async
   assert.ok(Math.abs(Number(raised?.args[0].value) - 0.75) < 0.01)
 })
 
+test('mute LEDs light only while the strip is muted', async (t) => {
+  const harness = await setup('xtouch')
+  t.after(() => harness.engine.stop())
+
+  const led = (note: number) =>
+    harness.output
+      .filter((bytes) => bytes[0] === 0x90 && bytes[1] === note)
+      .map((bytes) => bytes[2])
+
+  // Every channel starts unmuted, so every mute LED is off.
+  assert.deepEqual(led(16), [0x00])
+
+  harness.console.set('/ch/02/mix/on', [{ type: 'i', value: 0 }])
+  assert.equal(led(17).at(-1), 0x7f)
+
+  harness.console.set('/ch/02/mix/on', [{ type: 'i', value: 1 }])
+  assert.equal(led(17).at(-1), 0x00)
+})
+
 test('motor faders are re-asserted when a touch is released', async (t) => {
   const harness = await setup('xtouch')
   t.after(() => harness.engine.stop())
