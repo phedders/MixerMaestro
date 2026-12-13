@@ -37,6 +37,7 @@ import {
   errorMessage,
 } from './proxy.ts'
 import { scanConsoles } from '../../../packages/core/x32/discover.ts'
+import type { SurfaceAction } from '../../../packages/core/surfaces.ts'
 import {
   attachFlowsClient,
   detachFlowsClient,
@@ -146,7 +147,15 @@ async function main(): Promise<void> {
   runtime = { auth, proxy, config, configPath, flowsHealth }
 
   if (config.surfaces) {
-    void startSurfaces(proxy, config.surfaces, log)
+    void startSurfaces(
+      proxy,
+      config.surfaces,
+      log,
+      (next) => {
+        config.surfaces = next
+        saveSurfaces(configPath, next)
+      },
+    )
       .then((handle) => {
         surfacesRuntime = handle
       })
@@ -674,6 +683,7 @@ async function handleRequest(
     }
 
     if (pathname === `${API}/surfaces/config`) {
+      if (!requireAppAdmin(user, 'surfaces', res)) return
       if (req.method === 'GET') {
         return sendJson(res, { surfaces: config.surfaces ?? null })
       }
@@ -716,7 +726,10 @@ async function handleRequest(
       surfacesRuntime = null
       config.surfaces = system
       try {
-        surfacesRuntime = await startSurfaces(proxy, system, log)
+        surfacesRuntime = await startSurfaces(proxy, system, log, (next) => {
+          config.surfaces = next
+          saveSurfaces(configPath, next)
+        })
       } catch (error) {
         return sendJson(res, { error: errorMessage(error) }, 500)
       }
@@ -725,6 +738,60 @@ async function handleRequest(
         configured: true,
         ...surfacesRuntime.status(),
       })
+    }
+
+    if (pathname === `${API}/surfaces/learn`) {
+      if (req.method !== 'POST') return methodNotAllowed(res)
+      if (!requireAppAdmin(user, 'surfaces', res)) return
+      if (!surfacesRuntime) {
+        return sendJson(res, { error: 'surface runtime is not configured' }, 409)
+      }
+      const body = await readJson(req)
+      if (!isRecord(body) || typeof body.unitId !== 'string') {
+        return sendJson(res, { error: 'unitId is required' }, 400)
+      }
+      if (!isRecord(body.action) || typeof body.action.action !== 'string') {
+        return sendJson(res, { error: 'action must be a surface action object' }, 400)
+      }
+      try {
+        const binding = await surfacesRuntime.learn(
+          body.unitId,
+          body.action as unknown as SurfaceAction,
+        )
+        return sendJson(res, {
+          ok: true,
+          ...binding,
+          surfaces: config.surfaces ?? null,
+        })
+      } catch (error) {
+        return sendJson(res, { error: errorMessage(error) }, 408)
+      }
+    }
+
+    if (pathname === `${API}/surfaces/mode`) {
+      if (req.method !== 'POST' && req.method !== 'PUT') {
+        return methodNotAllowed(res)
+      }
+      if (!requireAppAdmin(user, 'surfaces', res)) return
+      if (!surfacesRuntime) {
+        return sendJson(res, { error: 'surface runtime is not configured' }, 409)
+      }
+      const body = await readJson(req)
+      const modeId =
+        isRecord(body) && typeof body.modeId === 'string'
+          ? body.modeId.trim()
+          : ''
+      if (!modeId) return sendJson(res, { error: 'modeId is required' }, 400)
+      try {
+        const status = surfacesRuntime.setMode(modeId)
+        if (config.surfaces) {
+          config.surfaces.defaultMode = modeId
+          saveSurfaces(configPath, config.surfaces)
+        }
+        return sendJson(res, { ok: true, ...status })
+      } catch (error) {
+        return sendJson(res, { error: errorMessage(error) }, 400)
+      }
     }
 
     if (pathname === `${API}/policy`) {

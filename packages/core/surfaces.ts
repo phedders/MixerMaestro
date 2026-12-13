@@ -303,6 +303,8 @@ export interface BankGroupConfig {
   offset?: number
   /** How far one bank step moves. Defaults to the physical group width. */
   stride?: number
+  /** Ordered layers for layer.step; defaults to only `layer`. */
+  layers?: SurfaceLayer[]
   wrap?: boolean
   /** Ordered custom list used when layer is "custom". */
   items?: SlotTarget[]
@@ -321,6 +323,7 @@ export type SurfaceAction =
   | { action: 'bank.step'; group: string; delta: number }
   | { action: 'bank.goto'; group: string; bank: number }
   | { action: 'layer.set'; group: string; layer: SurfaceLayer }
+  | { action: 'layer.step'; group: string; delta: number }
   | { action: 'mode.activate'; mode: string }
   | { action: 'master.target'; target: MasterTarget }
   | { action: 'none' }

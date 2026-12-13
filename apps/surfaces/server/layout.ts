@@ -219,8 +219,26 @@ export class SurfaceLayout {
     const state = this.groups.get(groupId)
     if (!state || state.layer === layer) return false
     state.layer = layer
-    const max = this.maxOffset(groupId)
-    if (state.offset > max) state.offset = max
+    state.offset = 0
+    return true
+  }
+
+  stepLayer(groupId: string, delta: number): boolean {
+    const config = this.mode.groups[groupId]
+    const state = this.groups.get(groupId)
+    if (!config || !state || delta === 0) return false
+    const layers = config.layers?.length ? config.layers : [config.layer]
+    if (layers.length < 2) return false
+    const current = Math.max(0, layers.indexOf(state.layer))
+    let next = current + delta
+    if (config.wrap) {
+      next = ((next % layers.length) + layers.length) % layers.length
+    } else {
+      next = Math.max(0, Math.min(layers.length - 1, next))
+    }
+    if (next === current) return false
+    state.layer = layers[next]
+    state.offset = 0
     return true
   }
 
@@ -236,6 +254,8 @@ export class SurfaceLayout {
         return { changed: this.goto(action.group, action.bank) }
       case 'layer.set':
         return { changed: this.setLayer(action.group, action.layer) }
+      case 'layer.step':
+        return { changed: this.stepLayer(action.group, action.delta) }
       case 'master.target':
         this.setMasterTarget(action.target)
         return { changed: true }
@@ -262,6 +282,14 @@ export function validateMode(
     if (group.units.length === 0) errors.push(`group ${groupId} has no units`)
     if (group.layer === 'custom' && !group.items) {
       errors.push(`group ${groupId} uses custom layer without items`)
+    }
+    for (const layer of group.layers ?? []) {
+      if (!['channels', 'buses', 'matrices', 'dcas', 'mains', 'custom'].includes(layer)) {
+        errors.push(`group ${groupId} has an unknown layer ${layer}`)
+      }
+      if (layer === 'custom' && !group.items) {
+        errors.push(`group ${groupId} uses custom layer without items`)
+      }
     }
     for (const unitId of group.units) {
       if (!profiles[unitId]) {

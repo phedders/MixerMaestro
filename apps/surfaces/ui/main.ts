@@ -24,6 +24,7 @@ interface SurfaceInputState {
 interface LiveSurfaceStatus {
   configured: boolean
   modeId?: string
+  modes?: { id: string; name: string }[]
   units: {
     id: string
     model: string
@@ -149,6 +150,7 @@ let editorVisible = false
 let editorConfig: EditableSurfaces | null = null
 let editorError: string | null = null
 let helpVisible = false
+let learnNotice: string | null = null
 
 function render(): void {
   const embed = new URLSearchParams(window.location.search).get('embed') === '1'
@@ -199,7 +201,15 @@ function render(): void {
           <div><span>Controllers</span><strong>${
             liveSurfaces?.units.filter((unit) => unit.connected).length ?? 0
           } connected</strong></div>
-          <div><span>Mode</span><strong>${liveSurfaces?.modeId ?? 'not configured'}</strong></div>
+          <div><span>Mode</span>${
+            liveSurfaces?.modes?.length
+              ? `<select data-surface-mode>${liveSurfaces.modes
+                  .map(
+                    (mode) => `<option value="${escapeHtml(mode.id)}" ${mode.id === liveSurfaces?.modeId ? 'selected' : ''}>${escapeHtml(mode.name)}</option>`,
+                  )
+                  .join('')}</select>`
+              : `<strong>${liveSurfaces?.modeId ?? 'not configured'}</strong>`
+          }</div>
         </section>
 
         ${
@@ -291,6 +301,31 @@ root.addEventListener('click', (event) => {
     renderHelp()
   }
 })
+
+root.addEventListener('change', (event) => {
+  const select = (event.target as Element | null)?.closest<HTMLSelectElement>('[data-surface-mode]')
+  if (select) void setSurfaceMode(select.value)
+})
+
+async function setSurfaceMode(modeId: string): Promise<void> {
+  try {
+    const response = await fetch('/proxy/api/surfaces/mode', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ modeId }),
+    })
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as { error?: string } | null
+      throw new Error(body?.error ?? `mode switch failed (${response.status})`)
+    }
+    await refreshInputs()
+    await load()
+  } catch (error) {
+    console.error(error)
+    await load()
+  }
+}
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] ?? char)
@@ -448,6 +483,7 @@ function renderHelp(): void {
           <li><code>bank.goto</code> jumps to an absolute bank number.</li>
           <li><code>rememberOffset: true</code> keeps the group's position when you switch modes.</li>
           <li><code>wrap: true</code> wraps from the last bank to the first.</li>
+          <li><code>layers</code> is an optional ordered list such as <code>["channels", "buses", "dcas"]</code>. The <code>layer.step</code> action moves through that list, so one pair of buttons can switch bank types.</li>
         </ul>
         <p>Example: one SMC with <code>stride: 8</code> shows channels 1–8, then 9–16, then 17–24 after two bank-right presses. Two extenders in one group with <code>stride: 16</code> show channels 1–16 across both units, then 17–32.</p>
       </details>
@@ -511,12 +547,19 @@ function renderHelp(): void {
         <p>Actions:</p>
         <ul>
           <li><code>bank.step</code> — move a group by <code>delta</code> strides.</li>
+          <li><code>layer.step</code> — move through the group's ordered <code>layers</code> list.</li>
           <li><code>bank.goto</code> — jump to an absolute bank number.</li>
           <li><code>layer.set</code> — change a group's layer, for example from channels to buses.</li>
           <li><code>mode.activate</code> — switch the whole surface to another mode.</li>
           <li><code>master.target</code> — change what the master fader controls.</li>
           <li><code>none</code> — explicitly leave a button unbound.</li>
         </ul>
+      </details>
+
+      <details>
+        <summary>Choosing bank order in the GUI</summary>
+        <p>Open <strong>Configure</strong> and find <strong>Fader bank order</strong>. Each mode/group shows its layers as chips. Use <strong>↑</strong>/<strong>↓</strong> to change the order, <strong>×</strong> to remove a bank and <strong>Add bank</strong> to insert another. Bind a button to <code>layer.step</code> to move through that order.</p>
+        <p>Example: bind the X-TOUCH bank buttons to <code>layer.step</code>, with <code>layers: ["channels", "buses", "matrices", "dcas"]</code>. Bank-left/right then change the bank type; channel-left/right can stay on <code>bank.step</code> to page 8 channels at a time.</p>
       </details>
 
       <details>
@@ -535,6 +578,17 @@ function renderHelp(): void {
       </details>
 
       <details>
+        <summary>Learning a button interactively</summary>
+        <p>Open <strong>Configure → Learn a button</strong>. Choose the unit, enter the action JSON, press <strong>Learn</strong>, then press the physical button. The next button/note is captured and saved to the active mode.</p>
+        <p>Examples:</p>
+        <pre><code>{ "action": "bank.step", "group": "channels", "delta": 1 }
+{ "action": "layer.step", "group": "channels", "delta": 1 }
+{ "action": "mode.activate", "mode": "xtouch" }
+{ "action": "master.target", "target": { "kind": "main", "id": "st" } }</code></pre>
+        <p>Slot buttons can be learned individually, for example <code>smc.mute-1</code>. A learned binding overrides the default mute/select behaviour for that button.</p>
+      </details>
+
+      <details>
         <summary>Troubleshooting</summary>
         <ul>
           <li><strong>No controller appears:</strong> the bridge must use <code>-model generic</code>; check the unit endpoint and <code>device</code> id. <code>GET /proxy/api/surfaces</code> shows connection state.</li>
@@ -545,6 +599,62 @@ function renderHelp(): void {
         </ul>
       </details>
     </div>`
+}
+
+
+function defaultLearnAction(): unknown {
+  if (!editorConfig) return { action: 'bank.step', group: 'channels', delta: 1 }
+  const firstMode = editorConfig.modes[0] as any
+  const modeId = firstMode?.id ?? editorConfig.defaultMode ?? 'channels'
+  return { action: 'mode.activate', mode: modeId }
+}
+
+async function startLearn(): Promise<void> {
+  if (!editorConfig) return
+  const editor = ensureEditor()
+  const unitId = editor.querySelector<HTMLSelectElement>('[data-learn-unit]')?.value
+  const actionText = editor.querySelector<HTMLTextAreaElement>('[data-learn-action]')?.value ?? ''
+  if (!unitId) {
+    learnNotice = 'Choose a controller first'
+    renderEditor()
+    return
+  }
+  let action: unknown
+  try {
+    action = JSON.parse(actionText)
+    if (!action || typeof action !== 'object' || typeof (action as { action?: unknown }).action !== 'string') {
+      throw new Error('Action must be an object with an action field')
+    }
+  } catch (error) {
+    learnNotice = error instanceof Error ? error.message : String(error)
+    renderEditor()
+    return
+  }
+
+  learnNotice = `Waiting for a button on ${unitId}…`
+  renderEditor()
+  try {
+    const response = await fetch('/proxy/api/surfaces/learn', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ unitId, action }),
+    })
+    const body = (await response.json().catch(() => null)) as {
+      error?: string
+      control?: string
+      surfaces?: EditableSurfaces | null
+    } | null
+    if (!response.ok) {
+      throw new Error(body?.error ?? `learn failed (${response.status})`)
+    }
+    learnNotice = `Mapped ${body?.control ?? 'button'}`
+    if (body?.surfaces) editorConfig = structuredClone(body.surfaces)
+    renderEditor()
+  } catch (error) {
+    learnNotice = error instanceof Error ? error.message : String(error)
+    renderEditor()
+  }
 }
 
 function ensureEditor(): HTMLElement {
@@ -588,6 +698,26 @@ function ensureEditor(): HTMLElement {
       const index = Number(row?.dataset.unitIndex)
       if (Number.isInteger(index)) editorConfig.units.splice(index, 1)
       renderEditor()
+      return
+    }
+    if (target?.closest('[data-bank-up]')) {
+      moveBank(target, 'up')
+      return
+    }
+    if (target?.closest('[data-bank-down]')) {
+      moveBank(target, 'down')
+      return
+    }
+    if (target?.closest('[data-bank-remove]')) {
+      removeBank(target)
+      return
+    }
+    if (target?.closest('[data-bank-add]')) {
+      addBank(target)
+      return
+    }
+    if (target?.closest('[data-learn-start]')) {
+      void startLearn()
       return
     }
     if (target?.closest('[data-editor-save]')) {
@@ -664,6 +794,7 @@ async function openEditor(): Promise<void> {
     if (!config.defaultMode) config.defaultMode = 'channels'
     editorConfig = config
     editorError = null
+    learnNotice = null
     editorVisible = true
     renderEditor()
   } catch (error) {
@@ -672,6 +803,140 @@ async function openEditor(): Promise<void> {
     editorVisible = true
     renderEditor()
   }
+}
+
+
+function syncModesFromDom(): boolean {
+  if (!editorConfig) return false
+  const editor = ensureEditor()
+  const text = editor.querySelector<HTMLTextAreaElement>('[data-editor-modes]')?.value
+  if (text === undefined) return true
+  try {
+    const parsed = JSON.parse(text) as unknown
+    if (!Array.isArray(parsed)) throw new Error('Modes must be a JSON array')
+    editorConfig.modes = parsed
+    return true
+  } catch (error) {
+    editorError = error instanceof Error ? error.message : String(error)
+    return false
+  }
+}
+
+function modeGroups(target: Element): {
+  mode: any
+  group: any
+  modeIndex: number
+  groupId: string
+} | null {
+  const holder = target.closest<HTMLElement>('[data-bank-group]')
+  if (!holder || !editorConfig) return null
+  const modeIndex = Number(holder.dataset.modeIndex)
+  const groupId = holder.dataset.groupId ?? ''
+  const mode = editorConfig.modes[modeIndex] as any
+  const group = mode?.groups?.[groupId]
+  if (!mode || !group) return null
+  return { mode, group, modeIndex, groupId }
+}
+
+function bankLayers(group: any): string[] {
+  return Array.isArray(group.layers) && group.layers.length
+    ? [...group.layers]
+    : [group.layer]
+}
+
+function commitBankLayers(holder: HTMLElement, layers: string[]): void {
+  if (!editorConfig) return
+  const modeIndex = Number(holder.dataset.modeIndex)
+  const groupId = holder.dataset.groupId ?? ''
+  const group = (editorConfig.modes[modeIndex] as any)?.groups?.[groupId]
+  if (!group) return
+  if (layers.length === 0) return
+  group.layers = layers
+  if (!layers.includes(group.layer)) group.layer = layers[0]
+  renderEditor()
+}
+
+function addBank(target: Element): void {
+  if (!syncModesFromDom()) {
+    renderEditor()
+    return
+  }
+  const holder = target.closest<HTMLElement>('[data-bank-group]')
+  const context = holder ? modeGroups(target) : null
+  if (!holder || !context) return
+  const select = holder.querySelector<HTMLSelectElement>('[data-bank-new]')
+  const layer = select?.value
+  if (!layer) return
+  const layers = bankLayers(context.group)
+  if (!layers.includes(layer)) layers.push(layer)
+  commitBankLayers(holder, layers)
+}
+
+function removeBank(target: Element): void {
+  if (!syncModesFromDom()) {
+    renderEditor()
+    return
+  }
+  const holder = target.closest<HTMLElement>('[data-bank-group]')
+  const context = holder ? modeGroups(target) : null
+  if (!holder || !context) return
+  const layer = (target.closest<HTMLElement>('[data-bank-layer]'))?.dataset.bankLayer
+  const layers = bankLayers(context.group).filter((item) => item !== layer)
+  commitBankLayers(holder, layers)
+}
+
+function moveBank(target: Element, direction: 'up' | 'down'): void {
+  if (!syncModesFromDom()) {
+    renderEditor()
+    return
+  }
+  const holder = target.closest<HTMLElement>('[data-bank-group]')
+  const context = holder ? modeGroups(target) : null
+  if (!holder || !context) return
+  const layer = (target.closest<HTMLElement>('[data-bank-layer]'))?.dataset.bankLayer
+  const layers = bankLayers(context.group)
+  const index = layers.indexOf(layer ?? '')
+  if (index < 0) return
+  const next = direction === 'up' ? index - 1 : index + 1
+  if (next < 0 || next >= layers.length) return
+  ;[layers[index], layers[next]] = [layers[next], layers[index]]
+  commitBankLayers(holder, layers)
+}
+
+function bankOrderHtml(): string {
+  if (!editorConfig) return ''
+  const allLayers = ['channels', 'buses', 'matrices', 'dcas', 'mains', 'custom']
+  const modes = editorConfig.modes as any[]
+  return modes
+    .map((mode, modeIndex) => {
+      const groups = Object.entries(mode?.groups ?? {}) as [string, any][]
+      return groups
+        .map(([groupId, group]) => {
+          const layers = bankLayers(group)
+          const missing = allLayers.filter((layer) => !layers.includes(layer))
+          return `<div class="srf-bank-group" data-bank-group data-mode-index="${modeIndex}" data-group-id="${escapeHtml(groupId)}">
+            <div class="srf-bank-head"><strong>${escapeHtml(mode?.name ?? mode?.id ?? 'Mode')}</strong><span>${escapeHtml(groupId)}</span></div>
+            <div class="srf-bank-chips">
+              ${layers
+                .map(
+                  (layer, index) => `<span class="srf-bank-chip" data-bank-layer="${layer}">
+                    <b>${layer}</b>
+                    <button type="button" data-bank-up ${index === 0 ? 'disabled' : ''} title="Move up">↑</button>
+                    <button type="button" data-bank-down ${index === layers.length - 1 ? 'disabled' : ''} title="Move down">↓</button>
+                    <button type="button" data-bank-remove title="Remove">×</button>
+                  </span>`,
+                )
+                .join('')}
+            </div>
+            <div class="srf-bank-add">
+              <select data-bank-new>${missing.map((layer) => `<option value="${layer}">${layer}</option>`).join('')}</select>
+              <button type="button" data-bank-add ${missing.length === 0 ? 'disabled' : ''}>Add bank</button>
+            </div>
+          </div>`
+        })
+        .join('')
+    })
+    .join('')
 }
 
 function syncUnitsFromDom(): void {
@@ -728,6 +993,25 @@ function renderEditor(): void {
       ${editorError ? `<div class="srf-editor-error">${escapeHtml(editorError)}</div>` : ''}
       <div class="srf-editor-units">${unitRows}</div>
       <button type="button" class="srf-monitor-button" data-editor-add>Add controller</button>
+      <section class="srf-bank-section">
+        <h3>Fader bank order</h3>
+        <p>These are the layers the <code>layer.step</code> action cycles through, in this order. Use bank buttons for this list and channel buttons to page inside the current bank.</p>
+        ${bankOrderHtml() || '<p class="srf-editor-hint">Add a mode with a group first.</p>'}
+      </section>
+      <section class="srf-bank-section">
+        <h3>Learn a button</h3>
+        <p>Choose a unit, provide the action JSON, press <strong>Learn</strong>, then press the physical button. The binding is added to the active mode and written to the config file. Save any unit/mode edits before learning.</p>
+        <label class="srf-editor-wide">Unit
+          <select data-learn-unit>${editorConfig.units.map((unit) => `<option value="${escapeHtml(unit.id)}">${escapeHtml(unit.id)} · ${escapeHtml(unit.model)}</option>`).join('')}</select>
+        </label>
+        <label class="srf-editor-wide">Action JSON
+          <textarea data-learn-action spellcheck="false">${escapeHtml(JSON.stringify(defaultLearnAction(), null, 2))}</textarea>
+        </label>
+        <div class="srf-bank-add">
+          <button type="button" class="srf-monitor-button" data-learn-start>Learn button</button>
+          <span class="srf-learn-status">${escapeHtml(learnNotice ?? '')}</span>
+        </div>
+      </section>
       <label class="srf-editor-wide">Default mode<input data-editor-default value="${escapeHtml(editorConfig.defaultMode ?? '')}" placeholder="channels" /></label>
       <label class="srf-editor-wide">Modes and bindings (JSON)
         <textarea data-editor-modes spellcheck="false">${escapeHtml(JSON.stringify(editorConfig.modes, null, 2))}</textarea>

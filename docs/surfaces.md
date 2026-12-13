@@ -92,8 +92,13 @@ Key rules:
 - Layers are `channels`, `buses`, `matrices`, `dcas`, `mains`, or `custom`
   (an ordered list).
 - `stride` is optional: 16-channel groups can page by 16 or by 8 with overlap.
+- `layers` is an optional ordered list for bank-type switching, for example
+  `["channels", "buses", "matrices", "dcas"]`. Bind a button to `layer.step`
+  to move through it.
 - `rememberOffset` preserves a group’s position across mode changes; otherwise
   the mode’s `offset` is used.
+- The Surfaces editor exposes this order as **Fader bank order** chips with
+  add, remove and move up/down controls.
 
 ### Included example modes
 
@@ -224,8 +229,8 @@ device gets its own session/IP.
 
 ### Web configuration
 
-The **Configure** button on the Surfaces page edits the controller units and
-the modes/bindings JSON. Saving applies the new runtime immediately and writes
+The **Configure** button on the Surfaces page edits the controller units, the
+modes/bindings JSON and each group's **Fader bank order**. Saving applies the new runtime immediately and writes
 the `surfaces` block back to the active config file, so the web UI and manual
 file editing stay in sync.
 
@@ -245,6 +250,29 @@ setfacl -m u:10001:rw mixer-maestro.config.json
 `PUT /proxy/api/surfaces/config` accepts either a raw surfaces object or
 `{"surfaces": {...}}`; send `{"surfaces": null}` to disable the surface runtime.
 Changes require the `surfaces: admin` grant.
+
+### Interactive button learn
+
+The Surfaces editor has a **Learn a button** section. Choose the unit, provide
+an action JSON object, press **Learn**, then press the physical button. The next
+button/note press is captured as `<unit>.<control>` and added to the active
+mode's `bindings`; the config file is updated immediately.
+
+Examples:
+
+```json
+{"action":"bank.step","group":"channels","delta":1}
+{"action":"layer.step","group":"channels","delta":1}
+{"action":"mode.activate","mode":"xtouch"}
+{"action":"master.target","target":{"kind":"main","id":"st"}}
+```
+
+Slot buttons can be learned individually, e.g. `smc.mute-1`, and a learned
+binding overrides the default mute/select action. Raw notes without a named
+MCU control are stored as `note:<channel>:<note>`.
+
+`POST /proxy/api/surfaces/learn` accepts `{"unitId":"smc","action":{...}}` and
+waits up to 15 seconds for the press.
 
 ### Controller input monitor
 

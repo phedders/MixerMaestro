@@ -92,6 +92,27 @@ test('layers change within a group without touching other groups', () => {
   assert.equal(layout.groupState('channels')?.layer, 'channels')
 })
 
+test('layer.step cycles an ordered bank list', () => {
+  const config = structuredClone(mode('16ch-dca'))
+  config.groups.dca.layers = ['dcas', 'buses', 'channels']
+  config.groups.dca.wrap = false
+  const layout = new SurfaceLayout(config, profiles)
+
+  assert.equal(
+    layout.apply({ action: 'layer.step', group: 'dca', delta: 1 }).changed,
+    true,
+  )
+  assert.equal(layout.groupState('dca')?.layer, 'buses')
+  assert.equal(layout.unitSlots('xtouch')[0].target.kind, 'bus')
+
+  layout.apply({ action: 'layer.step', group: 'dca', delta: 1 })
+  assert.equal(layout.groupState('dca')?.layer, 'channels')
+  assert.equal(layout.apply({ action: 'layer.step', group: 'dca', delta: 1 }).changed, false)
+
+  layout.apply({ action: 'layer.step', group: 'dca', delta: -1 })
+  assert.equal(layout.groupState('dca')?.layer, 'buses')
+})
+
 test('bindings target the group named in the mode', () => {
   const layout = new SurfaceLayout(mode('16ch-dca'), profiles)
   assert.deepEqual(layout.binding('xtouch', 'transport-forward'), {

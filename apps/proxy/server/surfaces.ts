@@ -1,5 +1,6 @@
 import {
   profileFor,
+  type SurfaceAction,
   type SurfaceRuntimeState,
   type SurfaceSystemConfig,
 } from '../../../packages/core/surfaces.ts'
@@ -36,14 +37,22 @@ export interface SurfaceInputState {
 
 export interface SurfacesStatus {
   modeId: string
+  modes: { id: string; name: string }[]
   state: SurfaceRuntimeState
   units: SurfaceUnitStatus[]
   inputs: Record<string, SurfaceInputState>
 }
 
+export interface LearnedBinding {
+  control: string
+  modeId: string
+}
+
 export interface SurfacesRuntime {
   status(): SurfacesStatus
   setMode(modeId: string): SurfacesStatus
+  /** Wait for the next button/note press on a unit, then bind it. */
+  learn(unitId: string, action: SurfaceAction, timeoutMs?: number): Promise<LearnedBinding>
   stop(): void
 }
 
@@ -62,6 +71,7 @@ export async function startSurfaces(
   proxy: XRemoteProxy,
   system: SurfaceSystemConfig,
   log: (level: LogLevel, message: string) => void,
+  persist?: (system: SurfaceSystemConfig) => void,
 ): Promise<SurfacesRuntime> {
   const profiles: LayoutProfiles = {}
   for (const unit of system.units) {
@@ -71,6 +81,43 @@ export async function startSurfaces(
   const links: { unit: SurfaceSystemConfig['units'][number]; endpoint: MidiEndpoint }[] = []
   const endpoints: MidiEndpoint[] = []
   const inputStates = new Map<string, SurfaceInputState>()
+  let learning:
+    | {
+        unitId: string
+        action: SurfaceAction
+        resolve: (binding: LearnedBinding) => void
+        reject: (error: Error) => void
+        timer: NodeJS.Timeout
+      }
+    | null = null
+
+  const finishLearn = (
+    control: string,
+    action: SurfaceAction,
+    unitId: string,
+  ): void => {
+    if (!learning) return
+    const mode = manager.current.mode
+    const key = `${unitId}.${control}`
+    const previous = mode.bindings[key]
+    mode.bindings[key] = action
+    try {
+      persist?.(system)
+    } catch (error) {
+      if (previous) mode.bindings[key] = previous
+      else delete mode.bindings[key]
+      learning.reject(
+        error instanceof Error ? error : new Error(String(error)),
+      )
+      clearTimeout(learning.timer)
+      learning = null
+      return
+    }
+    const pending = learning
+    learning = null
+    clearTimeout(pending.timer)
+    pending.resolve({ control, modeId: mode.id })
+  }
 
   for (const unit of system.units) {
     try {
@@ -129,6 +176,22 @@ export async function startSurfaces(
       }
     },
     onInput(unitId, event) {
+      if (learning && learning.unitId === unitId) {
+        if (event.type === 'button' && event.pressed) {
+          const control =
+            event.index === undefined
+              ? event.control
+              : `${event.control}-${event.index + 1}`
+          finishLearn(control, learning.action, unitId)
+        } else if (event.type === 'note' && event.pressed) {
+          finishLearn(
+            `note:${event.channel}:${event.note}`,
+            learning.action,
+            unitId,
+          )
+        }
+      }
+
       const state = inputStates.get(unitId) ?? {
         unitId,
         at: 0,
@@ -153,6 +216,7 @@ export async function startSurfaces(
     status() {
       return {
         modeId: manager.modeId,
+        modes: system.modes.map((mode) => ({ id: mode.id, name: mode.name })),
         state: manager.state(),
         units: system.units.map((unit) => ({
           id: unit.id,
@@ -165,9 +229,25 @@ export async function startSurfaces(
         inputs: Object.fromEntries(inputStates),
       }
     },
+    learn(unitId, action, timeoutMs = 15000) {
+      if (learning) {
+        clearTimeout(learning.timer)
+        learning.reject(new Error('another learn request is already pending'))
+        learning = null
+      }
+      return new Promise<LearnedBinding>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          if (!learning) return
+          learning = null
+          reject(new Error(`no button press received from ${unitId}`))
+        }, timeoutMs)
+        learning = { unitId, action, resolve, reject, timer }
+      })
+    },
     setMode(modeId) {
       return {
         modeId: manager.activate(modeId).modeId,
+        modes: system.modes.map((mode) => ({ id: mode.id, name: mode.name })),
         state: manager.state(),
         units: system.units.map((unit) => ({
           id: unit.id,

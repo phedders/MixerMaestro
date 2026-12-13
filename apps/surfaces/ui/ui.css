@@ -314,3 +314,23 @@
 .srf-help pre code { color: var(--text); font-size: 10px; line-height: 1.5; }
 .srf-help dt { font-weight: 600; color: var(--text); margin-top: 6px; }
 .srf-help dd { margin: 1px 0 0 0; color: var(--text-muted); }
+
+.srf-bank-section { border: 1px solid var(--border-soft); border-radius: 8px; padding: 10px; display: grid; gap: 8px; }
+.srf-bank-section h3 { margin: 0; font-size: 12px; }
+.srf-bank-section > p { margin: 0; color: var(--text-dim); font-size: 9.5px; line-height: 1.5; }
+.srf-bank-group { display: grid; gap: 6px; padding: 7px 0; border-top: 1px solid var(--border-soft); }
+.srf-bank-head { display: flex; align-items: baseline; gap: 8px; }
+.srf-bank-head strong { font-size: 10px; }
+.srf-bank-head span { color: var(--text-dim); font-family: var(--mono); font-size: 8.5px; }
+.srf-bank-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.srf-bank-chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 3px 2px 7px; border: 1px solid var(--border); border-radius: 999px; background: rgba(37, 48, 54, 0.4); }
+.srf-bank-chip b { font-family: var(--mono); font-size: 8.5px; font-weight: 500; color: var(--cyan); }
+.srf-bank-chip button { width: 18px; height: 18px; border: 0; border-radius: 50%; background: transparent; color: var(--text-dim); cursor: pointer; font-size: 11px; line-height: 1; }
+.srf-bank-chip button:hover { background: var(--panel-raised); color: var(--text); }
+.srf-bank-chip button:disabled { opacity: 0.25; cursor: default; }
+.srf-bank-add { display: flex; gap: 5px; align-items: center; }
+.srf-bank-add select { width: auto; min-width: 120px; }
+.srf-bank-add button { padding: 4px 8px; border-radius: 5px; border: 1px solid var(--border); background: transparent; color: var(--text-muted); cursor: pointer; font: inherit; }
+.srf-stats select { width: 100%; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--text); font: inherit; }
+.srf-learn-status { color: var(--text-dim); font-family: var(--mono); font-size: 9px; }
+.srf-bank-section textarea[data-learn-action] { min-height: 90px; }

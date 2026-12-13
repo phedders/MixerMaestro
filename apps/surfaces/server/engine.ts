@@ -4,7 +4,6 @@ import {
   slotAddresses,
   slotLabel,
   type SlotTarget,
-  type SurfaceControl,
   type SurfaceProfile,
   type SurfaceProtocol,
   type SurfaceUnitConfig,
@@ -298,6 +297,8 @@ export class SurfaceEngine {
         this.handleTouch(runtime, event.index, event.touched)
       } else if (event.type === 'button') {
         this.handleButton(runtime, event)
+      } else if (event.type === 'note' && event.pressed) {
+        this.applyBinding(runtime, `note:${event.channel}:${event.note}`)
       } else if (event.type === 'encoder') {
         const slot =
           event.index < runtime.slots.length
@@ -365,6 +366,17 @@ export class SurfaceEngine {
   private handleButton(runtime: UnitRuntime, event: ButtonEvent): void {
     if (!event.pressed) return
 
+    const indexed =
+      event.index !== undefined
+        ? `${event.control}-${event.index + 1}`
+        : event.control
+    if (
+      this.applyBinding(runtime, indexed) ||
+      (event.index !== undefined && this.applyBinding(runtime, event.control))
+    ) {
+      return
+    }
+
     if (event.index !== undefined) {
       const slot = runtime.slots[event.index]
       const addresses = slot?.addresses
@@ -391,12 +403,12 @@ export class SurfaceEngine {
         event.control,
         slot.target,
       )
-      return
     }
+  }
 
-    const control = event.control as SurfaceControl
+  private applyBinding(runtime: UnitRuntime, control: string): boolean {
     const action = this.layout.binding(runtime.unit.id, control)
-    if (!action) return
+    if (!action) return false
     const result = this.layout.apply(action)
     this.options.onAction?.(
       runtime.unit.id,
@@ -405,9 +417,10 @@ export class SurfaceEngine {
     )
     if (result.activateMode) {
       this.options.onModeRequest?.(result.activateMode)
-      return
+    } else if (result.changed) {
+      this.refreshAll(true)
     }
-    if (result.changed) this.refreshAll(true)
+    return true
   }
 
   private refreshUnit(runtime: UnitRuntime): void {

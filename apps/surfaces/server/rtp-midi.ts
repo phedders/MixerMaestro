@@ -41,7 +41,8 @@ export class RtpMidiEndpoint implements MidiEndpoint {
     this.id = options.id
     this.host = options.host
     this.port = options.port ?? 5004
-    this.localPort = options.localPort ?? 6004
+    this.localPort =
+      options.localPort ?? 6000 + 2 * Math.floor(Math.random() * 400)
     this.name = options.name ?? 'Mixer Maestro'
   }
 
