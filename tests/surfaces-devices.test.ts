@@ -183,6 +183,25 @@ test('SMC-Mixer faders and sign-bit encoders work without motor feedback', async
   assert.ok(Math.abs(Number(raised?.args[0].value) - 0.75) < 0.01)
 })
 
+test('motor faders are re-asserted when a touch is released', async (t) => {
+  const harness = await setup('xtouch')
+  t.after(() => harness.engine.stop())
+
+  const faders = () =>
+    harness.output.filter((bytes) => (bytes[0] & 0xf0) === 0xe0)
+  // Startup sends the current positions once.
+  assert.equal(faders().length, 8)
+
+  harness.device.inject(new Uint8Array([0x90, 0x68, 0x7f]))
+  harness.device.inject(new Uint8Array([0x90, 0x68, 0x00]))
+
+  // Releasing the fader re-sends the position even though it did not change,
+  // so a motor that missed a frame cannot snap back to an old position.
+  const after = faders()
+  assert.equal(after.length, 9)
+  assert.equal(after.at(-1)?.[0], 0xe0)
+})
+
 test('BCF2000 and HUI accept core MCU channel controls', async (t) => {
   const bcf = await setup('bcf2000')
   t.after(() => bcf.engine.stop())

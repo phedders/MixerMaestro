@@ -1,7 +1,7 @@
 {
   "name": "mixer-maestro",
   "private": true,
-  "version": "0.7.22",
+  "version": "0.7.23",
   "type": "module",
   "scripts": {
     "dev": "NODE_ENV=development bun --hot server/all.ts",

@@ -22,6 +22,11 @@ Baby HUI / MUI** and generic MIDI controllers.
   comes within roughly 2% of the desk's current value, then it takes over. The
   latch re-arms after 1.5 seconds without movement. Set `softTakeover: false`
   on a unit to disable it, or `softTakeover: true` to force it on.
+- **Motor feedback is re-asserted on touch release.** A motorised controller
+  ignores fader feedback while you hold the fader. On release the engine sends
+  the position again even if it believes it is unchanged, so a dropped frame
+  cannot leave the motor at an old position. RTP-MIDI feedback uses an
+  immediate timestamp (0) so it is never scheduled against a skewed clock.
 - **RTP-MIDI is the primary transport.** Each unit has its own IP address and
   RTP-MIDI session. Both an embedded Node RTP-MIDI endpoint and an external
   `rtpmidid` setup will be supported behind the same transport interface.

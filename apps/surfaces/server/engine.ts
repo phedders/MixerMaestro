@@ -408,7 +408,12 @@ export class SurfaceEngine {
     } else {
       const slot = runtime.slots[index]
       if (slot?.addresses) {
-        this.syncFader(runtime, index, this.console.get(slot.addresses.fader))
+        this.syncFader(
+          runtime,
+          index,
+          this.console.get(slot.addresses.fader),
+          true,
+        )
       }
     }
   }
@@ -540,7 +545,10 @@ export class SurfaceEngine {
     const value = Math.max(0, Math.min(1, numberFrom(argsValue(args), 0.75)))
     const raw = Math.round(value * 16383)
     const previous = runtime.lastFader.get(index)
-    if (previous !== undefined && Math.abs(previous - raw) <= 1) {
+    // A forced sync re-asserts the motor position even when we believe the unit
+    // already has it. Controllers drop frames now and then, and a motor fader
+    // that missed its last command snaps back to that older position on release.
+    if (!force && previous !== undefined && Math.abs(previous - raw) <= 1) {
       return
     }
     runtime.lastFader.set(index, raw)

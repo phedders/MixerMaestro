@@ -157,8 +157,12 @@ export class RtpMidiEndpoint implements MidiEndpoint {
   private write(data: Uint8Array): void {
     if (!this.stream || !this.session) return
     try {
+      // Timestamp 0 means "play now". Clock-synchronisation timestamps are
+      // interpreted against the peer's clock; a stale or skewed offset can make
+      // feedback look like it arrived in the past, and controllers such as the
+      // X-TOUCH then drop it instead of moving the motor fader.
       this.stream.sendMessage({
-        timestamp: this.session.now(),
+        timestamp: 0,
         commands: [{ deltaTime: 0, data: Buffer.from(data) }],
       })
     } catch {
