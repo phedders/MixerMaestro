@@ -131,6 +131,11 @@ export function slotButtonForNote(
 }
 
 export function controlForNote(note: number): SurfaceControl | null {
+  // The M-VAVE SMC-Mixer uses the MCU layout for transport and banking but
+  // puts channel-left/right on the direction arrows.
+  if (note === 98) return 'channel-left'
+  if (note === 99) return 'channel-right'
+
   for (const [control, value] of Object.entries(MCU_CONTROL_NOTES) as [
     SurfaceControl,
     number,
@@ -159,6 +164,13 @@ export function noteForControl(
 export class McuDecoder {
   private buffer: number[] = []
   private runningStatus: number | null = null
+  private readonly encoderRelative: 'twos-complement' | 'signbit'
+
+  constructor(
+    encoderRelative: 'twos-complement' | 'signbit' = 'twos-complement',
+  ) {
+    this.encoderRelative = encoderRelative
+  }
 
   push(data: Uint8Array | number[]): McuEvent[] {
     for (const byte of data) this.buffer.push(byte & 0xff)
@@ -237,8 +249,16 @@ export class McuDecoder {
 
       if (type === 0xb0) {
         if (data1 >= 16 && data1 < 24) {
-          // V-pot relative data: 1..63 = clockwise, 65..127 = anticlockwise.
-          const delta = data2 === 0 ? 0 : data2 < 64 ? data2 : data2 - 128
+          const delta =
+            data2 === 0
+              ? 0
+              : this.encoderRelative === 'signbit'
+                ? data2 & 0x40
+                  ? -(data2 & 0x3f)
+                  : data2 & 0x3f
+                : data2 < 64
+                  ? data2
+                  : data2 - 128
           events.push({
             type: 'encoder',
             index: data1 - 16,

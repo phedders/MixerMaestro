@@ -12,7 +12,7 @@ One public port, one auth session, one launcher.
 | `/flows` | **Flows** | Read-only signal-flow explorer, scene import and I/O naming. |
 | `/mixer` | **Mixer** | Web mixing desk: channels, buses, matrices, DCAs, sends, routing, scenes and access. |
 | `/proxy` | **Proxy** | The only app connected to the desk: OSC/UDP, parameter store, auth, roles, policy and REST/WS API. |
-| `/surfaces` | **Surfaces** | X-TOUCH, BCF2000, BCR2000, MCU, HUI/MUI and generic MIDI routing, modes and transport status. |
+| `/surfaces` | **Surfaces** | X-TOUCH, BCF2000, BCR2000, MCU, HUI/MUI, M-VAVE SMC-Mixer and generic MIDI routing, modes and transport status. |
 
 Proxy is the central service. Flows, Mixer and Surfaces are clients of its
 parameter store and API; external integrations use the same Proxy API. It
@@ -490,8 +490,8 @@ mapping with `docker port <container>` or `incus config device show`.
   access, EQ/processor popups and spill views.
 - **Flows** — signal-flow explorer, filters, stereo links, scene import and I/O
   naming.
-- **Surfaces** — controller profiles for X-TOUCH, BCF2000, BCR2000, MCU, HUI/MUI
-  and generic MIDI.
+- **Surfaces** — controller profiles for X-TOUCH, BCF2000, BCR2000, MCU, HUI/MUI,
+  M-VAVE SMC-Mixer and generic MIDI.
 - **WLED** — optional meter-driven LED strip output from a selected channel,
   bus, main or FX source; see [docs/wled.md](docs/wled.md).
 - **Proxy** — desk connection, UDP clients, policy, raw OSC and diagnostics.

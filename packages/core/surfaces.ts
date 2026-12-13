@@ -20,6 +20,7 @@ export const SURFACE_MODELS = [
   'hui',
   'generic',
   'generic-midi',
+  'smc-mixer',
 ] as const
 export type SurfaceModel = (typeof SURFACE_MODELS)[number]
 
@@ -97,6 +98,10 @@ export interface SurfaceProfile {
   colors: boolean
   /** Encoder deltas move the selected slot fader (encoder-only units). */
   encoderFaders?: boolean
+  /** Faders accept position feedback (motorised). Default true. */
+  motorFaders?: boolean
+  /** Relative encoder byte layout. MCU units use twos-complement. */
+  encoderRelative?: 'twos-complement' | 'signbit'
   /** Non-slot buttons the unit actually has. */
   controls: SurfaceControl[]
 }
@@ -137,6 +142,18 @@ const BCR_CONTROLS: SurfaceControl[] = [
   'f6',
   'f7',
   'f8',
+]
+
+const SMC_MIXER_CONTROLS: SurfaceControl[] = [
+  'bank-left',
+  'bank-right',
+  'channel-left',
+  'channel-right',
+  'transport-rewind',
+  'transport-forward',
+  'transport-stop',
+  'transport-play',
+  'transport-record',
 ]
 
 export const SURFACE_PROFILES: Record<SurfaceModel, SurfaceProfile> = {
@@ -237,6 +254,20 @@ export const SURFACE_PROFILES: Record<SurfaceModel, SurfaceProfile> = {
     scribbles: false,
     colors: false,
     controls: XTOUCH_CONTROLS,
+  },
+  'smc-mixer': {
+    model: 'smc-mixer',
+    label: 'M-VAVE SMC-Mixer',
+    protocol: 'mcu',
+    channelFaders: 8,
+    masterFader: false,
+    faders: 8,
+    encoders: 8,
+    scribbles: false,
+    colors: false,
+    motorFaders: false,
+    encoderRelative: 'signbit',
+    controls: SMC_MIXER_CONTROLS,
   },
 }
 

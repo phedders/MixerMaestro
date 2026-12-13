@@ -64,6 +64,11 @@ const DEVICES: DeviceCard[] = [
     description:
       'Minimal 8-fader MCU surface with no bank/transport buttons or display feedback.',
   },
+  {
+    model: 'smc-mixer',
+    description:
+      'M-VAVE SMC-Mixer in DAW/Mackie mode: 8 non-motorised faders, 8 relative encoders, 43 backlit buttons over USB or Bluetooth MIDI.',
+  },
 ]
 
 const MODES: Mode[] = [

@@ -123,7 +123,7 @@ export class SurfaceEngine {
         decoder:
           protocol === 'generic-midi'
             ? new GenericMidiDecoder()
-            : new McuDecoder(),
+            : new McuDecoder(profile.encoderRelative),
         channelFaders: profile.channelFaders,
         hasMaster: profile.masterFader,
         slots: [],
@@ -462,6 +462,9 @@ export class SurfaceEngine {
     force = false,
   ): void {
     if (args === undefined || runtime.profile.faders === 0) return
+    // Non-motorised faders only send position; writing back would fight the
+    // user and trigger the unit's soft-takeover blink.
+    if (runtime.profile.motorFaders === false) return
     const now = this.now()
     if (!force) {
       if (runtime.touched.has(index)) return

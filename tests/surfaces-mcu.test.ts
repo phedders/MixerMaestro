@@ -8,6 +8,21 @@ import {
   encodeMcuScribbleColors,
 } from '../apps/surfaces/server/mcu.ts'
 
+test('sign-bit encoders map 65 to one step anticlockwise', () => {
+  const decoder = new McuDecoder('signbit')
+  const anticlockwise = decoder.push(new Uint8Array([0xb0, 16, 65]))
+  assert.equal(anticlockwise[0].type, 'encoder')
+  if (anticlockwise[0].type === 'encoder') {
+    assert.equal(anticlockwise[0].delta, -1)
+  }
+
+  const clockwise = decoder.push(new Uint8Array([0xb0, 16, 1]))
+  assert.equal(clockwise[0].type, 'encoder')
+  if (clockwise[0].type === 'encoder') {
+    assert.equal(clockwise[0].delta, 1)
+  }
+})
+
 test('encodes and decodes motor faders including the master fader', () => {
   assert.deepEqual([...encodeMcuFader(0, 0.5)], [0xe0, 0x00, 0x40])
   assert.deepEqual([...encodeMcuFader(8, 1)], [0xe8, 0x7f, 0x7f])

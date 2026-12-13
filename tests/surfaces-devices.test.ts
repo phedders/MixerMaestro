@@ -105,6 +105,7 @@ test('device profiles cover Behringer, Mackie and generic MIDI surfaces', () => 
     'mcu',
     'hui',
     'generic-midi',
+    'smc-mixer',
   ]
   for (const model of expected) {
     assert.ok(SURFACE_PROFILES[model], `${model} profile missing`)
@@ -119,6 +120,12 @@ test('device profiles cover Behringer, Mackie and generic MIDI surfaces', () => 
 
   assert.equal(profileFor('hui').protocol, 'hui')
   assert.equal(profileFor('generic-midi').protocol, 'generic-midi')
+
+  assert.equal(profileFor('smc-mixer').protocol, 'mcu')
+  assert.equal(profileFor('smc-mixer').faders, 8)
+  assert.equal(profileFor('smc-mixer').encoderRelative, 'signbit')
+  assert.equal(profileFor('smc-mixer').motorFaders, false)
+  assert.equal(profileFor('smc-mixer').scribbles, false)
 })
 
 test('generic MIDI decoder maps CC faders, V-pots and MCU-style notes', () => {
@@ -156,6 +163,18 @@ test('BCR2000 encoders move channel faders and no motor faders are sent', async 
   )
   assert.ok(fader)
   assert.ok(Number(fader.args[0].value) > 0.5)
+})
+
+test('SMC-Mixer faders and sign-bit encoders work without motor feedback', async (t) => {
+  const harness = await setup('smc-mixer')
+  t.after(() => harness.engine.stop())
+
+  assert.ok(!harness.output.some((bytes) => (bytes[0] & 0xf0) === 0xe0))
+
+  harness.device.inject(new Uint8Array([0xe0, 0x7f, 0x5f]))
+  const raised = harness.console.writes.at(-1)
+  assert.equal(raised?.address, '/ch/01/mix/fader')
+  assert.ok(Math.abs(Number(raised?.args[0].value) - 0.75) < 0.01)
 })
 
 test('BCF2000 and HUI accept core MCU channel controls', async (t) => {

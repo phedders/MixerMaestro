@@ -15,6 +15,9 @@ Baby HUI / MUI** and generic MIDI controllers.
   mode, so all controls are owned by `mixer-maestro`.
 - **Generic MIDI defaults** are CC7 faders on MIDI channels 1–8, relative V-pot
   CC16–23 on channel 1, and MCU-style note numbers for switches.
+- **M-VAVE SMC-Mixer** uses its DAW/Mackie mode: pitch-bend faders on MIDI
+  channels 1–8, sign-bit CC16–23 encoders and MCU-style notes. Its faders are
+  not motorised, so no fader feedback is sent. Over USB or Bluetooth MIDI.
 - **RTP-MIDI is the primary transport.** Each unit has its own IP address and
   RTP-MIDI session. Both an embedded Node RTP-MIDI endpoint and an external
   `rtpmidid` setup will be supported behind the same transport interface.
@@ -35,6 +38,7 @@ Hardware facts that shape the model:
 | BCR2000 | none | 8 | none | MCU / generic; encoders move faders |
 | Mackie Control (MCU) | 8 + master | 8 | monochrome scribbles | MCU |
 | Mackie HUI / MUI | 8 | 8 | none | HUI note/CC layout |
+| M-VAVE SMC-Mixer | 8 | 8 | none | MCU DAW mode; 43 buttons, BLE/USB MIDI |
 | Generic MIDI | 8 | 8 | none | CC7 / CC16–23 / notes |
 
 Because the extenders and encoder-only units have no bank controls, the full
