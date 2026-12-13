@@ -16,6 +16,7 @@ import {
   type MixerId,
 } from '../../../packages/core/mixers.ts'
 import { normalizeWledConfig, type WledConfig } from './wled.ts'
+import type { SurfaceSystemConfig } from '../../../packages/core/surfaces.ts'
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 
@@ -48,6 +49,8 @@ export interface XRemoteConfig {
   mixer?: MixerId
   deskHistory: DeskHistoryEntry[]
   wled: WledConfig
+  /** Optional MIDI control-surface runtime; absent disables it. */
+  surfaces?: SurfaceSystemConfig
   defaultRole: Role
   acl: AclRule[]
   users: UserConfig[]
@@ -143,6 +146,7 @@ export function loadConfig(
     acl: parseAcl(raw.acl),
     users: parseUsers(raw.users),
     wled: normalizeWledConfig(raw.wled),
+    surfaces: parseSurfaces(raw.surfaces),
     sessionTtlHours: optionalNumber(raw.sessionTtlHours) ?? 12,
     sessionSecret: optionalString(raw.sessionSecret) ?? '',
     serviceMaestroSecret: optionalString(raw.serviceMaestroSecret) ?? '',
@@ -604,6 +608,17 @@ function parseMeterBanks(value: unknown): number[] {
     return bank
   })
   return [...new Set(banks)]
+}
+
+function parseSurfaces(value: unknown): SurfaceSystemConfig | undefined {
+  if (value === undefined) return undefined
+  if (!isRecord(value)) {
+    throw new Error('surfaces must be an object')
+  }
+  if (!Array.isArray(value.units) || !Array.isArray(value.modes)) {
+    throw new Error('surfaces must contain units and modes arrays')
+  }
+  return value as unknown as SurfaceSystemConfig
 }
 
 function parseRole(value: unknown, field: string): Role | null {

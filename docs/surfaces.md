@@ -127,6 +127,31 @@ Planned implementations:
 4. **PipeWire / JACK** — exposed through ALSA bridges (or an RtMidi JACK
    backend later).
 
+### av-ws-bridge transport
+
+The first implemented transport is Service Maestro's `av-ws-bridge`. Run the
+bridge next to the controller hardware with the **generic** model, then point a
+surface unit at it:
+
+```json
+{
+  "id": "smc",
+  "model": "smc-mixer",
+  "transport": "ws-bridge",
+  "endpoint": "ws://controller-host:9123",
+  "device": "smc",
+  "token": "optional-shared-secret"
+}
+```
+
+The bridge must be started with `-model generic`; the `v1hd` and `x32` models
+use fixed control maps and do not forward raw MIDI. Incoming `midi` events are
+fed to the normal surface decoder and outgoing LED/fader feedback is sent as a
+`raw` command.
+
+PipeWire MIDI sources are read-only, so use USB/ALSA, serial or TCP when the
+controller needs feedback. Bluetooth MIDI works for input through PipeWire.
+
 For RTP, set the units as **RTP slaves** and let the proxy initiate the
 sessions. Use wired Ethernet and DHCP reservations or static addresses. Each
 device gets its own session/IP.

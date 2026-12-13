@@ -151,3 +151,24 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+
+.srf-desk-list { display: grid; gap: 6px; }
+.srf-desk {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: rgba(17, 24, 27, 0.55);
+}
+.srf-desk div { display: flex; flex-direction: column; gap: 2px; }
+.srf-desk strong { font-size: 12px; }
+.srf-desk span { color: var(--text-dim); font-family: var(--mono); font-size: 9px; }
+.srf-pill.is-offline {
+  border-color: rgba(240, 108, 155, 0.35);
+  background: rgba(240, 108, 155, 0.08);
+  color: #f09ab8;
+}
+.srf-pill.is-offline i { background: #f06c9b; }

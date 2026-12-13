@@ -38,6 +38,7 @@ export type SurfaceTransportKind =
   | 'alsa'
   | 'pipewire'
   | 'jack'
+  | 'ws-bridge'
   | 'virtual'
 
 export type SurfaceLayer =
@@ -280,8 +281,12 @@ export interface SurfaceUnitConfig {
   model: SurfaceModel
   label?: string
   transport: SurfaceTransportKind
-  /** IP address for rtp, ALSA/PipeWire port name for the local transports. */
+  /** IP address, ALSA/PipeWire port name or av-ws-bridge base URL. */
   endpoint?: string
+  /** Device id for av-ws-bridge's /ws/<device> endpoint. */
+  device?: string
+  /** Optional av-ws-bridge WebSocket token. */
+  token?: string
   /** Override the profile protocol when the unit runs a different emulation. */
   protocol?: SurfaceProtocol
 }

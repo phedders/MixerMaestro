@@ -11,6 +11,17 @@ interface Status {
   identity: { name: string; model: string } | null
 }
 
+interface LiveSurfaceStatus {
+  configured: boolean
+  modeId?: string
+  units: {
+    id: string
+    model: string
+    transport: string
+    connected: boolean
+  }[]
+}
+
 interface Mode {
   id: string
   name: string
@@ -102,6 +113,7 @@ function appHref(id: 'main' | 'mixer' | 'flows' | 'proxy' | 'surfaces'): string 
 
 const root = document.getElementById('surfaces-root')!
 let status: Status | null = null
+let liveSurfaces: LiveSurfaceStatus | null = null
 
 function render(): void {
   const embed = new URLSearchParams(window.location.search).get('embed') === '1'
@@ -138,9 +150,29 @@ function render(): void {
         <section class="srf-stats">
           <div><span>Desk</span><strong>${status?.identity?.name ?? '—'}</strong></div>
           <div><span>Link</span><strong>${status?.state ?? '—'}</strong></div>
-          <div><span>Controllers</span><strong>${DEVICES.length}</strong></div>
-          <div><span>Modes</span><strong>${MODES.length}</strong></div>
+          <div><span>Controllers</span><strong>${
+            liveSurfaces?.units.filter((unit) => unit.connected).length ?? 0
+          } connected</strong></div>
+          <div><span>Mode</span><strong>${liveSurfaces?.modeId ?? 'not configured'}</strong></div>
         </section>
+
+        ${
+          liveSurfaces?.configured
+            ? `<section class="srf-panel">
+                <div class="srf-panel-head"><h2>Active units</h2><span>${liveSurfaces.units.length} configured</span></div>
+                <div class="srf-desk-list">
+                  ${liveSurfaces.units
+                    .map(
+                      (unit) => `<div class="srf-desk">
+                        <div><strong>${unit.id}</strong><span>${unit.model} · ${unit.transport}</span></div>
+                        <span class="srf-pill ${unit.connected ? '' : 'is-offline'}"><i></i>${unit.connected ? 'connected' : 'offline'}</span>
+                      </div>`,
+                    )
+                    .join('')}
+                </div>
+              </section>`
+            : ''
+        }
 
         <section class="srf-modes">
           ${MODES.map((mode) => `
@@ -201,10 +233,17 @@ async function load(): Promise<void> {
       }
       return response.json() as Promise<Status>
     })
+    liveSurfaces = await fetch('/proxy/api/surfaces', {
+      credentials: 'same-origin',
+    })
+      .then((response) => (response.ok ? (response.json() as Promise<LiveSurfaceStatus>) : null))
+      .catch(() => null)
   } catch {
     status = null
+    liveSurfaces = null
   }
   render()
 }
 
 void load()
+setInterval(() => void load(), 5000)

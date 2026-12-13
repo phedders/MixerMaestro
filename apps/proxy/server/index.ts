@@ -45,6 +45,7 @@ import {
   shutdownFlowsBridge,
   type ClientSocket,
 } from '../../flows/server.ts'
+import { startSurfaces, type SurfacesRuntime } from './surfaces.ts'
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url))
 const DIST = path.resolve(ROOT, '../../../dist')
@@ -138,6 +139,14 @@ async function main(): Promise<void> {
   )
   hub = new WebHub(proxy)
   runtime = { auth, proxy, config, configPath, flowsHealth }
+
+  if (config.surfaces) {
+    void startSurfaces(proxy, config.surfaces, log)
+      .then((handle) => {
+        surfacesRuntime = handle
+      })
+      .catch((error) => log('warn', `surfaces: ${errorMessage(error)}`))
+  }
 
   const wss = new WebSocketServer({ noServer: true })
   const upgradeUser = (req: IncomingMessage, url: URL): AuthUser | null => {
@@ -294,6 +303,7 @@ async function main(): Promise<void> {
     shuttingDown = true
     log('info', 'shutting down')
     hub?.close()
+    surfacesRuntime?.stop()
     shutdownFlowsBridge()
     wss.close()
     proxy.stop()
@@ -647,6 +657,17 @@ async function handleRequest(
       }
     }
 
+    if (pathname === `${API}/surfaces`) {
+      if (req.method !== 'GET') return methodNotAllowed(res)
+      if (!surfacesRuntime) {
+        return sendJson(res, { configured: false, units: [] })
+      }
+      return sendJson(res, {
+        configured: true,
+        ...surfacesRuntime.status(),
+      })
+    }
+
     if (pathname === `${API}/policy`) {
       if (req.method !== 'GET') return methodNotAllowed(res)
       if (!requireAppAdmin(user, 'proxy', res)) return
@@ -731,6 +752,7 @@ interface Runtime {
 }
 
 let runtime: Runtime | null = null
+let surfacesRuntime: SurfacesRuntime | null = null
 
 function getRuntime(): Runtime | null {
   return runtime
