@@ -222,6 +222,30 @@ For RTP, set the units as **RTP slaves** and let the proxy initiate the
 sessions. Use wired Ethernet and DHCP reservations or static addresses. Each
 device gets its own session/IP.
 
+### Web configuration
+
+The **Configure** button on the Surfaces page edits the controller units and
+the modes/bindings JSON. Saving applies the new runtime immediately and writes
+the `surfaces` block back to the active config file, so the web UI and manual
+file editing stay in sync.
+
+In Docker the config must be mounted writable:
+
+```yaml
+volumes:
+  - ./mixer-maestro.config.json:/etc/mixer-maestro/config.json:rw
+```
+
+and the container uid needs write access:
+
+```sh
+setfacl -m u:10001:rw mixer-maestro.config.json
+```
+
+`PUT /proxy/api/surfaces/config` accepts either a raw surfaces object or
+`{"surfaces": {...}}`; send `{"surfaces": null}` to disable the surface runtime.
+Changes require the `surfaces: admin` grant.
+
 ### Controller input monitor
 
 The Surfaces page has a **Controller inputs** popup. It shows live fader

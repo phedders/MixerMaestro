@@ -46,6 +46,12 @@ export interface SurfacesRuntime {
   stop(): void
 }
 
+export function validateSurfacesConfig(system: SurfaceSystemConfig): void {
+  const profiles: LayoutProfiles = {}
+  for (const unit of system.units) profiles[unit.id] = profileFor(unit.model)
+  new SurfaceModeManager(system, profiles)
+}
+
 /**
  * Start the configured MIDI surfaces against the running proxy. The proxy's
  * parameter store and policy-checked writes are the console side; controllers

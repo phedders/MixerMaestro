@@ -1,6 +1,7 @@
 import '../../../packages/ui/base.css'
 import './ui.css'
 import {
+  SURFACE_MODELS,
   SURFACE_PROFILES,
   type SurfaceModel,
 } from '../../../packages/core/surfaces.ts'
@@ -30,6 +31,22 @@ interface LiveSurfaceStatus {
     connected: boolean
   }[]
   inputs?: Record<string, SurfaceInputState>
+}
+
+interface EditableUnit {
+  id: string
+  model: string
+  label?: string
+  transport: string
+  endpoint?: string
+  device?: string
+  token?: string
+}
+
+interface EditableSurfaces {
+  units: EditableUnit[]
+  modes: unknown[]
+  defaultMode?: string
 }
 
 interface Mode {
@@ -128,6 +145,10 @@ let monitorVisible = false
 let monitorDismissed = false
 let lastInputAt = 0
 let monitorInitialised = false
+let editorVisible = false
+let editorConfig: EditableSurfaces | null = null
+let editorError: string | null = null
+let helpVisible = false
 
 function render(): void {
   const embed = new URLSearchParams(window.location.search).get('embed') === '1'
@@ -162,6 +183,12 @@ function render(): void {
             <span class="srf-pill"><i></i>engine ready</span>
             <button type="button" class="srf-monitor-button" data-monitor-toggle>
               Controller inputs
+            </button>
+            <button type="button" class="srf-monitor-button" data-surfaces-config>
+              Configure
+            </button>
+            <button type="button" class="srf-monitor-button" data-help-toggle>
+              Help
             </button>
           </div>
         </section>
@@ -255,6 +282,13 @@ root.addEventListener('click', (event) => {
     monitorVisible = false
     monitorDismissed = true
     renderMonitor()
+  }
+  if (target?.closest('[data-surfaces-config]')) {
+    void openEditor()
+  }
+  if (target?.closest('[data-help-toggle]')) {
+    helpVisible = true
+    renderHelp()
   }
 })
 
@@ -361,6 +395,396 @@ async function refreshInputs(): Promise<void> {
     renderMonitor()
   } catch {
     // The 5-second page poll surfaces connection errors.
+  }
+}
+
+
+
+function ensureHelp(): HTMLElement {
+  const existing = document.getElementById('surface-help')
+  if (existing) return existing
+  const help = document.createElement('section')
+  help.id = 'surface-help'
+  help.className = 'srf-help'
+  help.hidden = true
+  document.body.append(help)
+  help.addEventListener('click', (event) => {
+    if ((event.target as Element | null)?.closest('[data-help-close]')) {
+      helpVisible = false
+      renderHelp()
+    }
+  })
+  return help
+}
+
+function renderHelp(): void {
+  const help = ensureHelp()
+  help.hidden = !helpVisible
+  if (!helpVisible) return
+  help.innerHTML = `<header>
+      <div><p class="srf-eyebrow">Surfaces help</p><strong>Units, modes, banking and bindings</strong></div>
+      <button type="button" data-help-close aria-label="Close help">×</button>
+    </header>
+    <div class="srf-help-body">
+      <p class="srf-help-lead">A controller only sends MIDI. Mixer Maestro turns those messages into desk changes through four pieces: a <strong>unit</strong>, a <strong>mode</strong>, a <strong>group</strong> and <strong>bindings</strong>.</p>
+
+      <details open>
+        <summary>The four pieces</summary>
+        <dl>
+          <dt>Unit</dt><dd>One physical controller. It has an id, a model/profile, a transport and an endpoint. Example: <code>smc</code> using the M-VAVE SMC-Mixer profile over <code>ws-bridge</code>.</dd>
+          <dt>Mode</dt><dd>A named layout you activate as a whole. It contains groups, which units join which group, and what the buttons do. Only one mode is active at a time.</dd>
+          <dt>Group</dt><dd>A banked set of strips, for example "channels" or "monitor buses". Units in the group share its bank position. This is why two 8-fader units can page 16 channels together.</dd>
+          <dt>Binding</dt><dd>Maps a physical button to an action, for example <code>smc.bank-right</code> → step the channel group forward.</dd>
+        </dl>
+      </details>
+
+      <details open>
+        <summary>How banking works</summary>
+        <p>A group has a <code>layer</code>, an <code>offset</code> and a <code>stride</code>. The layer is what the faders control: <code>channels</code>, <code>buses</code>, <code>matrices</code>, <code>dcas</code>, <code>mains</code> or <code>custom</code>.</p>
+        <ul>
+          <li><code>offset</code> is the first item in the layer. <code>0</code> starts at channel 1.</li>
+          <li><code>stride</code> is how far one bank step moves. An 8-fader unit normally uses <code>stride: 8</code>; two units sharing 16 channels use <code>stride: 16</code>.</li>
+          <li><code>bank.step</code> with <code>delta: 1</code> moves forward by one stride. <code>delta: -1</code> moves back.</li>
+          <li><code>bank.goto</code> jumps to an absolute bank number.</li>
+          <li><code>rememberOffset: true</code> keeps the group's position when you switch modes.</li>
+          <li><code>wrap: true</code> wraps from the last bank to the first.</li>
+        </ul>
+        <p>Example: one SMC with <code>stride: 8</code> shows channels 1–8, then 9–16, then 17–24 after two bank-right presses. Two extenders in one group with <code>stride: 16</code> show channels 1–16 across both units, then 17–32.</p>
+      </details>
+
+      <details>
+        <summary>Faders, encoders and the master fader</summary>
+        <p>Faders fill the group's slots from left to right. Each unit's <code>channelFaders</code> count comes from its profile. The SMC-Mixer has 8 faders and no motor feedback; X-TOUCH has 8 channel faders plus a ninth master fader.</p>
+        <p>A full unit's master fader is configured outside the group:</p>
+        <pre><code>"units": {
+  "xtouch": {
+    "group": "channels",
+    "masterFader": { "kind": "main", "id": "st" }
+  }
+}</code></pre>
+        <p>The master can target <code>main</code>, a <code>dca</code>, a <code>bus</code>, a <code>channel</code>, or <code>{ "kind": "selected" }</code> for the currently selected strip.</p>
+      </details>
+
+      <details>
+        <summary>A complete SMC-Mixer example</summary>
+        <pre><code>"surfaces": {
+  "units": [
+    {
+      "id": "smc",
+      "model": "smc-mixer",
+      "transport": "ws-bridge",
+      "endpoint": "ws://127.0.0.1:9123",
+      "device": "smc"
+    }
+  ],
+  "modes": [
+    {
+      "id": "channels",
+      "name": "Channels",
+      "groups": {
+        "channels": {
+          "id": "channels",
+          "units": ["smc"],
+          "layer": "channels",
+          "offset": 0,
+          "stride": 8,
+          "rememberOffset": true
+        }
+      },
+      "units": { "smc": { "group": "channels" } },
+      "bindings": {
+        "smc.bank-left":      { "action": "bank.step", "group": "channels", "delta": -1 },
+        "smc.bank-right":     { "action": "bank.step", "group": "channels", "delta": 1 },
+        "smc.channel-left":   { "action": "bank.step", "group": "channels", "delta": -1 },
+        "smc.channel-right":  { "action": "bank.step", "group": "channels", "delta": 1 }
+      }
+    }
+  ],
+  "defaultMode": "channels"
+}</code></pre>
+        <p>Open <strong>Configure</strong>, paste the modes JSON, and press <strong>Save and apply</strong>. Move a fader and check the <strong>Controller inputs</strong> popup to confirm the mapping.</p>
+      </details>
+
+      <details>
+        <summary>Binding names and actions</summary>
+        <p>Binding keys are <code>&lt;unit id&gt;.&lt;control&gt;</code>. Controls include <code>bank-left</code>, <code>bank-right</code>, <code>channel-left</code>, <code>channel-right</code>, <code>transport-play</code>, <code>transport-stop</code>, <code>transport-record</code>, <code>transport-rewind</code>, <code>transport-forward</code>, <code>flip</code>, <code>global-view</code> and <code>f1</code>–<code>f8</code> where the device has them.</p>
+        <p>Actions:</p>
+        <ul>
+          <li><code>bank.step</code> — move a group by <code>delta</code> strides.</li>
+          <li><code>bank.goto</code> — jump to an absolute bank number.</li>
+          <li><code>layer.set</code> — change a group's layer, for example from channels to buses.</li>
+          <li><code>mode.activate</code> — switch the whole surface to another mode.</li>
+          <li><code>master.target</code> — change what the master fader controls.</li>
+          <li><code>none</code> — explicitly leave a button unbound.</li>
+        </ul>
+      </details>
+
+      <details>
+        <summary>Two units, 16 channels</summary>
+        <p>Put both units in the same group and set <code>stride: 16</code>. The first unit gets the first 8 slots, the second gets the next 8. One bank button on either unit moves both units together.</p>
+        <pre><code>"groups": {
+  "channels": {
+    "id": "channels",
+    "units": ["ext-1", "ext-2"],
+    "layer": "channels",
+    "stride": 16,
+    "rememberOffset": true
+  }
+}</code></pre>
+        <p>If you want independent banks, give each unit its own group. The pages are then independent until you bind a button to move both groups.</p>
+      </details>
+
+      <details>
+        <summary>Troubleshooting</summary>
+        <ul>
+          <li><strong>No controller appears:</strong> the bridge must use <code>-model generic</code>; check the unit endpoint and <code>device</code> id. <code>GET /proxy/api/surfaces</code> shows connection state.</li>
+          <li><strong>Faders move but the desk does not:</strong> the desk must be connected and surface writes use the operator role.</li>
+          <li><strong>Wrong strips move:</strong> check <code>layer</code>, <code>offset</code>, and the order of <code>units</code> in the group.</li>
+          <li><strong>Bank buttons do nothing:</strong> check the binding key matches the unit id exactly, and that the control exists on that model.</li>
+          <li><strong>Mode switch does not apply:</strong> <code>mode.activate</code> must name a mode in the same <code>modes</code> array.</li>
+        </ul>
+      </details>
+    </div>`
+}
+
+function ensureEditor(): HTMLElement {
+  const existing = document.getElementById('surface-config-editor')
+  if (existing) return existing
+  const editor = document.createElement('section')
+  editor.id = 'surface-config-editor'
+  editor.className = 'srf-editor'
+  editor.hidden = true
+  document.body.append(editor)
+  editor.addEventListener('click', (event) => {
+    const target = event.target as Element | null
+    if (target?.closest('[data-editor-close]')) {
+      editorVisible = false
+      renderEditor()
+      return
+    }
+    if (target?.closest('[data-editor-add]')) {
+      syncUnitsFromDom()
+      if (!editorConfig) return
+      const used = new Set(editorConfig.units.map((unit) => unit.id))
+      let index = editorConfig.units.length + 1
+      let id = `controller-${index}`
+      while (used.has(id)) {
+        index += 1
+        id = `controller-${index}`
+      }
+      editorConfig.units.push({
+        id,
+        model: 'smc-mixer',
+        transport: 'ws-bridge',
+        endpoint: 'ws://127.0.0.1:9123',
+      })
+      renderEditor()
+      return
+    }
+    if (target?.closest('[data-editor-remove]')) {
+      syncUnitsFromDom()
+      if (!editorConfig) return
+      const row = target.closest<HTMLElement>('[data-unit-index]')
+      const index = Number(row?.dataset.unitIndex)
+      if (Number.isInteger(index)) editorConfig.units.splice(index, 1)
+      renderEditor()
+      return
+    }
+    if (target?.closest('[data-editor-save]')) {
+      void saveEditor()
+    }
+  })
+  return editor
+}
+
+function defaultModeForUnit(unit: EditableUnit): unknown {
+  return {
+    id: 'channels',
+    name: 'Channels',
+    groups: {
+      channels: {
+        id: 'channels',
+        units: [unit.id],
+        layer: 'channels',
+        offset: 0,
+        stride: 8,
+      },
+    },
+    units: { [unit.id]: { group: 'channels' } },
+    bindings: {
+      [`${unit.id}.bank-left`]: {
+        action: 'bank.step',
+        group: 'channels',
+        delta: -1,
+      },
+      [`${unit.id}.bank-right`]: {
+        action: 'bank.step',
+        group: 'channels',
+        delta: 1,
+      },
+      [`${unit.id}.channel-left`]: {
+        action: 'bank.step',
+        group: 'channels',
+        delta: -1,
+      },
+      [`${unit.id}.channel-right`]: {
+        action: 'bank.step',
+        group: 'channels',
+        delta: 1,
+      },
+    },
+  }
+}
+
+async function openEditor(): Promise<void> {
+  try {
+    const response = await fetch('/proxy/api/surfaces/config', {
+      credentials: 'same-origin',
+    })
+    if (!response.ok) {
+      throw new Error(`could not load surface config (${response.status})`)
+    }
+    const data = (await response.json()) as {
+      surfaces: EditableSurfaces | null
+    }
+    const config = data.surfaces
+      ? structuredClone(data.surfaces)
+      : { units: [], modes: [], defaultMode: 'channels' }
+    if (config.units.length === 0) {
+      config.units.push({
+        id: 'smc',
+        model: 'smc-mixer',
+        transport: 'ws-bridge',
+        endpoint: 'ws://127.0.0.1:9123',
+      })
+    }
+    if (config.modes.length === 0) {
+      config.modes = [defaultModeForUnit(config.units[0])]
+    }
+    if (!config.defaultMode) config.defaultMode = 'channels'
+    editorConfig = config
+    editorError = null
+    editorVisible = true
+    renderEditor()
+  } catch (error) {
+    editorError = error instanceof Error ? error.message : String(error)
+    editorConfig = { units: [], modes: [], defaultMode: 'channels' }
+    editorVisible = true
+    renderEditor()
+  }
+}
+
+function syncUnitsFromDom(): void {
+  if (!editorConfig) return
+  const editor = ensureEditor()
+  editor
+    .querySelectorAll<HTMLElement>('[data-unit-index]')
+    .forEach((row) => {
+      const index = Number(row.dataset.unitIndex)
+      const unit = editorConfig?.units[index]
+      if (!unit) return
+      row.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-field]').forEach(
+        (field) => {
+          if (!field.dataset.field) return
+          ;(unit as unknown as Record<string, string>)[field.dataset.field] =
+            field.value
+        },
+      )
+    })
+}
+
+function renderEditor(): void {
+  const editor = ensureEditor()
+  editor.hidden = !editorVisible
+  if (!editorVisible || !editorConfig) return
+
+  const unitRows = editorConfig.units
+    .map(
+      (unit, index) => `<article class="srf-editor-unit" data-unit-index="${index}">
+        <div class="srf-editor-row">
+          <label>ID<input data-field="id" value="${escapeHtml(unit.id)}" /></label>
+          <label>Model<select data-field="model">${SURFACE_MODELS.map(
+            (model) => `<option value="${model}" ${model === unit.model ? 'selected' : ''}>${SURFACE_PROFILES[model].label}</option>`,
+          ).join('')}</select></label>
+          <label>Transport<select data-field="transport">${['ws-bridge', 'rtp', 'rtpmidid', 'alsa', 'pipewire', 'jack'].map(
+            (transport) => `<option value="${transport}" ${transport === unit.transport ? 'selected' : ''}>${transport}</option>`,
+          ).join('')}</select></label>
+          <button type="button" class="srf-icon" data-editor-remove title="Remove controller">×</button>
+        </div>
+        <div class="srf-editor-row">
+          <label>Endpoint<input data-field="endpoint" value="${escapeHtml(unit.endpoint ?? '')}" placeholder="ws://127.0.0.1:9123" /></label>
+          <label>Device<input data-field="device" value="${escapeHtml(unit.device ?? '')}" placeholder="smc" /></label>
+          <label>Token<input data-field="token" type="password" value="${escapeHtml(unit.token ?? '')}" placeholder="optional" /></label>
+        </div>
+      </article>`,
+    )
+    .join('')
+
+  editor.innerHTML = `<header>
+      <div><p class="srf-eyebrow">Surface config</p><strong>Controllers and modes</strong></div>
+      <button type="button" data-editor-close aria-label="Close configuration">×</button>
+    </header>
+    <div class="srf-editor-body">
+      ${editorError ? `<div class="srf-editor-error">${escapeHtml(editorError)}</div>` : ''}
+      <div class="srf-editor-units">${unitRows}</div>
+      <button type="button" class="srf-monitor-button" data-editor-add>Add controller</button>
+      <label class="srf-editor-wide">Default mode<input data-editor-default value="${escapeHtml(editorConfig.defaultMode ?? '')}" placeholder="channels" /></label>
+      <label class="srf-editor-wide">Modes and bindings (JSON)
+        <textarea data-editor-modes spellcheck="false">${escapeHtml(JSON.stringify(editorConfig.modes, null, 2))}</textarea>
+      </label>
+      <p class="srf-editor-hint">Only the ws-bridge transport is active today. Other transports are stored for later implementations. Changes are written to the config file and applied immediately.</p>
+      <footer>
+        <button type="button" class="srf-monitor-button" data-editor-close>Cancel</button>
+        <button type="button" class="srf-monitor-button is-primary" data-editor-save>Save and apply</button>
+      </footer>
+    </div>`
+}
+
+async function saveEditor(): Promise<void> {
+  if (!editorConfig) return
+  syncUnitsFromDom()
+  const editor = ensureEditor()
+  const modesText = editor.querySelector<HTMLTextAreaElement>('[data-editor-modes]')?.value ?? '[]'
+  const defaultMode = editor.querySelector<HTMLInputElement>('[data-editor-default]')?.value.trim()
+
+  try {
+    const modes = JSON.parse(modesText) as unknown
+    if (!Array.isArray(modes)) throw new Error('Modes must be a JSON array')
+    const units = editorConfig.units.map((unit) => ({
+      ...unit,
+      id: unit.id.trim(),
+      endpoint: unit.endpoint?.trim() || undefined,
+      device: unit.device?.trim() || undefined,
+      token: unit.token?.trim() || undefined,
+    }))
+    const ids = new Set<string>()
+    for (const unit of units) {
+      if (!unit.id) throw new Error('Every controller needs an ID')
+      if (ids.has(unit.id)) throw new Error(`Duplicate controller ID: ${unit.id}`)
+      ids.add(unit.id)
+    }
+    if (units.length === 0) throw new Error('Add at least one controller')
+    if (modes.length === 0) modes.push(defaultModeForUnit(units[0]))
+    const response = await fetch('/proxy/api/surfaces/config', {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        surfaces: { units, modes, defaultMode: defaultMode || undefined },
+      }),
+    })
+    const body = (await response.json().catch(() => null)) as {
+      error?: string
+    } | null
+    if (!response.ok) throw new Error(body?.error ?? `save failed (${response.status})`)
+    editorVisible = false
+    editorError = null
+    renderEditor()
+    await refreshInputs()
+    await load()
+  } catch (error) {
+    editorError = error instanceof Error ? error.message : String(error)
+    renderEditor()
   }
 }
 

@@ -1,6 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import path from 'node:path'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { isIP } from 'node:net'
 import {
   isRole,
@@ -241,6 +240,13 @@ export function saveDeskHistory(
   saveConfigValues(pathname, { deskHistory: history })
 }
 
+export function saveSurfaces(
+  pathname: string,
+  surfaces: SurfaceSystemConfig | undefined,
+): void {
+  saveConfigValues(pathname, { surfaces })
+}
+
 export function saveUsers(pathname: string, users: UserConfig[]): void {
   let raw: Record<string, unknown> = {}
   if (existsSync(pathname)) {
@@ -254,10 +260,7 @@ export function saveUsers(pathname: string, users: UserConfig[]): void {
     }
   }
   raw.users = users
-  mkdirSync(path.dirname(pathname), { recursive: true })
-  const temporary = `${pathname}.tmp-${process.pid}`
-  writeFileSync(temporary, `${JSON.stringify(raw, null, 2)}\n`, { mode: 0o600 })
-  renameSync(temporary, pathname)
+  writeConfig(pathname, raw)
 }
 
 function saveConfigValues(
@@ -276,10 +279,15 @@ function saveConfigValues(
     }
   }
   Object.assign(raw, values)
-  mkdirSync(path.dirname(pathname), { recursive: true })
-  const temporary = `${pathname}.tmp-${process.pid}`
-  writeFileSync(temporary, `${JSON.stringify(raw, null, 2)}\n`, { mode: 0o600 })
-  renameSync(temporary, pathname)
+  writeConfig(pathname, raw)
+}
+
+/**
+ * Write the config in place. Containers may bind-mount a single file, where
+ * creating a sibling temporary file and renaming is not permitted.
+ */
+function writeConfig(pathname: string, value: Record<string, unknown>): void {
+  writeFileSync(pathname, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 })
 }
 
 export function applyDesk(config: XRemoteConfig, value: string): void {

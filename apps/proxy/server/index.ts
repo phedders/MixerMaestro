@@ -20,6 +20,7 @@ import { sessionInfo } from './main-api.ts'
 import {
   loadConfig,
   saveDeskHistory,
+  saveSurfaces,
   saveWled,
   type LogLevel,
   type XRemoteConfig,
@@ -45,7 +46,11 @@ import {
   shutdownFlowsBridge,
   type ClientSocket,
 } from '../../flows/server.ts'
-import { startSurfaces, type SurfacesRuntime } from './surfaces.ts'
+import {
+  startSurfaces,
+  validateSurfacesConfig,
+  type SurfacesRuntime,
+} from './surfaces.ts'
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url))
 const DIST = path.resolve(ROOT, '../../../dist')
@@ -663,6 +668,60 @@ async function handleRequest(
         return sendJson(res, { configured: false, units: [] })
       }
       return sendJson(res, {
+        configured: true,
+        ...surfacesRuntime.status(),
+      })
+    }
+
+    if (pathname === `${API}/surfaces/config`) {
+      if (req.method === 'GET') {
+        return sendJson(res, { surfaces: config.surfaces ?? null })
+      }
+      if (req.method !== 'PUT' && req.method !== 'POST') {
+        return methodNotAllowed(res)
+      }
+      if (!requireAppAdmin(user, 'surfaces', res)) return
+
+      const body = await readJson(req)
+      const value =
+        isRecord(body) && 'surfaces' in body ? body.surfaces : body
+      if (value !== null && !isRecord(value)) {
+        return sendJson(res, { error: 'surfaces must be an object or null' }, 400)
+      }
+
+      if (value === null) {
+        surfacesRuntime?.stop()
+        surfacesRuntime = null
+        config.surfaces = undefined
+        try {
+          saveSurfaces(configPath, undefined)
+        } catch (error) {
+          return sendJson(res, { error: errorMessage(error) }, 500)
+        }
+        return sendJson(res, { ok: true, configured: false })
+      }
+
+      const system = value as unknown as typeof config.surfaces
+      if (!system) {
+        return sendJson(res, { error: 'surfaces must be an object or null' }, 400)
+      }
+      try {
+        validateSurfacesConfig(system)
+        saveSurfaces(configPath, system)
+      } catch (error) {
+        return sendJson(res, { error: errorMessage(error) }, 400)
+      }
+
+      surfacesRuntime?.stop()
+      surfacesRuntime = null
+      config.surfaces = system
+      try {
+        surfacesRuntime = await startSurfaces(proxy, system, log)
+      } catch (error) {
+        return sendJson(res, { error: errorMessage(error) }, 500)
+      }
+      return sendJson(res, {
+        ok: true,
         configured: true,
         ...surfacesRuntime.status(),
       })

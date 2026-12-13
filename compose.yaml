@@ -14,7 +14,7 @@ services:
     volumes:
       # The container runs as uid 10001. Keep the host file private and grant
       # read access with: setfacl -m u:10001:r mixer-maestro.config.json
-      - ./mixer-maestro.config.json:/etc/mixer-maestro/config.json:ro
+      - ./mixer-maestro.config.json:/etc/mixer-maestro/config.json:rw
       - mixer-maestro-data:/var/lib/mixer-maestro
     # For USB/ALSA-aware setups only:
     # devices:
