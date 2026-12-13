@@ -9,12 +9,12 @@ services:
     # the RTP data ports are negotiated per session.
     network_mode: host
     environment:
-      # Demo by default so `docker compose up` works before a config exists.
-      MIXER_MAESTRO_DEMO: "1"
-      # For a real desk, drop MIXER_MAESTRO_DEMO and use both lines below:
-      # MIXER_MAESTRO_CONFIG: /etc/mixer-maestro/config.json
+      # Use the repo config so the tokens and session secret survive restarts.
+      MIXER_MAESTRO_CONFIG: /etc/mixer-maestro/config.json
     volumes:
-      # - ./mixer-maestro.config.json:/etc/mixer-maestro/config.json:ro
+      # The container runs as uid 10001. Keep the host file private and grant
+      # read access with: setfacl -m u:10001:r mixer-maestro.config.json
+      - ./mixer-maestro.config.json:/etc/mixer-maestro/config.json:ro
       - mixer-maestro-data:/var/lib/mixer-maestro
     # For USB/ALSA-aware setups only:
     # devices:
