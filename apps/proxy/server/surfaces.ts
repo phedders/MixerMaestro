@@ -9,6 +9,7 @@ import { SurfaceEngine } from '../../surfaces/server/engine.ts'
 import { SurfaceModeManager } from '../../surfaces/server/manager.ts'
 import { ProxySurfaceConsole } from '../../surfaces/server/proxy-console.ts'
 import { createWsBridgeEndpoint } from '../../surfaces/server/ws-bridge.ts'
+import type { McuEvent } from '../../surfaces/server/mcu.ts'
 import type { LayoutProfiles } from '../../surfaces/server/layout.ts'
 import type { MidiEndpoint } from '../../surfaces/server/transport.ts'
 
@@ -19,10 +20,24 @@ export interface SurfaceUnitStatus {
   connected: boolean
 }
 
+export interface SurfaceInputState {
+  unitId: string
+  at: number
+  faders: Array<number | null>
+  encoders: Array<number | null>
+  buttons: Record<string, boolean>
+  last: {
+    type: string
+    label: string
+    value?: string
+  } | null
+}
+
 export interface SurfacesStatus {
   modeId: string
   state: SurfaceRuntimeState
   units: SurfaceUnitStatus[]
+  inputs: Record<string, SurfaceInputState>
 }
 
 export interface SurfacesRuntime {
@@ -48,6 +63,7 @@ export async function startSurfaces(
 
   const links: { unit: SurfaceSystemConfig['units'][number]; endpoint: MidiEndpoint }[] = []
   const endpoints: MidiEndpoint[] = []
+  const inputStates = new Map<string, SurfaceInputState>()
 
   for (const unit of system.units) {
     if (unit.transport !== 'ws-bridge') {
@@ -101,6 +117,18 @@ export async function startSurfaces(
         log('warn', `surfaces: ${unitId} ${control}${target ? `: ${target}` : ''}`)
       }
     },
+    onInput(unitId, event) {
+      const state = inputStates.get(unitId) ?? {
+        unitId,
+        at: 0,
+        faders: Array.from({ length: 8 }, () => null),
+        encoders: Array.from({ length: 8 }, () => null),
+        buttons: {},
+        last: null,
+      }
+      applyInput(state, event)
+      inputStates.set(unitId, state)
+    },
   })
 
   manager.attach(engine)
@@ -123,6 +151,7 @@ export async function startSurfaces(
             endpoints.find((endpoint) => endpoint.id === unit.id)?.isOpen() ??
             false,
         })),
+        inputs: Object.fromEntries(inputStates),
       }
     },
     setMode(modeId) {
@@ -137,11 +166,72 @@ export async function startSurfaces(
             endpoints.find((endpoint) => endpoint.id === unit.id)?.isOpen() ??
             false,
         })),
+        inputs: Object.fromEntries(inputStates),
       }
     },
     stop() {
       engine.stop()
       log('info', 'surfaces: stopped')
     },
+  }
+}
+
+
+function applyInput(state: SurfaceInputState, event: McuEvent): void {
+  state.at = Date.now()
+
+  if (event.type === 'fader') {
+    state.faders[event.index] = event.value
+    state.last = {
+      type: 'fader',
+      label: `Fader ${event.index + 1}`,
+      value: `${Math.round(event.value * 100)}%`,
+    }
+    return
+  }
+
+  if (event.type === 'encoder') {
+    state.encoders[event.index] = event.delta
+    state.last = {
+      type: 'encoder',
+      label: `Encoder ${event.index + 1}`,
+      value: event.delta > 0 ? `+${event.delta}` : String(event.delta),
+    }
+    return
+  }
+
+  if (event.type === 'button') {
+    const key =
+      event.index === undefined
+        ? event.control
+        : `${event.control}-${event.index + 1}`
+    state.buttons[key] = event.pressed
+    state.last = {
+      type: 'button',
+      label: key,
+      value: event.pressed ? 'on' : 'off',
+    }
+    return
+  }
+
+  if (event.type === 'touch') {
+    const key = `touch-${event.index + 1}`
+    state.buttons[key] = event.touched
+    state.last = {
+      type: 'touch',
+      label: key,
+      value: event.touched ? 'touched' : 'released',
+    }
+    return
+  }
+
+  if (event.type === 'note') {
+    const key = `note:${event.channel}:${event.note}`
+    state.buttons[key] = event.pressed
+    state.last = {
+      type: 'note',
+      label: key,
+      value: event.pressed ? String(event.velocity) : 'off',
+    }
   }
 }

@@ -222,6 +222,14 @@ For RTP, set the units as **RTP slaves** and let the proxy initiate the
 sessions. Use wired Ethernet and DHCP reservations or static addresses. Each
 device gets its own session/IP.
 
+### Controller input monitor
+
+The Surfaces page has a **Controller inputs** popup. It shows live fader
+positions, encoder deltas, slot/transport button states and the last event for
+each connected unit. It opens automatically on the first controller event and
+can be toggled or closed manually. The same data is available from
+`GET /proxy/api/surfaces` under `inputs`.
+
 ## Implemented core
 
 The transport-agnostic foundation is in place:

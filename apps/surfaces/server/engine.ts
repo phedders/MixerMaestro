@@ -59,6 +59,8 @@ export interface SurfaceEngineOptions {
     target: SlotTarget | null,
   ): void
   onAction?(unitId: string, control: string, target: string | undefined): void
+  /** Raw decoded controller input, for the interactive input monitor. */
+  onInput?(unitId: string, event: McuEvent): void
   now?(): number
 }
 
@@ -289,6 +291,7 @@ export class SurfaceEngine {
   private onMidi(runtime: UnitRuntime, data: Uint8Array): void {
     const events = runtime.decoder.push(data)
     for (const event of events) {
+      this.options.onInput?.(runtime.unit.id, event)
       if (event.type === 'fader') {
         this.handleFader(runtime, event.index, event.value)
       } else if (event.type === 'touch') {
