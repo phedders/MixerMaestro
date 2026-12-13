@@ -280,10 +280,9 @@ waits up to 15 seconds for the press.
 
 ### Controller input monitor
 
-The Surfaces page has a **Controller inputs** popup. It shows live fader
-positions, encoder deltas, slot/transport button states and the last event for
-each connected unit. It opens automatically on the first controller event and
-can be toggled or closed manually. The same data is available from
+Each row in **Active units** has a **Monitor** button. It opens that unit's
+live fader positions, encoder deltas, slot/transport button states and last
+event. The popup does not open automatically. The same data is available from
 `GET /proxy/api/surfaces` under `inputs`.
 
 ## Implemented core

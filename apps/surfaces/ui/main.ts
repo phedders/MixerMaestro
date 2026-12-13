@@ -143,10 +143,7 @@ function appHref(id: 'main' | 'mixer' | 'flows' | 'proxy' | 'surfaces'): string 
 const root = document.getElementById('surfaces-root')!
 let status: Status | null = null
 let liveSurfaces: LiveSurfaceStatus | null = null
-let monitorVisible = false
-let monitorDismissed = false
-let lastInputAt = 0
-let monitorInitialised = false
+let monitorUnitId: string | null = null
 let editorVisible = false
 let editorConfig: EditableSurfaces | null = null
 let editorError: string | null = null
@@ -184,9 +181,6 @@ function render(): void {
           </div>
           <div class="srf-head-actions">
             <span class="srf-pill"><i></i>engine ready</span>
-            <button type="button" class="srf-monitor-button" data-monitor-toggle>
-              Controller inputs
-            </button>
             <button type="button" class="srf-monitor-button" data-surfaces-config>
               Configure
             </button>
@@ -223,6 +217,7 @@ function render(): void {
                       (unit) => `<div class="srf-desk">
                         <div><strong>${unit.id}</strong><span>${unit.model} · ${unit.transport}</span></div>
                         <span class="srf-pill ${unit.connected ? '' : 'is-offline'}"><i></i>${unit.connected ? 'connected' : 'offline'}</span>
+                        <button type="button" class="srf-unit-monitor" data-monitor-unit="${escapeHtml(unit.id)}">Monitor</button>
                       </div>`,
                     )
                     .join('')}
@@ -284,14 +279,13 @@ function render(): void {
 
 root.addEventListener('click', (event) => {
   const target = event.target as Element | null
-  if (target?.closest('[data-monitor-toggle]')) {
-    monitorVisible = !monitorVisible
-    monitorDismissed = !monitorVisible
+  const monitorUnit = target?.closest<HTMLElement>('[data-monitor-unit]')
+  if (monitorUnit?.dataset.monitorUnit) {
+    monitorUnitId = monitorUnit.dataset.monitorUnit
     renderMonitor()
   }
   if (target?.closest('[data-monitor-close]')) {
-    monitorVisible = false
-    monitorDismissed = true
+    monitorUnitId = null
     renderMonitor()
   }
   if (target?.closest('[data-surfaces-config]')) {
@@ -345,10 +339,12 @@ function ensureMonitor(): HTMLElement {
 
 function renderMonitor(): void {
   const monitor = ensureMonitor()
-  monitor.hidden = !monitorVisible
-  if (!monitorVisible) return
+  monitor.hidden = !monitorUnitId
+  if (!monitorUnitId) return
 
-  const units = liveSurfaces?.units ?? []
+  const units = (liveSurfaces?.units ?? []).filter(
+    (unit) => unit.id === monitorUnitId,
+  )
   const controls: Array<[string, string]> = [
     ['select', 'SEL'],
     ['rec', 'REC'],
@@ -360,7 +356,7 @@ function renderMonitor(): void {
     <header>
       <div>
         <p class="srf-eyebrow">Controller inputs</p>
-        <strong>${units.length ? 'Live monitor' : 'No controllers configured'}</strong>
+        <strong>${escapeHtml(monitorUnitId ?? '')}</strong>
       </div>
       <button type="button" data-monitor-close aria-label="Close controller inputs">×</button>
     </header>
@@ -417,17 +413,6 @@ async function refreshInputs(): Promise<void> {
     if (!response.ok) return
     const data = (await response.json()) as LiveSurfaceStatus
     liveSurfaces = data
-    const latest = Math.max(
-      0,
-      ...Object.values(data.inputs ?? {}).map((state) => state.at),
-    )
-    if (!monitorInitialised) {
-      monitorInitialised = true
-      lastInputAt = latest
-    } else if (latest > lastInputAt) {
-      lastInputAt = latest
-      if (!monitorDismissed) monitorVisible = true
-    }
     renderMonitor()
   } catch {
     // The 5-second page poll surfaces connection errors.
@@ -540,7 +525,7 @@ function renderHelp(): void {
   ],
   "defaultMode": "channels"
 }</code></pre>
-        <p>Open <strong>Configure</strong>, paste the modes JSON, and press <strong>Save and apply</strong>. Move a fader and check the <strong>Controller inputs</strong> popup to confirm the mapping.</p>
+        <p>Open <strong>Configure</strong>, paste the modes JSON, and press <strong>Save and apply</strong>. Move a fader and press <strong>Monitor</strong> on its Active units row to confirm the mapping.</p>
       </details>
 
       <details>

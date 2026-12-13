@@ -336,3 +336,5 @@
 .srf-bank-section textarea[data-learn-action] { min-height: 90px; }
 .srf-check { flex-direction: row !important; align-items: center !important; gap: 6px !important; text-transform: none !important; letter-spacing: 0 !important; font-size: 10px !important; }
 .srf-check input { width: auto !important; }
+.srf-unit-monitor { padding: 4px 8px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text-muted); cursor: pointer; font: inherit; font-size: 9px; }
+.srf-unit-monitor:hover { border-color: var(--accent-border); color: var(--accent); }
