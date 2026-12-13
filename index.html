@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mixer Maestro packages</title>
+  <style>
+    body { max-width: 860px; margin: 48px auto; padding: 0 22px; font: 15px/1.6 system-ui, sans-serif; background: #0b1012; color: #dbe5e8; }
+    h1, h2 { line-height: 1.2; }
+    h1 { font-size: 28px; }
+    h2 { font-size: 17px; margin-top: 30px; }
+    a { color: #57c7d4; }
+    code, pre { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+    code { background: #151d21; padding: 2px 5px; border-radius: 4px; }
+    pre { overflow-x: auto; padding: 14px; border: 1px solid #29363d; border-radius: 8px; background: #0f1518; }
+    .muted { color: #8b9aa0; }
+  </style>
+</head>
+<body>
+  <h1>Mixer Maestro packages</h1>
+  <p class="muted">APT and RPM repositories generated from tagged releases. Container images are hosted on GHCR.</p>
+
+  <h2>Container</h2>
+  <pre>docker pull ghcr.io/phedders/mixermaestro:latest</pre>
+
+  <h2>Debian / Ubuntu</h2>
+  <pre>echo "deb [trusted=yes] https://phedders.github.io/MixerMaestro/apt stable main" | sudo tee /etc/apt/sources.list.d/mixer-maestro.list
+sudo apt update
+sudo apt install mixer-maestro</pre>
+
+  <h2>Fedora / RHEL / openSUSE</h2>
+  <pre>[mixer-maestro]
+name=Mixer Maestro
+baseurl=https://phedders.github.io/MixerMaestro/rpm/
+enabled=1
+gpgcheck=0</pre>
+
+  <h2>Links</h2>
+  <ul>
+    <li><a href="apt/">APT repository</a></li>
+    <li><a href="rpm/">RPM repository</a></li>
+    <li><a href="https://github.com/phedders/MixerMaestro/releases">GitHub releases and checksums</a></li>
+    <li><a href="https://github.com/phedders/MixerMaestro/pkgs/container/mixermaestro">Container packages</a></li>
+  </ul>
+</body>
+</html>
